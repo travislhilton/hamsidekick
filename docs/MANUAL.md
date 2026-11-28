@@ -518,11 +518,38 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   Niner…"; a frequency's digits, "point niner four"; a clock time, "zero niner zero five"; a signal report, "five
   niner") the 9 is **Niner**; Einstein is told the same. Counts stay words ("nineteen", "ninety"). A call heard with
   "Nine" is still recognised, and still counts as an ID.
-- **Digital voice nets (D-STAR, Fusion, DMR)** (owner 2026-11-27): the radio decodes the voice; the station records
-  the speech it plays. Set each radio's **Radio type** in Radios… (IC-705 = D-STAR; D-STAR, Fusion or DMR handheld or
-  mobile). Take its audio from the speaker / earphone jack or USB audio, never a data jack. Find nets then also looks
-  for nets in those modes; a net's **On the radio** line (REF030 C, DG-ID 00, TG 3100 TS2 CC1) is what you set by hand:
-  the station tunes a frequency (IC-705 with CAT) but cannot link a reflector or pick a talkgroup.
+- **Digital voice nets (D-STAR, Fusion, DMR)** (owner 2026-11-27). Its own card: **Help → Digital voice**
+  (`docs/HAM_Sidekick_Digital_Voice_Quick_Reference_Card.pdf`).
+  - **How it works.** The radio decodes the voice; the station records and transcribes the speech the radio plays,
+    as it does FM (live text, the roll, the minutes, the home server's second pass). The station has no codec and
+    never decodes the digital signal.
+  - **Radio type** (Radios… → Radio type) says what each radio can hear, so a net is only offered on a radio that
+    covers its band and mode: *2 m / 70 cm FM* (FM only); *D-STAR handheld or mobile* (FM and D-STAR: TH-D74 / D75,
+    ID-52, ID-5100); *Yaesu Fusion handheld or mobile* (FM and C4FM: FT5D, FT-70D, FTM-500D); *DMR handheld or
+    mobile* (FM and DMR); *Icom IC-705* (all analog modes and D-STAR); *HF transceiver* (analog); *Other (any band,
+    any mode: not checked)*. Left on **Work it out**, the station guesses from the radio's name and sound device; `model:` in
+    `config/station.yaml` is used until the dashboard chooses one. Saving the Radios window restarts the station.
+  - **Audio.** Take the radio's audio from its speaker / earphone jack, or its USB audio, and set **Audio from** to
+    *Speaker / earphone jack, or SSB*. A data jack carries the digital signal undecoded: the Radios window warns
+    (⚠), and a digital net is not offered on that radio ("audio comes from a data jack…").
+  - **Finding nets.** Nets → Find nets asks for digital voice nets only in the modes a radio here decodes through a
+    speaker jack or USB audio; a radio left on *Other (any)* does not count. A found net carries what to set on the
+    radio (📡 in the list). A digital net in a mode no radio decodes is left out; P25, NXDN and M17 are never
+    offered. Nets found before the radio type was set are not added afterwards: search again.
+  - **Adding a net by hand.** In the net editor, **Mode** lists D-STAR, C4FM (Fusion) and DMR under *Digital voice
+    (the radio decodes it)*, and **On the radio** (up to 80 characters) takes what you set besides the frequency:
+    a reflector and module (REF030 C), a room or reflector and DG-ID (DG-ID 00), or a talkgroup, time slot and color
+    code (TG 3100 TS2 CC1). It is shown in the net list and in the alert before the net.
+  - **Before the net.** A hand-tuned radio: "You tune it to 442.100 D-STAR (REF030 C)". An IC-705 with CAT tunes
+    itself and switches to D-STAR (CI-V mode 0x17), and back after; "You set the rest on the radio". The station
+    never links a reflector, picks a room or DG-ID, or selects a talkgroup.
+  - **When something is wrong.** "can't decode D-STAR": the radio's type has no D-STAR (Radio type, or another
+    radio). No digital nets found: the type is *Other (any)* or was worked out as FM. Noise and no text: the radio is
+    not decoding (its mode, DG-ID, talkgroup or color code), or the cable is on a data jack.
+  - **Not yet tried on the air** (2026-11-28): an IC-705's USB audio carrying decoded D-STAR speech; a D-STAR or
+    Fusion handheld as a station radio; a real Find nets search for digital voice nets. The rules above are covered
+    by tests (`tests/test_fit.py`, `tests/test_netfind.py`, `tests/test_radios.py`, `tests/test_schedule.py`,
+    `tests/test_cat.py`).
 - **Find nets around the world** (owner 2026-11-14): in Nets → Find nets, **What you can hear around the world today**
   lists, for your antenna, height, power and today's solar flux, each part of the world (Japan, China, Russia,
   Europe, South America, Antarctica, the Pacific…) with the bands and the hours (your time) you hear it at least 60%

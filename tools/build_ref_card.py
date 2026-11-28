@@ -48,7 +48,8 @@ CARDS = [(SRC, NAME), (ROOT / "station" / "static" / "sidekick_card.html", "HAM_
          (ROOT / "station" / "static" / "conversation_card.html", "HAM_Sidekick_Conversation_Quick_Reference_Card"),
          (ROOT / "station" / "static" / "vara_card.html", "HAM_Sidekick_VARA_Quick_Reference_Card"),
          (ROOT / "station" / "static" / "bandplan_card.html", "HAM_Sidekick_Band_Plan_Quick_Reference_Card"),
-         (ROOT / "station" / "static" / "adhoc_card.html", "HAM_Sidekick_Ad_Hoc_Channels_Quick_Reference_Card")]
+         (ROOT / "station" / "static" / "adhoc_card.html", "HAM_Sidekick_Ad_Hoc_Channels_Quick_Reference_Card"),
+         (ROOT / "station" / "static" / "digitalvoice_card.html", "HAM_Sidekick_Digital_Voice_Quick_Reference_Card")]
 
 
 def main() -> int:

@@ -548,10 +548,11 @@ def test_sidekick_card_is_served_and_linked():
     assert HELP_CARDS["/help/sidekick"] == "sidekick_card.html"
 
 
-def test_help_has_six_cards_each_linking_the_others():
+def test_help_has_seven_cards_each_linking_the_others():
     from station.server import HELP_CARDS, STATIC
     pages = {"/help": "card.html", "/help/sidekick": "sidekick_card.html", "/help/conversation": "conversation_card.html",
-             "/help/vara": "vara_card.html", "/help/bandplan": "bandplan_card.html", "/help/adhoc": "adhoc_card.html"}
+             "/help/vara": "vara_card.html", "/help/bandplan": "bandplan_card.html", "/help/adhoc": "adhoc_card.html",
+             "/help/digital": "digitalvoice_card.html"}
     for path, src in pages.items():
         assert HELP_CARDS[path] == src
         html = (STATIC / src).read_text(encoding="utf-8")
@@ -572,6 +573,11 @@ def test_help_has_six_cards_each_linking_the_others():
     ad = (STATIC / "adhoc_card.html").read_text(encoding="utf-8")      # owner 2026-11-16: ad hoc channels card
     assert "445.025" in ad and "8 characters" in ad and "CHIRP" in ad and "Install" in ad and "Export my set" in ad
     assert 'href="/help/adhoc"' in idx and "★ Install" in vara and "Ad hoc channels" in bp
+    dv = (STATIC / "digitalvoice_card.html").read_text(encoding="utf-8")   # owner 2026-11-28: digital voice card
+    from station import fit
+    assert all(w in dv for w in ("D-STAR", "C4FM", "DMR", "Radio type", "On the radio", "data jack", "REF030 C"))
+    assert all(fit.DV_ACCESS[m].split(", like ")[1] in dv for m in fit.DV_MODES)     # the card's examples are the editor's
+    assert 'href="/help/digital"' in idx
 
 
 def test_end_button_names_a_conversation_outside_a_net():
