@@ -93,6 +93,52 @@ Einstein's step as it goes (reading the question, thinking, the tool it is using
 files) with a running clock; then the outcome and how long it took, or why it turned the question away. The last
 questions fold below. The asking station sees "… is working on your question…" in the chat.
 
+## Serving the field from a station with internet (an EOC, a shelter)
+
+The case (owner 2026-11-28): one station sits at an EOC or shelter that has internet and runs Einstein. You, and
+other operators, are in the field with no internet. Everyone in VARA range can ask that station's Einstein
+anything, and it needs nobody at its keyboard.
+
+**At the EOC station (once):**
+
+1. Settings → Einstein & AI: the xAI key and your license class. The data radio's **Transmit** on, its frequency
+   set, its VARA modem set up for chat.
+2. The radio's VARA panel → **Join the channel**, then **🤖 Einstein** → **Switch on**.
+3. Leave **While I am away, Einstein also answers calls to W9XYZ-7** ticked (it is, unless you untick it).
+4. Use a VHF/UHF data frequency (6 m or shorter): there Einstein may answer and announce itself with nobody
+   present (97.221(b)). Tell the field which frequency, and VARA FM narrow or wide.
+5. Leave the PC on and signed in. After a restart of the PC or the station it answers again by itself; nobody
+   needs to touch it.
+
+**What the field then has:**
+
+| The operator in the field | Does this |
+|---|---|
+| Runs HAM Sidekick Station, no internet | Tunes the VARA radio to the frequency. The EOC station and its Einstein appear in the channel's list when their announcement is heard (or **Add a station** by call). Click it, type the question or tap a quick request. In the dashboard's own Einstein chat, a question that gets no answer (no internet) shows **📡 Ask Einstein at W9XYZ-15**: one click sends the same question by radio |
+| Runs any VARA chat program | Connects to `W9XYZ-7` (the call they know) or `W9XYZ-15` and types. `HELP` lists the command words |
+| Is you, at another of your stations, under your call with or without an SSID | The same; with the owner key on both stations you may also send STATUS, MESSAGES, PAUSE, RESUME |
+
+Who gets which call:
+
+* **`W9XYZ-15`, Einstein's own call**: always Einstein, whether you are at the EOC station or not.
+* **`W9XYZ-7`, the station's call**: you, while you are at one of its dashboards. While you are away, Einstein:
+  its first line says so ("W9XYZ-7: the operator is away from this station. Einstein here, its automated AI
+  assistant, answering for it…"), it answers, and `MSG a note` leaves you a note. Who called while you were away
+  is under **Notes** in the 🤖 bar. A link Einstein took stays Einstein's until it closes; a link that began
+  with you present, or that you opened, is never taken over.
+
+**One station at a time.** VARA links two stations. While Einstein works for one, another's call waits: HAM Sidekick Station keeps the
+question queued and calls again (three tries, then **Retry**). Einstein lets a link go 2 minutes
+after the last word; what was said is kept for an hour, so the next link carries on. A long answer still being
+written when the link closes goes out on that station's next link.
+
+**Voice is different.** A voice transmission may not be sent under automatic control (97.109(d)): a station
+that speaks needs its control operator at a control point. So an operator with only a voice radio cannot get an
+answer from an unattended station. At an EOC, any licensed amateur you designate who sits at that station's
+dashboard is its control operator, and Einstein can then answer by voice on a net as it does today. From the field
+you can be its control operator only over a network link to its dashboard (**My stations**, 97.213), which a
+field station with no internet does not have.
+
 ## Part 97, in code
 
 The model cannot talk its way past these: the station checks them before anything is sent.
@@ -100,7 +146,8 @@ The model cannot talk its way past these: the station checks them before anythin
 * **Identification and disclosure.** Its first message in every session says it is an automated AI assistant at
   your station and names you as licensee and control operator; its call goes out every 10 minutes (97.119).
 * **Automatic control only where allowed** (97.109(d), 97.221). With you at a dashboard (here, or at another of
-  your stations: see below) both calls answer. With you away, only Einstein's call answers, and only:
+  your stations: see below) both calls answer. With you away, only Einstein answers (at its own call, and at yours unless you untick
+  *While I am away, Einstein also answers calls to …*), and only:
   * on 6 m and shorter where your class has data privileges: answers, and announces itself with your keep-alives;
   * in the HF automatic-control data segments of 97.221(b): answers and announces;
   * elsewhere on HF: only answering a station that calls it, on VARA HF 500 Hz (97.221(c)); never on 60 m. It

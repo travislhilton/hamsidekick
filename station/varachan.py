@@ -92,7 +92,8 @@ def estimate_s(speed: dict | None, size: int) -> float | None:
     return setup + curve[-1][0] + (size - curve[-1][1]) / late
 
 
-EINSTEIN_IDLE_S = 300          # Einstein lets a link go after this long with nothing said (the asker opened it)
+EINSTEIN_IDLE_S = 120          # Einstein lets a link go after this long with nothing said (the asker opened it): others
+#                                may be waiting for it (it serves one station at a time); what was said is kept an hour
 AI_WAIT_S = 150                # the asker keeps its link open this long for an AI station's answer
 
 
@@ -423,6 +424,10 @@ class Channel:
                 self.linked = True
                 self.last_peer = peer
                 self.local = (data.get("local") or "").upper() or None
+                try:                                             # the operator is away: Einstein takes this call
+                    self.m.cover_begin(self.local, peer, data.get("dir") == "in" or (data.get("dir") is None and self.opened != peer))
+                except Exception:  # noqa: BLE001
+                    pass
                 if self._is_einstein(self.local):
                     for it in d["threads"].get(peer or "", []):  # answers kept since its last link
                         if it.get("by") == "einstein" and it["status"] == "held":
@@ -566,6 +571,7 @@ class Channel:
                             it["status"] = "held"
                 self.opened, self.connect_at, self.linked, self.local = None, None, False, None
                 self.orphan_at = None
+                self.m.cover_peer = None
                 if d.get("pinned") == gone:
                     d["pinned"] = None
             else:
@@ -750,9 +756,9 @@ class Channel:
 
     # ----- Einstein (station/einstein.py) -----
     def _is_einstein(self, local) -> bool:
-        e = self.m.einstein()
+        """Einstein's link: at its own call, or at the operator's call it covers while the operator is away."""
         try:
-            return bool(local and e is not None and local.upper() == e.call(self.m.rid).upper())
+            return bool(self.m.einstein_local(local))
         except Exception:  # noqa: BLE001
             return False
 
@@ -803,7 +809,11 @@ class Channel:
             kv[k.upper()] = val
         if "AI" in kv and not kv["AI"]:
             r["ai"] = {"of": kv.get("OF") or None, "name": (kv.get("NAME") or "AI").replace("_", " ").title()}
-        elif kv.get("AI"):
+            if "COVER" in kv:                    # an operator's own call, answered by its AI while the operator is away
+                r["ai"].update(cover=True, of=None)
+        elif (r.get("ai") or {}).get("cover"):
+            r.pop("ai", None)                    # the operator is back at that call
+        if kv.get("AI"):
             from .vara import CALL_RE
             ac = kv["AI"].split(":")[0].upper()
             if CALL_RE.match(ac):

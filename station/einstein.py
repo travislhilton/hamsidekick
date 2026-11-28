@@ -121,7 +121,11 @@ def auto_control(freq_mhz, vara_kind: str, bw, license_class) -> dict:
     return {"answer": no, "announce": no}
 
 
-def disclosure(name: str, ecall: str, of: str, op_call: str) -> str:
+def disclosure(name: str, ecall: str, of: str, op_call: str, cover: bool = False) -> str:
+    if cover:                                    # the operator's own call, answered while the operator is away
+        return (f"{of}: the operator is away from this station. {name} here, its automated AI assistant, answering "
+                f"for it; the station's licensee and control operator is {op_call}.\nAsk me anything, or send MSG and a "
+                f"note for the operator. Type HELP for what I can do.\n")
     return (f"{ecall} {name} here: an automated AI assistant at amateur station {of}; the station's licensee and "
             f"control operator is {op_call}.\nType HELP for what I can do.\n")
 
@@ -838,7 +842,7 @@ class Einstein:
         tmp.replace(self.path)
 
     def rcfg(self, rid: str) -> dict:
-        return dict({"on": False, "call": None, "paused": None}, **(self.cfg["radios"].get(rid) or {}))
+        return dict({"on": False, "call": None, "paused": None, "cover": True}, **(self.cfg["radios"].get(rid) or {}))
 
     def share(self) -> dict:
         """What Einstein sends for PACK: the owner's choice (Settings → Einstein & AI), by default all but own files."""
@@ -909,6 +913,8 @@ class Einstein:
                         if c == self.of(rid).upper():
                             raise ValueError("that is your own call on this modem: give Einstein another SSID")
                     r["call"] = c
+                if "cover" in body:              # answer the operator's own call too while the operator is away
+                    r["cover"] = bool(body["cover"])
                 if "on" in body:
                     if body["on"]:
                         ok, why = self.can_switch_on(rid)
@@ -1003,7 +1009,12 @@ class Einstein:
         why = ("" if word == "off" else ("" if ok_on else OFFLINE_WHY) if word == "answering" else
                rc.get("paused") if word == "paused" else
                r["answer"][1] if not r["answer"][0] else self._modem(rid).base_ok()[1])
+        try:
+            covers = bool(self._modem(rid).covers())
+        except Exception:  # noqa: BLE001
+            covers = False
         return {"on": rc["on"], "call": self.call(rid), "call_set": bool(rc.get("call")), "state": word, "why": why,
+                "cover": bool(rc.get("cover", True)), "covers": covers, "of": self.of(rid),
                 "announce": r["announce"], "answer": r["answer"], "can_on": self.can_switch_on(rid),
                 "unread": sum(1 for x in self.mail(rid) if not x.get("read")),
                 "linked": sorted(p for (r_, p) in list(self.sessions) if r_ == rid),
@@ -1163,8 +1174,9 @@ class Einstein:
         """Words the operator's own call adds while Einstein answers: where to find it."""
         return f"+AI={self.call(rid)}" if self.answering(rid) else ""
 
-    def on_connected(self, rid, peer, link_id=None) -> str:
-        """A station linked to Einstein's call: a new session; returns the per-link challenge (+NONCE=...)."""
+    def on_connected(self, rid, peer, link_id=None, cover: bool = False) -> str:
+        """A station linked to Einstein's call (or, cover, to the operator's call while the operator is away): a new
+        session; returns the per-link challenge (+NONCE=...)."""
         nonce = _rand.token_hex(8).upper()
         with self.lock:
             old = self.sessions.get((rid, peer)) or getattr(self, "past", {}).get((rid, peer)) or {}
@@ -1175,9 +1187,13 @@ class Einstein:
                                           "last_id": 0, "log": keep.get("log", [])[-60:], "asked": keep.get("asked", deque()),
                                           "files": keep.get("files", deque()), "packs": keep.get("packs", []),
                                           "history": keep.get("history", [])[-12:], "full_at": keep.get("full_at"),
-                                          "asker_grid": keep.get("asker_grid"),
+                                          "full_cover": keep.get("full_cover"),
+                                          "asker_grid": keep.get("asker_grid"), "cover": bool(cover),
                                           "asker_class": None, "checked": None}
-        self._log(rid, {"kind": "link", "peer": peer})
+            if cover and keep.get("cover") is not True:      # once per visit, not per short link
+                self.mail_add(rid, peer, f"called {self.of(rid)} while you were away; {self.name()} answered for you",
+                              kind="cover")
+        self._log(rid, {"kind": "link", "peer": peer, **({"cover": True} if cover else {})})
         self._show(rid)
         return nonce
 
@@ -1541,14 +1557,15 @@ class Einstein:
 
     def _wrap(self, rid, peer, s, text) -> str:
         """Disclosure first, then the call every 10 minutes (97.119(a), 97.113(a)(4)), as code, never the model."""
-        ecall = self.call(rid)
+        cover = bool(s.get("cover"))
+        ecall = self.of(rid) if cover else self.call(rid)      # the call this link is at
         if not s["disclosed"]:
             s["disclosed"] = True
             s["last_id"] = self.clock()
-            if s.get("full_at") is not None and self.clock() - s["full_at"] < ID_EVERY_S:
+            if s.get("full_at") is not None and self.clock() - s["full_at"] < ID_EVERY_S and s.get("full_cover") == cover:
                 return f"{ecall} {self.name()}:\n{text}"      # a new link within 10 min of the full one: its call and name
-            s["full_at"] = self.clock()
-            d = disclosure(self.name(), ecall, self.of(rid), self.op_call(rid))
+            s["full_at"], s["full_cover"] = self.clock(), cover
+            d = disclosure(self.name(), ecall, self.of(rid), self.op_call(rid), cover=cover)
             if text.startswith(DIRECT_HELP[:24]):          # the HELP list itself follows: no "Type HELP" above it
                 d = d.replace("Type HELP for what I can do.\n", "")
             return d + "\n" + text

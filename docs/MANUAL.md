@@ -318,7 +318,11 @@ you chose is remembered. Each column shows:
   **Einstein on the air** (owner 2026-11-21; [EINSTEIN.md](EINSTEIN.md)): the panel's **🤖 Einstein on the air** bar
   switches the AI assistant on for this radio, at a call of its own (yours with another SSID, e.g. W9XYZ-15). Other
   amateurs link to that call and ask it anything; it sends CHIRP files, the band plan, weather / HF conditions as an
-  ICS-213, an ICS-205, an ICS-309, and takes notes for you (**✉ Notes**). With you away it answers only where Part 97
+  ICS-213, an ICS-205, an ICS-309, and takes notes for you (**✉ Notes**). **Serving the field** (owner 2026-11-28): a
+  station at an EOC or shelter with internet answers operators in the field who have none; with you away Einstein also
+  answers calls to the station's own call (tick box in the 🤖 bar, on by default), says you are away and notes who
+  called, and a field station's own Einstein chat offers **📡 Ask Einstein at …** by radio when it has no internet;
+  set-up for both ends in [EINSTEIN.md](EINSTEIN.md). With you away it answers only where Part 97
   allows automatic control (6 m and up; the HF automatic segments; elsewhere HF 500 Hz answering only) and never
   opens a link; with no internet it stays on the air for its command words (PACK, CHIRP, BANDPLAN, NETS…: answered by
   the station without the AI) and questions in words come back with the internet. AI stations heard show **🤖** under

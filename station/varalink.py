@@ -143,6 +143,7 @@ class Modem:
         self.chan = Channel(self, clock=link.clock)
         self.last_event = None
         self.lock = threading.Lock()
+        self.cover_peer = None                    # the station linked to the operator's call that Einstein answers (cover)
 
     @property
     def st(self):
@@ -184,7 +185,9 @@ class Modem:
                 ec = e.call(self.rid)
                 if e.active(self.rid):
                     rules = e.rules(self.rid)
-                    if purpose in ("listen", "ptt") and self.cfg_calls_einstein_only() or purpose == f"data:{ec}":
+                    covered = bool(self.cover_peer) and purpose == f"data:{self.call().upper()}"
+                    if (purpose in ("listen", "ptt") and self.cfg_calls_einstein_only() or purpose == f"data:{ec}"
+                            or covered):
                         if rules["answer"][0]:
                             return True, ""
                         return False, rules["answer"][1]
@@ -203,7 +206,41 @@ class Modem:
             calls = v.state().get("calls") or []
         except Exception:  # noqa: BLE001
             return False
-        return bool(calls) and all(c == e.call(self.rid) for c in calls)
+        mine = {e.call(self.rid).upper()} | ({self.call().upper()} if self.covers() else set())
+        return bool(calls) and all(str(c).upper() in mine for c in calls)
+
+    def covers(self) -> bool:
+        """Einstein answers the operator's own call too while the operator is away (owner 2026-11-28: a field
+        station with no internet calls the EOC station by the call it knows and gets its Einstein). The same automatic
+        control as its own call (97.221): data only, and only where the frequency allows it."""
+        e = self.einstein()
+        try:
+            return bool(e is not None and e.rcfg(self.rid).get("cover", True) and e.answering(self.rid)
+                        and e.rules(self.rid)["answer"][0])
+        except Exception:  # noqa: BLE001 - Einstein never widens permission by failing
+            return False
+
+    def cover_begin(self, local, peer, inbound: bool) -> bool:
+        """A link just came up: is it one Einstein covers? Decided once, here, and kept until the link closes, so a
+        link never changes hands when the operator comes back or steps away in the middle of it."""
+        self.cover_peer = None
+        try:
+            if (inbound and peer and local and str(local).upper() == self.call().upper() and self.covers()
+                    and not self.operator_ok()[0]):
+                self.cover_peer = str(peer).upper()
+        except Exception:  # noqa: BLE001
+            self.cover_peer = None
+        return bool(self.cover_peer)
+
+    def einstein_local(self, local) -> bool:
+        """This link is Einstein's to answer: at its own call, or at the operator's call while it covers."""
+        e = self.einstein()
+        try:
+            loc = str(local or "").upper()
+            return bool(loc and e is not None and (loc == e.call(self.rid).upper()
+                                                   or (self.cover_peer and loc == self.call().upper())))
+        except Exception:  # noqa: BLE001
+            return False
 
     def operator_ok(self) -> tuple[bool, str]:
         ok, why = self.base_ok()
@@ -286,9 +323,10 @@ class Modem:
         if e is None:
             return CAPS
         try:
-            if local == e.call(self.rid):
-                nonce = e.on_connected(self.rid, (self.vara.state().get("peer") or "") if self.vara else "")
-                return e.handshake_caps(self.rid) + f" +NONCE={nonce}"
+            if self.einstein_local(local):
+                cover = str(local).upper() != e.call(self.rid).upper()
+                nonce = e.on_connected(self.rid, (self.vara.state().get("peer") or "") if self.vara else "", cover=cover)
+                return e.handshake_caps(self.rid) + (" +COVER" if cover else "") + f" +NONCE={nonce}"
             extra = e.parent_caps(self.rid)
             return CAPS + (" " + extra if extra else "")
         except Exception:  # noqa: BLE001
@@ -307,7 +345,7 @@ class Modem:
             me = self.call()
             op_ok, _ = self.operator_ok()
             ein = e.answering(self.rid)
-            want = ([me] if op_ok or not ein else []) + ([e.call(self.rid)] if ein else [])
+            want = ([me] if op_ok or not ein or self.covers() else []) + ([e.call(self.rid)] if ein else [])
             if want != (s.get("calls") or []):
                 v.set_calls(want)
             if ein and not s.get("listening") and s.get("session") == "idle":

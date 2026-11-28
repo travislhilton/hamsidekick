@@ -100,7 +100,7 @@ PLAN = {
     "vara:speed.vara-is-not-answering": ("6f23fa6c", "unit", 'The VARA copy not answering is named: tests/test_varalink.py'),
     "vara:einstein.switch-on": ("942b4f9d", "unit", 'Switched on from a dashboard with the internet only, its own call: tests/test_einstein.py'),
     "vara:einstein.ask-an-ai-station": ("5c2cc668", "unit", 'The asker learns AI stations and waits for the answer; files, forms: tests/test_einstein.py'),
-    "vara:einstein.you-away": ("8cdecc35", "unit", 'Automatic control follows 97.221; only its call answers with the operator away: tests/test_einstein.py'),
+    "vara:einstein.you-away": ("20b81aa9", "unit", 'Automatic control follows 97.221; away, Einstein answers at its call and covers the operator\'s: tests/test_einstein.py'),
     "vara:einstein.from-your-other-station": ("52e8a618", "unit", 'Owner key over the air; my other stations over HTTP: tests/test_einstein.py (never yet on the air)'),
     "vara:speed.path-to-vara-fm": ("8b626676", "unit", 'A station is reached through VARA FM digipeaters: tests/test_varachan.py (never yet through a real digipeater)'),
     "bandplan:needs.1": ("757f9fe0", "unit", 'Privileges by license class: tests/test_bandplan.py'),

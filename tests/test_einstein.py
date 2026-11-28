@@ -188,7 +188,7 @@ def test_switched_on_from_a_dashboard_and_off_grid_it_still_sends_packs(tmp_path
 
 def test_with_the_operator_away_only_einsteins_call_answers(tmp_path):
     st, rid, m, clk, e = _setup(tmp_path)
-    e.settings({"radio": rid, "on": True})
+    e.settings({"radio": rid, "on": True, "cover": False})      # the operator chose: my call stays silent when I am away
     v = m.vara
     m.einstein_sync()
     assert v.st["calls"] == ["W9XYZ-7", "W9XYZ-14"]           # both while the operator is here
@@ -205,6 +205,69 @@ def test_with_the_operator_away_only_einsteins_call_answers(tmp_path):
     assert ("cq", "W9XYZ-14") in v.calls                       # Einstein announces itself on 70 cm
     st.ptt.on = False                                           # the Transmit switch is off: nothing at all
     assert m.tx_allowed("data:W9XYZ-14")[0] is False
+
+
+def test_away_einstein_also_answers_the_operators_own_call_for_field_stations(tmp_path):
+    """Owner 2026-11-28: a station at an EOC with internet serves operators in the field who have none. They call the
+    station by the call they know; with the operator away its Einstein answers there too."""
+    st, rid, m, clk, e = _setup(tmp_path)
+    e.settings({"radio": rid, "on": True})                      # cover is on unless the operator unticks it
+    v = m.vara
+    assert e.state(rid)["cover"] and e.state(rid)["of"] == "W9XYZ-7"
+    st.agent.sender.here = False                                # nobody at any dashboard
+    m.check()
+    assert v.st["calls"] == ["W9XYZ-7", "W9XYZ-14"] and v.st["listening"]   # both calls answer, unattended
+    assert m.tx_allowed("listen") == (True, "") and m.tx_allowed("operator")[0] is False
+    assert m.tx_allowed("data:W9XYZ-7")[0] is False             # ... but only on a link Einstein took
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1", local="W9XYZ-7")
+    m._event("connected", {"peer": "K7ABC", "local": "W9XYZ-7", "dir": "in"})
+    assert m.cover_peer == "K7ABC" and m.einstein_local("W9XYZ-7")
+    caps = m._caps("W9XYZ-7")
+    assert "+AI" in caps and "+COVER" in caps and "+NONCE=" in caps and "+OF=W9XYZ-7" in caps
+    assert m.tx_allowed("data:W9XYZ-7") == (True, "")
+    first = _ask(m, v, "K7ABC", "What is the national simplex calling frequency?")
+    assert first.startswith("W9XYZ-7: the operator is away from this station. Einstein here, its automated AI")
+    assert "control operator is W9XYZ" in first and "MSG" in first and "146.520" in first
+    assert [n["kind"] for n in e.mail(rid)] == ["cover"] and "K7ABC" == e.mail(rid)[0]["from"]   # the operator is told
+    _ask(m, v, "K7ABC", "MSG please call the shelter on 146.55 when you are back")
+    assert any("call the shelter" in n["text"] for n in e.mail(rid))
+    th = m.chan.load()["threads"]["K7ABC"]
+    assert all(it.get("to") == "einstein" for it in th if it["dir"] == "in")   # never counted as the operator's unread
+    # the operator comes back in the middle: the link stays Einstein's until it closes
+    st.agent.sender.here = True
+    assert m.einstein_local("W9XYZ-7") and "146.520" in _ask(m, v, "K7ABC", "say that again?")
+    _drop(m, v)
+    assert m.cover_peer is None and not m.einstein_local("W9XYZ-7")
+    # with the operator here, a call to W9XYZ-7 is the operator's: Einstein does not take it
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1", local="W9XYZ-7")
+    m._event("connected", {"peer": "K7ABC", "local": "W9XYZ-7", "dir": "in"})
+    assert m.cover_peer is None and "+COVER" not in m._caps("W9XYZ-7") and "+AI=W9XYZ-14" in m._caps("W9XYZ-7")
+    _drop(m, v)
+    # a link the operator opened is never covered, even if the operator then steps away
+    st.agent.sender.here = False
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1", local="W9XYZ-7")
+    m._event("connected", {"peer": "K7ABC", "local": "W9XYZ-7", "dir": "out"})
+    assert m.cover_peer is None and m.tx_allowed("data:W9XYZ-7")[0] is False
+    _drop(m, v)
+    # where automatic control is not allowed, nothing is covered
+    st.radios[rid]["freq_mhz"] = 7.080
+    assert not m.covers()
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1", local="W9XYZ-7")
+    m._event("connected", {"peer": "K7ABC", "local": "W9XYZ-7", "dir": "in"})
+    assert m.cover_peer is None
+
+
+def test_the_asker_sees_a_covered_call_as_an_ai_station_until_its_operator_is_back(tmp_path):
+    st, rid, m, clk, e = _setup(tmp_path)
+    v = m.vara
+    v.st.update(session="connected", peer="K7ABC-7", peer_proto="HSK1", local="W9XYZ-7")
+    m._event("connected", {"peer": "K7ABC-7", "local": "W9XYZ-7", "dir": "out"})
+    m._event("handshake", {"peer": "K7ABC-7", "caps": ["+TEST", "+AI", "+OF=K7ABC-7", "+NAME=EINSTEIN", "+COVER", "+NONCE=AB"]})
+    r = m.chan.load()["roster"]["K7ABC-7"]
+    assert r["ai"]["cover"] is True and r["ai"]["of"] is None and r["ai"]["name"] == "Einstein"
+    m._event("handshake", {"peer": "K7ABC-7", "caps": ["+TEST", "+AI=K7ABC-14"]})      # its operator is back
+    r = m.chan.load()["roster"]["K7ABC-7"]
+    assert "ai" not in r and r["einstein"] == "K7ABC-14"
 
 
 def test_a_session_discloses_answers_and_sends_a_chirp_file(tmp_path):
@@ -1127,3 +1190,14 @@ def test_near_me_is_the_askers_area_and_einstein_searches_the_web_for_it(tmp_pat
     idx = (STATIC / "index.html").read_text(encoding="utf-8")
     assert '["What nets are near me?","What amateur radio nets are on the air near me (grid square {grid})' in idx
     assert "data-vshareloc" in idx and 'varaAct("channel",{share_loc:t.checked})' in idx
+
+
+def test_the_panel_offers_cover_and_the_chat_offers_to_ask_by_radio():
+    from station.server import STATIC
+    idx = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert "data-veincover" in idx and "While I am away, Einstein also answers calls to" in idx
+    assert 'post("/api/einstein/settings",{radio:VA.rid,cover:t.checked})' in idx
+    assert "function skRadioAIs()" in idx and "data-skradio" in idx and 'varaAct("csend",{to:[call],text:t})' in idx
+    assert "goes on the air in the clear" in idx              # nothing is sent by radio without saying so
+    doc = (STATIC.parent.parent / "docs" / "EINSTEIN.md").read_text(encoding="utf-8")
+    assert "Serving the field from a station with internet" in doc and "97.109(d)" in doc

@@ -274,7 +274,7 @@ button{font:inherit;border:1px solid var(--line);background:var(--panel);color:v
 .turn.ok{background:var(--ok);color:var(--on);border-color:var(--ok)}.turn.bad{background:var(--bad);color:var(--on);border-color:var(--bad)}
 .turn.in{border-color:var(--ok)}.turn.in b{color:var(--ok)}.turn.mute{opacity:.75}.turn span{font-weight:400}
 .warnband{background:color-mix(in srgb,var(--warn) 14%,var(--panel));color:var(--ink);border:1px solid var(--warn);border-radius:8px;padding:6px 10px;margin:6px 0}
-.skchat{display:flex;flex-direction:column;gap:8px}.skmsg{border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}
+.skradio{border:1px solid var(--line);border-left:4px solid var(--accent,#4A7FC1);border-radius:8px;padding:8px 10px;margin:6px 0;line-height:1.6}.skchat{display:flex;flex-direction:column;gap:8px}.skmsg{border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}
 .skmsg.op{align-self:flex-end;background:color-mix(in srgb,var(--accent) 10%,var(--panel))}.skmsg.ai{align-self:flex-start}
 .skmsg .air{margin-top:6px;border-left:3px solid var(--accent);padding:4px 8px;background:color-mix(in srgb,var(--accent) 6%,var(--panel))}
 .skask{display:flex;gap:6px;align-items:flex-end;position:sticky;bottom:-18px;background:var(--panel);padding:8px 0}.skask textarea{flex:1;min-height:3.2em;resize:vertical}
@@ -2272,6 +2272,10 @@ function vChip(m){if(!m)return"";const k=m.status.key,cls={connected:"k-ready",l
 function vHm(t){return t?new Date(t*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):""}
 function vCardRoster(m){return m&&m.warn?`<span class="vcardros bad" title="${esc(m.warn)}">⚠ ${esc(m.warn.split(":")[0])} <button class="linkish small" data-varaopen="${esc(m.radio)}">Why</button></span>`:""}
 async function varaLoad(){try{VA.d=await api("/api/vara")}catch(e){}}
+// AI stations this station can reach by radio: on any VARA radio's channel, the ones heard lately first.
+function skRadioAIs(){const out=[];for(const m of ((VA.d||{}).modems||[])){const R=S.radios||{},rn=((Array.isArray(R)?R.find(x=>x.id===m.radio):R[m.radio])||{}).name||m.radio;
+    for(const r of ((m.channel||{}).roster||[]))if(r.ai&&r.state!=="gone")out.push({rid:m.radio,radio:rn,call:r.call,name:r.ai.name||"AI",state:r.linked?"here":r.state})}
+  return out.sort((a,b)=>(a.state==="here"?0:1)-(b.state==="here"?0:1))}
 async function varaOpen(rid){VA.msg=null;await varaLoad();const ms=(VA.d||{}).modems||[];VA.rid=rid||(ms[0]||{}).radio||(((VA.d||{}).radios||[])[0]||{}).id||null;renderVara();if(!$("varaDlg").open)$("varaDlg").showModal()}
 function vKind(rid){const r=(S.radios||[]).find(x=>x.id===rid)||{};return (r.freq_mhz&&r.freq_mhz<30)||(!r.freq_mhz&&r.antenna==="hf")?"hf":"fm"}
 function vSetupForm(rid,m){const c=m?m.cfg:Object.assign({kind:vKind(rid),use:"chat",cmd_port:(VA.d.suggest_ports||[8300])[0]},VA.setup[rid]||{});
@@ -2376,7 +2380,7 @@ function vChannel(m,ok){const ch=m.channel;if(!ch)return"";const st=m.state||{};
   const ros=[];for(const r of ros0){if(r.ai&&r.ai.of&&ros0.some(x=>x.call===r.ai.of))continue;ros.push(r,...kids(r.call))}  // an AI station sits under its operator's
   const grp=k=>ros.filter(r=>k==="gone"?r.state==="gone":r.state!=="gone");
   const row=r=>{const spd=(r.speed?" · "+vBps(r.speed.bps):"")+((r.via||[]).length?" · via "+r.via.join(" › "):"");const sub=r.working_s?"🤖 working on your answer…":r.linked?"🔗 linked"+(r.sn!=null?" · S/N "+r.sn+" dB":""):r.state==="here"?"here · "+vAge(r.age_s)+spd:r.state==="quiet"?"quiet · last heard "+vAge(r.age_s):r.state==="unheard"?"not heard yet":"last heard "+vAge(r.age_s);
-    const ai=r.ai?`<span class="vai" title="An AI assistant answering automatically${r.ai.of?" for "+esc(r.ai.of):""}: ask it anything, ask for files (CHIRP, ICS forms, weather). Type HELP for its list.">🤖 ${esc(r.ai.name||"AI")}</span>`:r.einstein?`<span class="vai sm" title="This operator's AI assistant answers at ${esc(r.einstein)}">🤖 at ${esc(r.einstein)}</span>`:"";
+    const ai=r.ai?`<span class="vai" title="${r.ai.cover?"The operator is away: the station's AI assistant answers this call automatically":"An AI assistant answering automatically"+(r.ai.of?" for "+esc(r.ai.of):"")}: ask it anything, ask for files (CHIRP, ICS forms, weather). Type HELP for its list.">🤖 ${esc(r.ai.name||"AI")}</span>`:r.einstein?`<span class="vai sm" title="This operator's AI assistant answers at ${esc(r.einstein)}">🤖 at ${esc(r.einstein)}</span>`:"";
     return `<div class="vst ${r.state}${r.ai&&r.ai.of?" aikid":""}${sel.includes(r.call)?" sel":""}" data-vpick="${esc(r.call)}" role="button" tabindex="0" aria-pressed="${sel.includes(r.call)}" title="${r.state==="quiet"?"No keep-alive heard: may have left the channel":""}"><input type="checkbox" data-vmulti="${esc(r.call)}"${sel.includes(r.call)?" checked":""} aria-label="Also send to ${esc(r.call)}"><span class="pd ${r.linked?"linked":r.state}"></span><span class="grow"><span class="c" data-callh="${esc(r.call)}"${r.ai?` data-callnote="🤖 An AI station${r.ai.of?" of "+esc(r.ai.of):""} (${esc(r.ai.name||"AI")}): it answers automatically."`:""}>${esc(r.call)}</span> ${ai}<span class="sub">${sub}</span></span>${r.unread?`<span class="vbadge" title="unread">${r.unread}</span>`:""}${r.waiting?`<span class="vbadge w" title="waiting to go">⏳${r.waiting}</span>`:""}${r.failed?`<span class="vbadge f" title="not sent">⚠${r.failed}</span>`:""}</div>`};
   const here=ros.filter(r=>r.state==="here"&&!r.linked||r.linked);
   const roster=`<div class="vros" aria-label="Stations on the channel"><h5>On the channel (${grp("here").filter(r=>r.state==="here"||r.linked).length})</h5>${grp("here").map(row).join("")||'<p class="small muted" style="margin:4px">Nobody heard yet. Join, or wait for a station to announce.</p>'}
@@ -2489,13 +2493,15 @@ function vEinBar(m,ch){const e=ch.einstein;if(!e)return"";const rid=m.radio,st=e
   const dot={answering:"here",waiting:"quiet",paused:"quiet",off:"gone"}[st]||"gone";
   const word={answering:`answering at <b class="mono">${esc(e.call)}</b>`,waiting:`switched on, <b>not answering now</b>`,paused:"paused",off:"off"}[st];
   const ann=st==="answering"?(e.announce&&e.announce[0]?" · announces itself with your keep-alives":" · answers only (no announcements here: "+esc((e.announce||[])[1]||"")+")"):"";
+  const cov=st==="answering"&&e.covers?` <span class="small muted" title="While you are away from every dashboard, a station that calls ${esc(e.of||"your call")} gets Einstein too. It says you are away and takes notes for you (MSG).">· covers <b class="mono">${esc(e.of||"")}</b> while you are away</span>`:"";
   const btn=e.on?`<button class="small" data-vein="off">Switch off</button>`:`<button class="small primary" data-vein="on"${can[0]?"":` disabled title="${esc(can[1])}"`}>Switch on</button>`;
-  return `<div class="vbar vein" role="status"><span class="pd ${dot}"></span><span>🤖 <b>Einstein</b> ${word}${e.why?` <span class="small muted">(${esc(e.why)})</span>`:""}</span>
+  return `<div class="vbar vein" role="status"><span class="pd ${dot}"></span><span>🤖 <b>Einstein</b> ${word}${cov}${e.why?` <span class="small muted">(${esc(e.why)})</span>`:""}</span>
     <details class="small vfold" data-vkeep="ein-${esc(rid)}"${vKeep("ein-"+rid)}><summary>${!e.on&&!can[0]?"Can't switch on now · about":"Setup · about"}</summary><div class="vfoldin">${!e.on&&!can[0]?`<p class="warnc"><b>Can't switch on now:</b> ${esc(can[1])}</p>`:""}
       <p><span class="nw">Einstein's call <input data-veincall value="${esc(e.call)}" aria-label="Einstein's own call (yours with another SSID)" style="width:7em;text-transform:uppercase;min-height:0" autocomplete="off"></span> <span class="muted">yours with another SSID${ann}. What its PACK shares and your owner key: Settings → Einstein &amp; AI.</span></p>
+      <p><label><input type="checkbox" data-veincover${e.cover?" checked":""} style="width:auto"> <b>While I am away, Einstein also answers calls to <span class="mono">${esc(e.of||"my call")}</span></b></label><br><span class="muted">For a station left to serve others, such as one at an EOC or shelter with internet: operators in the field with no internet call the station by the call they know and can ask Einstein anything. It tells them you are away, answers, and takes notes for you (MSG); you find who called under <b>Notes</b>. With you at a dashboard your call is yours again. Unticked, your call does not answer while you are away.</span></p>
       <p>Other stations see it as its own station, <b class="mono">${esc(e.call)}</b>, under yours. Linked to it, an amateur taps a quick request or types a command word, and your station answers it by itself, <b>without the AI and with no internet</b>: your band plan and nets to install on theirs (PACK PLAN, PACK NETS), a CHIRP file of the local channels, the band plan for their license, ICS-205 and ICS-309 forms, your nets, a callbook lookup, a note for you (MSG). Weather and HF conditions (WX, HF) need the internet. Any question in words goes to the AI, which also searches the internet.</p>
       <p>It says it is an automated assistant and names you as the control operator, gives its call every 10 minutes, answers licensed amateurs only, never passes traffic for others (it only takes notes for you), and turns away business, codes and bad language before anything is sent. Someone in danger is told to call 911 and you are alerted.</p>
-      <p><b>When you are away</b> (no keyboard or mouse here for 3 minutes, or at none of your stations' dashboards), only Einstein's call answers: that is automatic control, which Part 97 allows on 6 m and shorter, in the HF automatic-control data segments, and elsewhere on HF only answering at 500 Hz (97.221). It never calls anyone. <b>With no internet</b> it stays on the air for its command words; questions in words come back with the internet.</p>
+      <p><b>When you are away</b> (no keyboard or mouse here for 3 minutes, or at none of your stations' dashboards), Einstein alone answers (at its own call, and at yours when the box above is ticked): that is automatic control, which Part 97 allows on 6 m and shorter, in the HF automatic-control data segments, and elsewhere on HF only answering at 500 Hz (97.221). It never calls anyone. <b>With no internet</b> it stays on the air for its command words; questions in words come back with the internet.</p>
       <p>From another of your stations, link to <b class="mono">${esc(e.call)}</b>: with the same owner key on both you can also send STATUS, MESSAGES, PAUSE and RESUME.</p>${vEinAct(e,rid,"recent")}</div></details>
     <span style="flex:1"></span>${e.unread?`<button class="small" data-veinnotes="${esc(rid)}" title="Notes stations left for you">✉ ${e.unread} note${e.unread===1?"":"s"}</button>`:`<button class="small quiet" data-veinnotes="${esc(rid)}" title="Notes stations left for you (MSG)">Notes</button>`}${btn}${vEinAct(e,rid)}</div>
     ${VA.notes&&VA.notes.rid===rid?`<div class="vnotes small"><b>Notes for you</b> <button class="small quiet" data-veinnotes="">Close</button>${(VA.notes.list||[]).slice().reverse().map(n=>`<div class="${n.kind==="alert"?"bad":""}">${vHm(n.at)} <b class="mono" data-callh="${esc(n.from)}">${esc(n.from)}</b>: ${esc(n.text)}</div>`).join("")||'<p class="muted">None yet.</p>'}</div>`:""}`}
@@ -2756,6 +2762,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!t.closest)return;{co
   if(t.matches("[data-vshareloc]")){varaAct("channel",{share_loc:t.checked});return}
   if(t.matches("[data-vannvia]")){const vp=t.closest("[data-vpanel]");if(vp)VA.rid=vp.dataset.vpanel;t.blur();varaAct("channel",{announce_via:t.value});return}
   if(t.matches("[data-veincall]")){t.blur();post("/api/einstein/settings",{radio:VA.rid,call:t.value.trim().toUpperCase()}).then(()=>{VA.msg=null}).catch(err=>{VA.msg={bad:true,text:err.message}}).then(()=>varaLoad()).then(()=>renderVara());return}
+  if(t.matches("[data-veincover]")){post("/api/einstein/settings",{radio:VA.rid,cover:t.checked}).then(()=>{VA.msg=null}).catch(err=>{VA.msg={bad:true,text:err.message}}).then(()=>varaLoad()).then(()=>renderVara());return}
   if(t.matches("[data-vtests]")){VA.tests=+t.value;t.blur();return}
   if(t.matches("[data-vevery]")){varaAct("channel",{every_min:+t.value});return}
   if(t.dataset.vset){const k=t.dataset.vset;let v=t.value;if(k==="cmd_port"||k==="bw")v=v===""?null:Number(v);varaSet({[k]:v});return}
@@ -3967,6 +3974,7 @@ async function skOpen(rid,tab){
   $("skRadio").innerHTML=Object.keys(S.radios||{}).map(r=>`<option value="${esc(r)}"${r===rid?" selected":""}>${esc((S.radios[r]||{}).name||r)}</option>`).join("");
   $("skTitle").textContent=agName();skRender();if(!$("skDlg").open)$("skDlg").showModal();
   try{const d=await post("/api/agent/chat",{radio:rid});SK.chat=d.chat;SK.busy=d.busy}catch(e){SK.msg=e.message}
+  if(!VA.d)await varaLoad();
   try{AG.topics=(await post("/api/agent/topics",{action:"list"}).catch(()=>null)||{}).topics||AG.topics}catch(e){}
   skRender()}
 $("skClose").onclick=()=>$("skDlg").close();
@@ -3979,10 +3987,16 @@ function skRender(){
   if(!SK)return;const T=skTop(),rid=SK.rid,box=$("skBody"),mode=agMode(rid);
   for(const b of document.querySelectorAll("#skTabs [data-sktab]"))b.classList.toggle("on",b.dataset.sktab===SK.tab);
   const msg=SK.msg?`<p class="err small">${esc(SK.msg)}</p>`:"";
+  // No answer here (no internet, no key): the same question can go by radio to an AI station that has the internet,
+  // such as the one at an EOC (owner 2026-11-28). Nothing goes on the air until the operator presses the button.
+  const lastA=[...SK.chat].reverse().find(m=>m.role!=="operator"),lastQ=[...SK.chat].reverse().find(m=>m.role==="operator");
+  const ais=skRadioAIs(),byRadio=(SK.msg||(lastA&&lastA.error&&SK.chat[SK.chat.length-1]===lastA))&&ais.length?`<div class="skradio small" role="group" aria-label="Ask by radio"><b>No answer here?</b> Ask an AI station that has the internet, over VARA:
+      ${ais.slice(0,4).map(a=>`<button class="small" data-skradio="${esc(a.rid)}|${esc(a.call)}" title="Sends your last question to ${esc(a.call)} over VARA from ${esc(a.radio)}. It goes on the air in the clear, with your call; the answer comes back in that radio's VARA chat.">📡 Ask ${esc(a.name)} at <b class="mono">${esc(a.call)}</b>${a.state==="here"?"":" (not heard lately)"}</button>`).join(" ")}
+      <div class="muted">Your question goes on the air in the clear, under your call. The answer arrives in VARA chat.</div></div>`:"";
   const hear=t=>`<button class="quiet" data-skhear="${esc(t)}" title="Plays here only, in this browser, in ${esc(agName())}'s voice. Never on the radio.">▶ Hear</button>`;
   if(SK.tab==="chat"){
     const keep=box.querySelector("#skQ")?box.querySelector("#skQ").value:"";
-    box.innerHTML=`<p class="muted small">Ask ${esc(agName())} anything, privately: it knows this radio's frequency and band, your privileges, the net on now (net control, who checked in, traffic), what was just said, this net's earlier sessions, its library and your sites. <b>Nothing here is transmitted.</b> Ask it for words to say and it writes them for the air, checked against Part 97: hear them, then save them to <b>Prepared</b>.</p>${msg}
+    box.innerHTML=`<p class="muted small">Ask ${esc(agName())} anything, privately: it knows this radio's frequency and band, your privileges, the net on now (net control, who checked in, traffic), what was just said, this net's earlier sessions, its library and your sites. <b>Nothing here is transmitted.</b> Ask it for words to say and it writes them for the air, checked against Part 97: hear them, then save them to <b>Prepared</b>.</p>${msg}${byRadio}
       <div class="skchat">${SK.chat.map(m=>m.role==="operator"?`<div class="skmsg op">${esc(m.text)}</div>`
         :`<div class="skmsg ai">${m.error?`<span class="bad">${esc(m.error)}</span>`:esc(m.text)}${m.say?`<div class="air"><b>Words for the air${m.title?": "+esc(m.title):""}</b><div>“${esc(m.say)}”</div>
           ${(m.check||[]).filter(c=>!c.ok).length?`<div class="small bad">Would not send: ${(m.check||[]).filter(c=>!c.ok).map(c=>esc(c.rule+": "+c.note)).join("; ")}</div>`:`<div class="small ok">✓ Passes the Part 97 content checks</div>`}
@@ -3992,6 +4006,11 @@ function skRender(){
         <span><label class="small" title="The thinking model: slower (up to a minute), for analysis and longer answers"><input type="checkbox" id="skDeep" style="width:auto"${SK.deep?" checked":""}> Think</label><br><button class="primary" id="skSend"${SK.busy?" disabled":""}>Ask</button> <button class="quiet small" id="skClear" title="Start a new chat (the old one is kept on this PC)">New chat</button></span></div>`;
     const q=$("skQ"),go=async()=>{const t=q.value.trim();if(!t||SK.busy)return;SK.busy=true;SK.deep=$("skDeep").checked;q.value="";
       try{await post("/api/agent/chat",{radio:rid,message:t,deep:SK.deep})}catch(e){SK.busy=false;SK.msg=e.message;q.value=t}skRender()};
+    box.querySelectorAll("[data-skradio]").forEach(b=>b.onclick=async()=>{const [vr,call]=b.dataset.skradio.split("|"),t=(q.value.trim()||(lastQ&&lastQ.text)||"").trim();
+      if(!t){SK.msg="Type your question first.";skRender();return}
+      b.disabled=true;VA.rid=vr;VA.sel[vr]=[call];await varaAct("csend",{to:[call],text:t});
+      if(VA.msg&&VA.msg.bad){SK.msg="Not sent by radio: "+VA.msg.text;skRender();return}
+      q.value="";SK.msg="";$("skDlg").close();selectRadio(vr);const pn=$("vp-"+vr);if(pn)pn.scrollIntoView({block:"nearest",behavior:"smooth"})});
     $("skSend").onclick=go;q.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();go()}};
     $("skClear").onclick=async()=>{if(!confirm("Start a new chat on this radio?"))return;await post("/api/agent/chat",{radio:rid,clear:true});SK.chat=[];skRender()};
     const c=box.querySelector(".skchat");if(c&&c.lastElementChild)c.lastElementChild.scrollIntoView({block:"end"});q.focus();return}
