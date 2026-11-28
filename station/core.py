@@ -823,6 +823,10 @@ class Station:
         transcribed until resumed. Kept across restarts. `by`: "operator" or "schedule" (shown on the card)."""
         if rid not in self.radios:
             raise KeyError(rid)
+        if not paused and self.radios[rid].get("stopped"):
+            if by != "operator":                  # a stopped radio is woken by nothing but the operator's Start
+                return dict(self.radios[rid])
+            return self.set_stopped(rid, False)
         with self.lock:
             self.radios[rid]["paused"] = bool(paused)
             self.radios[rid]["paused_by"] = by if paused else None
@@ -844,6 +848,35 @@ class Station:
         threading.Thread(target=self._keep_awake_tick, daemon=True).start()   # every radio paused: let go now
         self.bus.publish("radios", {"radios": list(self.radios.values()), "net": self.schedule_now()})
         return radio
+
+    def set_stopped(self, rid: str, stopped: bool) -> dict:
+        """Stop a radio altogether (owner 2026-11-28: "stop and not just pause a radio and its nets, communications
+        and VARA chats. If a net was scheduled for that radio ... it should not wake up"). Stopped: not listened to;
+        no scheduled net, scan or alert wakes or tunes it; nothing transmits on it (Transmitter.allowed: voice,
+        Einstein, VARA); its VARA modem is let go (any link dropped, no calls answered). Only Start, pressed by the
+        operator, undoes it. Kept across restarts."""
+        if rid not in self.radios:
+            raise KeyError(rid)
+        stopped = bool(stopped)
+        with self.lock:
+            was = bool(self.radios[rid].get("stopped"))
+            self.radios[rid]["stopped"] = stopped
+            saved = self._saved()
+            saved.setdefault("radios", {}).setdefault(rid, {})["stopped"] = stopped
+            self._save(saved)
+        if stopped != was:
+            print(f"{datetime.now():%H:%M:%S} {rid} {'STOPPED' if stopped else 'STARTED'} by the operator", flush=True)
+        radio = self.set_paused(rid, stopped, by="operator") if stopped or self.radios[rid].get("paused") \
+            else dict(self.radios[rid])
+        for name in ("vara", "nets"):                   # the VARA modem lets go / comes back; the net on now
+            hook = getattr(getattr(self, name, None), "radio_stopped", None)
+            if hook and stopped != was:
+                try:
+                    hook(rid, stopped)
+                except Exception as e:  # noqa: BLE001 - a stop always takes effect
+                    print(f"stop {rid}: {name}: {type(e).__name__}: {e}", flush=True)
+        self.bus.publish("radios", {"radios": list(self.radios.values()), "net": self.schedule_now()})
+        return dict(self.radios[rid])
 
     def clear_radio(self, rid: str) -> dict:
         """Clear a radio's log and stations heard from the dashboard. The day's log file and the recordings
@@ -892,7 +925,8 @@ class Station:
             if rid in self.radios:
                 if "freq_mhz" in s:
                     self._set_tuning(rid, s.get("freq_mhz"), s.get("mode"), s.get("set_at"))
-                self.radios[rid]["paused"] = bool(s.get("paused"))
+                self.radios[rid]["stopped"] = bool(s.get("stopped"))
+                self.radios[rid]["paused"] = bool(s.get("paused")) or bool(s.get("stopped"))
                 if s.get("antenna") in ("hf", "vu") and self.radios[rid].get("antenna"):
                     self.radios[rid]["antenna"] = s["antenna"]
                 if s.get("role") in ("nets", "winlink"):

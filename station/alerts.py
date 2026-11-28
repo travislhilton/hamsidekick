@@ -104,6 +104,8 @@ class Alerts:
                     continue
                 from .schedule import on_radio
                 r = self.st.radios.get(on_radio(n, o)) or {}
+                if r.get("stopped"):              # a stopped radio: its nets ask for nothing
+                    continue
                 f, mode = o.get("freq_mhz"), o.get("mode")
                 on = bool(f and r.get("freq_mhz") and abs(f - r["freq_mhz"]) < 0.0005
                           and (not mode or mode == r.get("mode")))

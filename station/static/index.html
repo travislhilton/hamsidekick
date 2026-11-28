@@ -111,7 +111,7 @@ header .hrow{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-item
 .stack>.guide,.stack>.heard{contain:size;overflow-y:auto;overscroll-behavior:contain}
 .stack>.radio{border:0;padding:0;background:none;border-radius:0}
 .tabs .sm{display:none}
-.radio.paused .mrow,.radio.paused .wf,.radio.paused .axis{opacity:.35}.rx.paused{color:#fff;background:var(--muted);padding:0 8px;border-radius:6px}
+.radio.paused .mrow,.radio.paused .wf,.radio.paused .axis{opacity:.35}.rx.paused{color:#fff;background:var(--muted);padding:0 8px;border-radius:6px}.rx.paused.stopped{background:var(--bad,#b3261e)}
 .text.noise{color:var(--muted);font-style:italic;font-size:14px}
 body.noterms .gloss{display:none}body.noterms .term{border-bottom:0;cursor:inherit}
 .sess{position:sticky;top:0;z-index:1;display:block;
@@ -1445,10 +1445,11 @@ function renderNow(rid){
     const when=x=>`${day(x.start)}${tm(x.start)}<span class="te">–${tm(x.end)}</span>`;
     const fq=x=>x.freq_mhz?`<span class="fq">${Number(x.freq_mhz).toFixed(3)} ${esc(x.mode||"")}</span>`:"";
     const line=(x,tag,cls,note)=>`<button class="nowl ${cls}" data-goto="schedule" data-net="${esc(x.id)}" title="${esc(x.name)} — open in Nets"><span class="tag">${tag}</span><b class="nm">${esc(x.name)}</b><span class="tt">${when(x)}</span>${fq(x)}<span class="note">${note}</span></button>`;
-    if(on)h=line(on,r.paused?"radio paused":on.overrun?"running over":"on the air",r.paused?"ps":"on",r.paused?"press Resume to record it":"waiting for the first transmission");
+    if(on)h=line(on,r.stopped?"radio stopped":r.paused?"radio paused":on.overrun?"running over":"on the air",r.paused?"ps":"on",r.stopped?"not recorded: press Start to record it":r.paused?"press Resume to record it":"waiting for the first transmission");
+    else if(nx&&r.stopped)h=line(nx,"radio stopped","ps","will not be recorded: press Start");
     else if(nx){const m=Math.round((Date.parse(nx.start)-Date.now())/60000);
       h=line(nx,"up next","next",skip(nx)?"skipped":m<=0?"starting":m<60?`in ${m} min`:m<24*60?`in ${Math.floor(m/60)} h${m%60?` ${m%60} min`:""}`:"")}
-    else h=`<div class="nowl quiet"><span class="muted">${r.paused?"Radio paused":"Listening"} · no net scheduled on this radio</span></div>`;
+    else h=`<div class="nowl quiet"><span class="muted">${r.stopped?"Radio stopped":r.paused?"Radio paused":"Listening"} · no net scheduled on this radio</span></div>`;
   }
   if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h}
   box.hidden=!h;
@@ -1493,7 +1494,7 @@ function ensureCard(r){
    <canvas class="wf" width="${m.bins||128}" height="120" aria-label="Waterfall"></canvas>
    <div class="axis">${axis(r)}</div><div class="cap small muted"></div><div class="err"></div>
    <div class="rsetup"></div><div class="why"></div><div class="endnet"></div><div class="sch"></div>
-   <div class="cardbtns"><button class="pz" data-pause="${esc(r.id)}"></button> <button data-nets="${esc(r.id)}" title="This radio's nets, and listening only while they are on">Nets…</button> <button data-clear="${esc(r.id)}" title="Clear this radio's log and stations heard from the screen (files stay on disk)">Clear log…</button> <button data-test="${esc(r.id)}" title="Read a fixed text over the air and see how many words the station gets right">Test transcription…</button> <button data-level="${esc(r.id)}" title="Set this radio's audio level just right, with a meter and a target">Set level…</button> <button data-rset="${esc(r.id)}" title="Change this radio: name, sound input, mode, frequency, CAT and transmit (PTT)">⚙ Settings…</button></div>`;
+   <div class="cardbtns"><button class="pz" data-pause="${esc(r.id)}"></button> <button class="stp" data-stop="${esc(r.id)}" title="Stop this radio altogether: it is not listened to, its scheduled nets do not wake or tune it, nothing transmits on it (voice, Einstein, VARA), and its VARA modem is let go (a link is dropped). It stays stopped, also after a restart, until you press Start.">⏹ Stop</button> <button data-nets="${esc(r.id)}" title="This radio's nets, and listening only while they are on">Nets…</button> <button data-clear="${esc(r.id)}" title="Clear this radio's log and stations heard from the screen (files stay on disk)">Clear log…</button> <button data-test="${esc(r.id)}" title="Read a fixed text over the air and see how many words the station gets right">Test transcription…</button> <button data-level="${esc(r.id)}" title="Set this radio's audio level just right, with a meter and a target">Set level…</button> <button data-rset="${esc(r.id)}" title="Change this radio: name, sound input, mode, frequency, CAT and transmit (PTT)">⚙ Settings…</button></div>`;
   const c=el.querySelector("canvas").getContext("2d");c.fillStyle="rgb(8,12,40)";c.fillRect(0,0,m.bins||128,120);
   const id=esc(r.id),top=document.createElement("section");top.className="toptabs";
   top.innerHTML=`<div class="tabs" role="tablist"><button class="on" data-tab="radio" data-rid="${id}" role="tab">Radio</button><button data-tab="guide" data-rid="${id}" role="tab"><span class="lg">Coach</span><span class="sm">Coach</span><span class="gn"></span></button><button data-tab="board" data-rid="${id}" role="tab" title="The net on the air: who is in, who to ask again, traffic, regulars not heard yet"><span class="lg">Net board</span><span class="sm">Board</span> <span class="bn"></span></button><button data-tab="heard" data-rid="${id}" role="tab"><span class="lg">Stations heard</span><span class="sm">Heard</span> <span class="hn"></span></button><button class="fold" data-fold="${id}" title="Fold this panel away to see more of the log (or tap the open tab)"></button></div>
@@ -1608,10 +1609,11 @@ function renderRadios(){
     const sil=r.paused?null:r.silent;                     // a radio switched off / asleep / unplugged (station/silence.py)
     el.querySelector(".err").innerHTML=r.paused?"":r.error?esc(r.error)+(/input/i.test(r.error)?' <button class="linkish small" data-pickinput>Choose its input…</button>':""):sil?`<span class="silent ${esc(sil.kind)}">⚠ ${esc(sil.say)} <span class="muted">(since ${esc(new Date(sil.since*1000).toTimeString().slice(0,5))})</span></span>`:"";
     el.classList.toggle("paused",!!r.paused);
-    const pz=el.querySelector(".pz");pz.textContent=r.paused?"▶ Resume":"⏸ Pause";
-    pz.title=r.paused?"Start listening to this radio again":"Stop listening to this radio: nothing is recorded or transcribed until you resume. Its scheduled nets are still recorded (resumed 1 min before, paused again after).";
+    const pz=el.querySelector(".pz");pz.textContent=r.stopped?"▶ Start":r.paused?"▶ Resume":"⏸ Pause";
+    el.classList.toggle("stopped",!!r.stopped);{const sb=el.querySelector(".stp");if(sb)sb.hidden=!!r.stopped}
+    pz.title=r.stopped?"Start this radio again: it listens, its scheduled nets and its VARA modem come back, and transmitting follows its Transmit switch":r.paused?"Start listening to this radio again":"Stop listening to this radio: nothing is recorded or transcribed until you resume. Its scheduled nets are still recorded (resumed 1 min before, paused again after).";
     pz.classList.toggle("primary",!!r.paused);
-    if(r.paused){const rx=el.querySelector(".rx");rx.textContent="PAUSED";rx.className="rx paused"}
+    if(r.paused){const rx=el.querySelector(".rx");rx.textContent=r.stopped?"STOPPED":"PAUSED";rx.className="rx paused"+(r.stopped?" stopped":"")}
     if(!r.paused&&r.state!=="listening"){el.querySelector(".rx").textContent=r.state==="error"?"no audio":r.state;el.querySelector(".rx").className="rx"}
     renderWhy(el,r);   // schedule
     renderEndNet(el,r);   // End net / closed by net control
@@ -1665,10 +1667,10 @@ function renderTodayStrip(){
   const shown=open?L:L.filter(key),more=L.length-shown.length;
   const tog=L.length>shown.length||open?`<button data-todaytog aria-expanded="${open}">${open?"▴ Show less":`▾ ${more} more today`}</button>`:"";
   box.innerHTML=`<div class="th">Nets today <span>(${L.length})</span>${tog}</div><div class="tlist">`+shown.map(x=>{
-    const rp=(S.radios.find(r=>r.id===x.radio)||{}).paused;   // on the air but its radio is paused = not recording
-    const cls=x.skipped?"skip":x.state==="on"&&rp?"later":x.state,tag=x.state==="on"?(rp?"radio paused":x.overrun?"running over":"on the air"):x.state==="next"&&!x.skipped?"next":"";
+    const rr=S.radios.find(r=>r.id===x.radio)||{},rp=rr.paused,rst=rr.stopped;   // on the air but its radio is paused = not recording
+    const cls=x.skipped?"skip":x.state==="on"&&rp?"later":x.state,tag=rst&&!x.skipped&&["on","next","later"].includes(x.state)?"radio stopped":x.state==="on"?(rp?"radio paused":x.overrun?"running over":"on the air"):x.state==="next"&&!x.skipped?"next":"";
     return `<button class="tn ${cls}" data-goto="schedule" data-net="${esc(x.id)}" title="${esc(x.name)} · ${hm(x.start)}–${hm(x.end)}${x.skipped?" · skipped":""} — open in Nets">
-      <span class="tt">${hm(x.start)}<span class="te">–${hm(x.end)}</span></span><span class="nm">${esc(x.name)}</span><span class="fq">${mhz(x)}</span>${x.radio_name?`<span class="rd">${esc(x.radio_name)}</span>`:""}${tag?`<span class="tag${tag==="radio paused"?" ps":""}">${tag}</span>`:""}</button>`}).join("")+"</div>";
+      <span class="tt">${hm(x.start)}<span class="te">–${hm(x.end)}</span></span><span class="nm">${esc(x.name)}</span><span class="fq">${mhz(x)}</span>${x.radio_name?`<span class="rd">${esc(x.radio_name)}</span>`:""}${tag?`<span class="tag${tag==="radio paused"||tag==="radio stopped"?" ps":""}">${tag}</span>`:""}</button>`}).join("")+"</div>";
   const t=box.querySelector("[data-todaytog]");if(t)t.onclick=()=>{try{localStorage.setItem("todayOpen",open?"0":"1")}catch(e){}renderToday()}}
 function renderHints(){
   const H=S.hints||{},radios=S.radios.length?S.radios:[];
@@ -2116,7 +2118,8 @@ document.addEventListener("click",e=>{
   const c=e.target.closest("[data-call]");if(c){hcHide();lookup(c.dataset.call)}
   const rt=e.target.closest("#rtabs [data-r]");if(rt)selectRadio(rt.dataset.r);
   const pz=e.target.closest("[data-pause]");if(pz){const r=S.radios.find(x=>x.id===pz.dataset.pause)||{};
-    fetch(`/api/radios/${encodeURIComponent(pz.dataset.pause)}/pause`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paused:!r.paused})})}
+    fetch(`/api/radios/${encodeURIComponent(pz.dataset.pause)}/${r.stopped?"stop":"pause"}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(r.stopped?{stopped:false}:{paused:!r.paused})})}
+  const sp=e.target.closest("[data-stop]");if(sp){fetch(`/api/radios/${encodeURIComponent(sp.dataset.stop)}/stop`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stopped:true})}).then(()=>{if(typeof varaLoad==="function")varaLoad().then(()=>{try{renderVara()}catch(_){}})})}
   const cl=e.target.closest("[data-clear]");if(cl){const r=S.radios.find(x=>x.id===cl.dataset.clear)||{};
     if(confirm(`Clear the ${r.name||"radio"} log and stations heard from the screen?\n\nThe recordings and log files stay on the station PC.`))
       fetch(`/api/radios/${encodeURIComponent(cl.dataset.clear)}/clear`,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})}
@@ -2229,7 +2232,8 @@ const whenNet=iso=>{const d=new Date(iso),t=new Date();
   return (d.toDateString()===t.toDateString()?"at ":"on "+DAYS[(d.getDay()+6)%7]+" "+d.getDate()+" at ")+hhmm(iso)};
 function renderWhy(el,r){
   const L=r.listen||{},w=el.querySelector(".why");if(!w)return;let h="";
-  if(r.paused&&r.closed)h=`Paused: <b>${esc(r.closed.name)}</b> ${r.closed.manual?"ended by you":"closed by "+(r.closed.by?esc(r.closed.by):"net control")} at ${hhmm(r.closed.at)}${L.next?` · listens again for <b>${esc(L.next.name)}</b> ${esc(whenNet(L.next.start))}`:""}`;
+  if(r.stopped)h=`<b>Stopped by you.</b> Not listening, no net wakes it, nothing transmits${r.role==="winlink"?", VARA is let go":""}${L.next?` · <b>${esc(L.next.name)}</b> ${esc(whenNet(L.next.start))} will not be recorded`:""}. Press <b>▶ Start</b> to use it again.`;
+  else if(r.paused&&r.closed)h=`Paused: <b>${esc(r.closed.name)}</b> ${r.closed.manual?"ended by you":"closed by "+(r.closed.by?esc(r.closed.by):"net control")} at ${hhmm(r.closed.at)}${L.next?` · listens again for <b>${esc(L.next.name)}</b> ${esc(whenNet(L.next.start))}`:""}`;
   else if(r.paused)h=r.paused_by==="schedule"&&L.next?`Paused until <b>${esc(L.next.name)}</b> ${esc(whenNet(L.next.start))}`
     :r.paused_by==="schedule"?"Paused by the schedule (no net coming up on this radio)":"Paused by you";
   else if(L.scheduled)h=L.now?`Listening for <b>${esc(L.now)}</b> (pauses when it ends)`:"Listening only during scheduled nets";

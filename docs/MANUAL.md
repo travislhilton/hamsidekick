@@ -93,6 +93,20 @@ you chose is remembered. Each column shows:
   again 5 minutes after it (if you press Pause or Resume during the net, your choice stands). "Skip this net" on
   the pre-net alert is the way to not record one occurrence.
   Remembered across restarts.
+- **⏹ Stop / ▶ Start** (on each radio card): take a radio out of use altogether, for as long as you say. Where
+  Pause is undone by the next scheduled net, Stop is undone only by you:
+  - it is not listened to: nothing is recorded or transcribed;
+  - **its scheduled nets do not wake it**: no resume, no pre-net alert, no tuning by CAT, no scan. Its nets stay on
+    the schedule, are marked **radio stopped** in the Today strip, and are not counted as "not heard";
+  - **nothing transmits on it**: Einstein's voice, the transmit test, VARA chat and files, and Einstein on the air
+    are all refused ("this radio is stopped") whatever its Transmit switch says;
+  - on a data radio **its VARA modem is let go**: a link that is up is dropped at once, no call is answered, and
+    the station disconnects from VARA (Winlink Express can use that VARA meanwhile). The chat log and received
+    files stay.
+  The card shows **STOPPED** and what will not be recorded next. It stays stopped across restarts and updates.
+  **▶ Start** puts everything back: the radio listens, a net on the air now is recorded (and tuned to by CAT),
+  the VARA modem connects again, and transmitting follows the radio's Transmit switch as before. Other radios
+  are never affected.
 - **Clear log…** (on each radio card): clears that radio's log and stations heard from the screen. The day's
   log file and the recordings stay on the station PC (`data\logs`, `data\recordings`); nothing is deleted.
 - **More room for the log on a phone:** tap the open tab (or **▴ Hide**) to fold the radio panel down to its tab

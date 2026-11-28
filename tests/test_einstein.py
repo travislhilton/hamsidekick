@@ -1201,3 +1201,29 @@ def test_the_panel_offers_cover_and_the_chat_offers_to_ask_by_radio():
     assert "goes on the air in the clear" in idx              # nothing is sent by radio without saying so
     doc = (STATIC.parent.parent / "docs" / "EINSTEIN.md").read_text(encoding="utf-8")
     assert "Serving the field from a station with internet" in doc and "97.109(d)" in doc
+
+
+def test_a_stopped_radio_drops_its_link_answers_nothing_and_comes_back_on_start(tmp_path):
+    """Owner 2026-11-28: "stop and not just pause a radio and its nets, communications and VARA chats"."""
+    st, rid, m, clk, e = _setup(tmp_path)
+    e.settings({"radio": rid, "on": True})
+    v = m.vara
+    m.check()
+    assert v.st["listening"] and e.answering(rid)
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1", local="W9XYZ-7")
+    st.set_stopped(rid, True)
+    assert ("listen", False) in v.calls and any(c[0] == "abort" for c in v.calls)   # the link dropped, no call answered
+    assert m.vara is None and not m.runs()                       # VARA is let go
+    assert m.view(False)["status"]["text"].startswith("Stopped")
+    assert m.tx_allowed("operator")[0] is False and "stopped" in m.tx_allowed("operator")[1]
+    assert m.tx_allowed("listen")[0] is False and m.tx_allowed("data:W9XYZ-14")[0] is False   # Einstein neither
+    assert not e.answering(rid) and e.state(rid)["state"] == "waiting"
+    with pytest.raises(ValueError, match="stopped"):
+        m.act("connect", {"call": "K7ABC"})
+    st.vara.check()                                              # the checker never brings it back
+    assert m.vara is None
+    again = varalink.Link(st, factory=EVara, clock=clk)          # nor does a restart of the station
+    again.restart()
+    assert again.modem(rid).vara is None
+    st.set_stopped(rid, False)
+    assert m.vara is not None and m.tx_allowed("operator") == (True, "") and e.answering(rid)

@@ -297,6 +297,8 @@ class Transmitter:
         return SerialLine(t["port"], t["ptt"])
 
     def allowed(self, rid: str) -> tuple[bool, str]:
+        if ((getattr(self.st, "radios", None) or {}).get(rid) or {}).get("stopped"):
+            return False, "this radio is stopped (press Start on its card)"     # Station.set_stopped: nothing transmits
         t = self.cfg(rid)
         if not t:
             return False, "this radio has no transmit (PTT) setup"

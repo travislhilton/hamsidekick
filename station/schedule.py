@@ -815,6 +815,22 @@ class NetSchedule:
         self.st.bus.publish("radios", {"radios": list(self.st.radios.values()), "net": self.st.schedule_now()})
         return dict(self.st.radios[rid])
 
+    def radio_stopped(self, rid: str, stopped: bool):
+        """Station.set_stopped. Start during one of its nets: the radio is tuned to it, as at the net's start."""
+        if stopped:
+            return
+        at = self.st.clock()
+        with self.lock:
+            q = self._quiet.setdefault(rid, {"key": None, "since": None, "dead": set()})
+            cur, _ = listen_window(self.st.cfg.get("schedule") or [], rid, at, skip=self.alerts.skipped(),
+                                   usable=self.usable(rid, at), loses=self.loses(at), dead=q["dead"])
+            if cur:
+                q["key"], q["since"], q["on"] = cur["key"], at, None
+                self._want[rid] = cur["key"]
+                cat = getattr(self.st, "cat", None)
+                if cat is not None and cat.has(rid):
+                    cat.on_net(rid, cur)
+
     def tick(self, at: datetime | None = None):
         """Called every second by the station's ticker: the pre-net alerts, and resume/pause radios at their nets."""
         at = at or self.st.clock()
@@ -852,6 +868,11 @@ class NetSchedule:
                 L["now"] = cur["name"] if cur else None
                 L["next"] = {"name": nxt["name"], "start": nxt["start"]} if nxt else None
                 want = cur["key"] if cur else ""                       # which net window (edge = a change)
+                if r.get("stopped"):              # a stopped radio (Station.set_stopped): no net wakes, tunes or
+                    self._want[rid] = want        # pauses it, and a net it was stopped through is not "not heard"
+                    q["key"], q["since"], q["on"] = None, None, None
+                    L.pop("resumed_for", None)
+                    continue
                 first = rid not in self._want
                 if self._want.get(rid) == want:
                     continue

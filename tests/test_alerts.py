@@ -240,3 +240,55 @@ def test_a_net_on_the_air_is_skipped_from_its_radio_list_and_taken_back(tmp_path
     st.nets.alerts.act("sun@2026-11-15", "unskip")
     assert st.radios["ftm"]["listen"]["now"] == "Sunday Net"
     assert not next(w for w in st.nets.decorated()[0]["week"] if w["date"] == "2026-11-15")["skipped"]
+
+
+def test_a_stopped_radio_is_not_woken_by_its_net_and_stays_stopped_over_a_restart(tmp_path):
+    """Owner 2026-11-28: "I need to be able to stop and not just pause a radio and its nets, communications and VARA
+    chats. If a net was scheduled for that radio then on stop it should not wake up." """
+    st, clock = make(tmp_path, SUN.replace(hour=12))
+    st.nets.tick()
+    r = st.set_stopped("ftm", True)
+    assert r["stopped"] and r["paused"] and st.ptt.allowed("ftm")[0] is False
+    assert "stopped" in st.ptt.allowed("ftm")[1]
+    clock.t = SUN.replace(hour=18, minute=56)                   # the alert's time: a stopped radio asks for nothing
+    st.nets.tick()
+    assert st.nets.alerts.last == []
+    clock.t = SUN.replace(hour=19, minute=1)                    # the net is on: a paused radio would be resumed
+    st.nets.tick()
+    assert st.radios["ftm"]["paused"] and st.radios["ftm"]["stopped"]
+    assert not st.radios["ic705"].get("paused")                   # the other radio is untouched
+    st.set_paused("ftm", False, by="schedule")                  # nothing but the operator starts it
+    st.set_paused("ftm", False, by="scan")
+    assert st.radios["ftm"]["paused"]
+    again, c2 = make(tmp_path, SUN.replace(hour=19, minute=5))  # a restart inside the net
+    again.nets.tick()
+    assert again.radios["ftm"]["stopped"] and again.radios["ftm"]["paused"]
+    c2.t = SUN.replace(hour=20, minute=10)                      # the net ended unheard: not counted against it
+    again.nets.tick()
+    assert again.nets.heard_of("sun")["run"] == 0
+    c2.t = datetime(2026, 12, 6, 19, 1)                         # the next one: still stopped
+    again.nets.tick()
+    assert again.radios["ftm"]["paused"]
+    r = again.set_paused("ftm", False)                          # Start (the card's button)
+    assert not r["stopped"] and not r["paused"] and again.radios["ftm"]["listen"]["now"] == "Sunday Net"
+    third, _ = make(tmp_path, datetime(2026, 12, 6, 19, 3))
+    assert not third.radios["ftm"]["stopped"]
+
+
+def test_stop_and_start_over_the_api(tmp_path):
+    st, clock = make(tmp_path, SUN.replace(hour=12))
+    httpd = serve(st)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        return json.loads(urllib.request.urlopen(req).read())
+    try:
+        assert post("/api/radios/ftm/stop", {"stopped": True})["stopped"]
+        assert st.radios["ftm"]["stopped"] and st.radios["ftm"]["paused"]
+        r = post("/api/radios/ftm/stop", {"stopped": False})
+        assert not r["stopped"] and not r["paused"]
+    finally:
+        httpd.shutdown()

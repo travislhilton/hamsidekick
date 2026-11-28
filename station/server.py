@@ -404,7 +404,7 @@ def make_handler(station):
 
         def do_POST(self):
             u = urlparse(self.path)
-            m = re.fullmatch(r"/api/radios/([\w-]+)(?:/(pause|clear|listen|level|setup))?", u.path)
+            m = re.fullmatch(r"/api/radios/([\w-]+)(?:/(pause|stop|clear|listen|level|setup))?", u.path)
             who = re.fullmatch(r"/api/tx/(\w+)/speaker", u.path)
             fix = re.fullmatch(r"/api/tx/(\w+)/correct", u.path)                                        # ✎ Fix
             routes = {"/api/radio-list", "/api/settings", "/api/winlink/preview", "/api/winlink/send",
@@ -631,6 +631,8 @@ def make_handler(station):
                 if u.path == "/api/accurate":
                     return self._json(station.accurate_now(body.get("radio"), body.get("start"), body.get("end"),
                                                            bool(body.get("force"))))
+                if m.group(2) == "stop":
+                    return self._json(station.set_stopped(m.group(1), bool(body.get("stopped", True))))
                 if m.group(2) == "pause":
                     return self._json(station.set_paused(m.group(1), bool(body.get("paused", True))))
                 if m.group(2) == "listen":                       # schedule: listen only during nets

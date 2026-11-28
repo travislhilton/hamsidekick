@@ -273,6 +273,8 @@ class Scanner:
         s = self.state.setdefault(rid, {})
         if s.get("held_until") and at < s["held_until"]:
             return False, f"You tuned the radio: scan waits until {s['held_until']:%H:%M}"
+        if r.get("stopped"):
+            return False, "Stopped by you"
         if r.get("paused") and r.get("paused_by") == "operator":
             return False, "Paused by you"
         L = r.get("listen") or {}

@@ -258,6 +258,8 @@ class Modem:
         r = (getattr(self.st, "radios", {}) or {}).get(self.rid)
         if not r or r.get("role") != "winlink":
             return False, "the VARA radio is not a data (Winlink) radio"
+        if r.get("stopped"):
+            return False, "this radio is stopped (press Start on its card)"
         if self.cfg().get("use") == "winlink":
             return False, "this modem is for Winlink Express only"
         ok, why = self.st.ptt.allowed(self.rid)
@@ -276,9 +278,28 @@ class Modem:
         return True, ""
 
     # ----- the modem client -----
+    def stopped(self) -> bool:
+        """The operator stopped this radio (Station.set_stopped): its VARA modem is let go until Start."""
+        return bool(((getattr(self.st, "radios", {}) or {}).get(self.rid) or {}).get("stopped"))
+
     def runs(self) -> bool:
         c = self.cfg()
-        return bool(c["enabled"] and not c["handed_off"] and c["use"] != "winlink")
+        return bool(c["enabled"] and not c["handed_off"] and c["use"] != "winlink" and not self.stopped())
+
+    def halt(self):
+        """The radio was stopped: drop any link at once, answer no more calls, and let go of VARA."""
+        v = self.vara
+        if v:
+            try:
+                s = v.state()
+                if s.get("link") == "up":
+                    if s.get("session") != "idle":
+                        v.abort("radio stopped")
+                    v.listen(False)
+            except Exception:  # noqa: BLE001 - a stop always takes effect
+                pass
+        self.cover_peer = None
+        self.restart()                            # not running now: closes the connection to VARA
 
     def restart(self):
         with self.lock:
@@ -436,6 +457,8 @@ class Modem:
             return {"key": "winlink", "text": "Winlink Express only: this station never connects to it"}
         if not c["enabled"]:
             return {"key": "off", "text": "Off"}
+        if self.stopped():
+            return {"key": "off", "text": "Stopped: this radio is stopped (press Start on its card)"}
         if c["handed_off"]:
             return {"key": "express", "text": "Handed to Winlink Express (Take back when you are done)"}
         if not s:
@@ -489,6 +512,8 @@ class Modem:
             raise ValueError("this modem is for Winlink Express only: choose Chat & files or Shared to use it here")
         if not c["enabled"]:
             raise ValueError("switch this VARA modem on first")
+        if self.stopped():
+            raise ValueError("this radio is stopped: press Start on its card first")
         if c["handed_off"]:
             raise ValueError("this VARA modem is with Winlink Express: take it back first")
         if not self.vara:
@@ -796,6 +821,18 @@ class Link:
         self.stop_ev.set()
         for m in list(self.modems.values()):
             m.stop()
+
+    def radio_stopped(self, rid: str, stopped: bool):
+        """Station.set_stopped: the radio's modem drops its link and lets go of VARA; Start connects again."""
+        if rid not in self._load()["modems"]:
+            return
+        m = self.modem(rid)
+        if stopped:
+            m.halt()
+        else:
+            m.restart()
+            self._ensure_checker()
+        self._publish("status", rid)
 
     def _ensure_checker(self):
         if self._checker and self._checker.is_alive():
