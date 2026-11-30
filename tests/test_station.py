@@ -859,3 +859,12 @@ def test_a_click_on_the_dashboard_clears_not_here_at_once():
     back = page[page.index("const agBack=()=>"):page.index("let agSeen=0")]
     assert 'm.tx_ok=true;m.tx_why=""' in back and "renderRadios()" in back and "varaLoad().then(draw)" in back
     assert "catch(()=>{agSeen=0})" in page                     # a heartbeat that failed is sent again at the next move
+
+
+def test_a_page_that_loads_by_itself_does_not_say_the_operator_is_here():
+    """47 CFR 97.109: present means a person at the control point. The dashboard reloads by itself after an install;
+    that reload reported presence with nobody at the station (found 2026-11-30). Only input events do."""
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'visibilityState==="visible")agHere()' not in page
+    assert 'for(const ev of ["pointermove","pointerdown","keydown","wheel","touchstart"])document.addEventListener(ev,agHere' in page
