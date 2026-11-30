@@ -169,6 +169,10 @@ def _zip_where(z: str | None):
 def location(st) -> dict | None:
     """{"lat", "lon", "source", "label", "send"} or None when nothing is known yet (the page asks for an address)."""
     saved = _load(st)
+    from . import position
+    p = position.fix(st)                                   # coordinates in Settings: the most exact thing known
+    if p:
+        return {"lat": p[0], "lon": p[1], "source": "fix", "label": "the station's coordinates (Settings)"}
     grid = str(((st._saved().get("operator") or {}).get("grid")) or "").strip()
     if len(grid) >= 4:
         try:

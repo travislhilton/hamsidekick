@@ -486,6 +486,12 @@ def test_weather_here_uses_the_whole_grid_locator_not_its_square(tmp_path):
     h = e.here()
     assert abs(h["lat"] - 41.729) < 0.01 and abs(h["lon"] - (-72.708)) < 0.01      # FN31pr, not FN31's middle 41.5, -73
     assert "FN31pr" in h["label"] and e.area() == "grid square FN31pr"
+    # coordinates in Settings place "here" better still; an outside service (the forecast) gets them to about 1 km,
+    # and what is said on the air stays the grid square
+    st._saved = lambda: {"operator": {"grid": "FN31pr", "lat": 41.730912, "lon": -72.714388}}
+    h = e.here()
+    assert (h["lat"], h["lon"]) == (41.73, -72.71) and e.area() == "grid square FN31pr"
+    st._saved = lambda: {"operator": {"grid": "FN31pr"}}
     seen = []
     t = E.Tools(e, rid, "K7ABC", {"log": [], "asker_class": "general", "owner": False})
     t.e.fetch = lambda url: (seen.append(url), _fetch(url))[1]

@@ -1100,9 +1100,12 @@ class Einstein:
     # ----- where is "here" (rounded) -----
     def here(self) -> dict | None:
         from . import wx
+        from . import position
         g = self._grid()
-        ll = wx.grid_latlon(g) if g else None
-        return {"lat": ll[0], "lon": ll[1], "label": f"this station's area (grid {g})", "us": None} if ll else None
+        # coordinates in Settings place "here" better than the grid's centre; an outside service gets them rounded
+        ll = position.for_outside(position.fix(self.st)) or (wx.grid_latlon(g) if g else None)
+        return {"lat": ll[0], "lon": ll[1], "label": f"this station's area (grid {g})" if g else "this station's area",
+                "us": None} if ll else None
 
     def area(self) -> str:
         g = self._grid()

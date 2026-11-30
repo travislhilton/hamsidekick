@@ -901,7 +901,14 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   Actual size, flip on the long edge; its page has an alignment test and nudge boxes).
 - **Settings** (top right), in tabs (it opens on the tab you used last; the links in the dashboard's notices open
   their own tab):
-  - **Station**: your callsign, name and grid square; **Display** (colours, 12- or 24-hour clock: this browser only).
+  - **Station**: your callsign, name and grid square, and optionally the station's **coordinates** (latitude and
+    longitude: typed as 39.8017, -89.6437 or 39 48.10 N; or **Use this PC's location**, which asks Windows; or **From
+    Winlink Express**, which reads the position it reports, or its grid square, from its settings on this PC). When
+    set they are the station's position for every distance and "near here" (stations heard, nets, repeaters,
+    Winlink gateways, alerts, the weather), in place of the middle of the grid square. An empty grid square is
+    filled in from them; one that does not contain them is refused. They are never transmitted (other stations get
+    the grid square), an outside service such as the forecast gets them rounded to about 1 km, and they stay on
+    this PC; **Display** (colours, 12- or 24-hour clock: this browser only).
   - **Nets**: **Net alerts** (the chime, and notifications on the station PC); **VHF/UHF reach, km** (300 by
     default: calls licensed farther away that nothing else confirms are not counted; raise it for a linked repeater
     system); the **AI net summary**; **Learned fixes** (your ✎ Fix corrections); **Local names**.

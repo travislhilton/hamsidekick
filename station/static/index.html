@@ -714,7 +714,14 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
       <div class="sh">The operator's name on the Winlink forms.</div></div></div>
     <div class="srow"><label class="sl" for="setGrid">Grid square</label><div class="sc">
       <input id="setGrid" name="grid" maxlength="6" placeholder="EM59et" style="text-transform:none;width:8em"><span class="ferr" data-ferr="grid"></span>
-      <div class="sh">Where the station is: 4 or 6 characters. Used by Find nets and on Winlink messages.</div></div></div>
+      <div class="sh">Where the station is: 4 or 6 characters. Used by Find nets and on Winlink messages. It is what other stations are told.</div></div></div>
+    <div class="srow"><span class="sl" id="setPosL">Coordinates <span class="muted">(optional)</span></span><div class="sc" role="group" aria-labelledby="setPosL">
+      <label class="small" for="setLat">Latitude</label> <input id="setLat" name="lat" maxlength="24" placeholder="39.8017" autocomplete="off" inputmode="text" style="text-transform:none;width:9.5em">
+      <label class="small" for="setLon">Longitude</label> <input id="setLon" name="lon" maxlength="24" placeholder="-89.6437" autocomplete="off" inputmode="text" style="text-transform:none;width:9.5em"><span class="ferr" data-ferr="lat"></span>
+      <div class="row small" style="gap:6px;margin-top:5px"><button type="button" class="small" data-posfrom="system" title="Ask Windows where this PC is: a GPS receiver if one is attached, otherwise Wi-Fi / network positioning">Use this PC's location</button>
+        <button type="button" class="small" data-posfrom="winlink" title="Read the position Winlink Express reports (or its grid square) from its settings on this PC">From Winlink Express</button>
+        <button type="button" class="small quiet" data-posfrom="clear">Clear</button> <span id="setPosMsg" class="small" role="status"></span></div>
+      <div class="sh">More exact than the grid square (a point, not a 5 × 9 km box). When set, every distance and "near here" on this station is worked out from it: stations heard, nets, repeaters, Winlink gateways, alerts, the weather. Type decimal degrees (39.8017, -89.6437) or degrees and minutes (39 48.10 N). <b>Never transmitted</b>: other stations get your grid square. An outside service such as the weather forecast gets it rounded to about 1 km. Kept on this PC.</div></div></div>
     <div class="srow"><label class="sl" for="setUnits">Units</label><div class="sc">
       <select id="setUnits" name="units" style="width:auto"><option value="km">Kilometres and metres</option><option value="mi">Miles and feet</option></select>
       <div class="sh">Every distance and antenna height on this station is shown and typed in these: Find nets, Plans, HF reach, alerts, gateways.</div></div></div>
@@ -1788,7 +1795,7 @@ function ownDirty(){return Object.keys(OWN).filter(id=>{const b=$(id);return b&&
 let SAVEDAT=0;   // a section drawn again just after Save still reads "Saved"
 function ownSave(){SAVEDAT=Date.now();for(const id of ownDirty()){for(const btn of OWN[id][2]($(id)))if(btn)btn.click();delete $(id).dataset.dirty}}
 const setF=k=>SETF[k]||OWN[k]||AGF;
-const SETF={units:["station","Units"],callsign:["station","Callsign"],name:["station","Name"],grid:["station","Grid square"],winlink_dir:["winlink","Winlink folder"],
+const SETF={units:["station","Units"],callsign:["station","Callsign"],name:["station","Name"],grid:["station","Grid square"],lat:["station","Latitude"],lon:["station","Longitude"],winlink_dir:["winlink","Winlink folder"],
   winlink_account:["winlink","Send as"],reach_km:["nets","VHF/UHF reach"],ai_summary:["nets","AI net summary"],keep_awake:["pc","Full speed"],keep_weeks:["pc","Keep weeks"]};
 let SETWAS={};
 const setVal=(f,k)=>f[k].type==="checkbox"?f[k].checked:String(f[k].value);
@@ -1811,7 +1818,7 @@ function setClose(){if(setDirty().length&&!confirm("Close without saving your ch
 async function openSettings(tab){
   const op=await loadSettings(),f=$("setForm");
   $("dispTheme").value=DISP.theme;$("dispClock").value=DISP.clock;
-  f.callsign.value=op.callsign||"";f.name.value=op.name||"";f.grid.value=op.grid||"";f.units.value=op.units==="mi"?"mi":"km";f.reach_km.value=f.units.value==="mi"?Math.round((op.reach_km||300)/1.609344):(op.reach_km||300);$("setReachU").textContent=f.units.value;
+  f.callsign.value=op.callsign||"";f.name.value=op.name||"";f.grid.value=op.grid||"";f.lat.value=op.lat!=null?op.lat:"";f.lon.value=op.lon!=null?op.lon:"";$("setPosMsg").textContent="";f.units.value=op.units==="mi"?"mi":"km";f.reach_km.value=f.units.value==="mi"?Math.round((op.reach_km||300)/1.609344):(op.reach_km||300);$("setReachU").textContent=f.units.value;
   f.units.onchange=()=>{const mi=f.units.value==="mi",v=+f.reach_km.value;if(v)f.reach_km.value=mi?Math.round(v/1.609344):Math.round(v*1.609344/10)*10;$("setReachU").textContent=f.units.value};
   f.keep_awake.value=op.keep_awake||"traffic";f.keep_weeks.value=op.keep_weeks||6;f.keep_weeks.dataset.was=op.keep_weeks||6;f.ai_summary.checked=op.ai_summary!==false;
   f.winlink_dir.innerHTML=(op.installs||[]).map(i=>`<option value="${esc(i.path)}"${i.path===op.winlink_dir?" selected":""}>${esc(i.path)}${i.active?" (active "+esc(i.active)+")":""}</option>`).join("");
@@ -1825,6 +1832,16 @@ $("openSettings").onclick=()=>openSettings();
 $("setTabs").onclick=e=>{const b=e.target.closest("[data-stab]");if(b)setTab(b.dataset.stab)};
 $("setTabs").onkeydown=e=>{if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft")return;const bs=[...$("setTabs").querySelectorAll("[data-stab]")],i=bs.findIndex(b=>b.classList.contains("on"));
   const n=bs[(i+(e.key==="ArrowRight"?1:bs.length-1))%bs.length];setTab(n.dataset.stab);n.focus()};
+// Coordinates from this PC or Winlink Express: they fill the boxes; nothing is kept until Save.
+$("setForm").addEventListener("click",async e=>{const b=e.target.closest("[data-posfrom]");if(!b)return;const f=$("setForm"),msg=$("setPosMsg");setFieldErr("lat","");
+  if(b.dataset.posfrom==="clear"){f.lat.value=f.lon.value="";msg.className="small muted";msg.textContent="Cleared: the grid square is used. Save to keep.";setDirty();return}
+  msg.className="small muted";msg.textContent=b.dataset.posfrom==="system"?"Asking Windows where this PC is (up to 15 s)…":"Reading Winlink Express's settings…";b.disabled=true;
+  try{const r=await post("/api/position/lookup",{from:b.dataset.posfrom});
+    if(r.lat!=null){f.lat.value=r.lat;f.lon.value=r.lon}
+    const had=f.grid.value.trim();if(r.grid&&(!had||(r.lat!=null&&r.grid.slice(0,had.length).toLowerCase()!==had.toLowerCase())))f.grid.value=r.grid;
+    msg.className="small "+(r.lat!=null?"ok":"warnc");msg.textContent=(r.lat!=null?"Filled in from ":"")+(r.what||r.source)+(r.lat!=null?". Check it, then Save.":": the grid square is filled in. Save to keep.");setDirty()}
+  catch(err){msg.className="small bad";msg.textContent=err.message}
+  b.disabled=false});
 $("setForm").winlink_dir.onchange=()=>{fillAccounts($("setForm"));setDirty()};
 $("setForm").addEventListener("input",e=>{if(e.target.name in SETF){setFieldErr(e.target.name,"");setDirty()}});
 $("setForm").addEventListener("change",e=>{if(e.target.name in SETF)setDirty()});
@@ -1852,11 +1869,11 @@ $("setSave").onclick=async e=>{
   const kw=+f.keep_weeks.value,was=+f.keep_weeks.dataset.was||6;
   if(kw&&kw<was&&!confirm(`Keep recordings and net history for ${kw} weeks instead of ${was}?\n\nEverything older than ${kw} weeks (recordings, logs, net history and minutes) will be deleted in about a minute. This cannot be undone.`))return;
   $("setSave").disabled=true;$("setDirty").textContent="Saving…";
-  let r,d;try{r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({callsign:f.callsign.value,name:f.name.value,grid:f.grid.value,winlink_dir:f.winlink_dir.value,winlink_account:f.winlink_account.value,units:f.units.value,reach_km:f.reach_km.value===""?"":f.units.value==="mi"?Math.round(f.reach_km.value*1.609344):f.reach_km.value,keep_awake:f.keep_awake.value,keep_weeks:f.keep_weeks.value,ai_summary:f.ai_summary.checked})});
+  let r,d;try{r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({callsign:f.callsign.value,name:f.name.value,grid:f.grid.value,lat:f.lat.value,lon:f.lon.value,winlink_dir:f.winlink_dir.value,winlink_account:f.winlink_account.value,units:f.units.value,reach_km:f.reach_km.value===""?"":f.units.value==="mi"?Math.round(f.reach_km.value*1.609344):f.reach_km.value,keep_awake:f.keep_awake.value,keep_weeks:f.keep_weeks.value,ai_summary:f.ai_summary.checked})});
     d=await r.json()}catch(err){r={ok:false};d={error:err.message}}
   if(!r.ok){const msg=d.error||"not saved",m=msg.toLowerCase();
     // the error beside its field, on its tab
-    const k=/call/.test(m)?"callsign":/grid/.test(m)?"grid":/reach|km/.test(m)?"reach_km":/week/.test(m)?"keep_weeks":/winlink|folder|account/.test(m)?"winlink_dir":/name/.test(m)?"name":null;
+    const k=/call/.test(m)?"callsign":/latitude|longitude|coordinates/.test(m)?"lat":/grid/.test(m)?"grid":/reach|km/.test(m)?"reach_km":/week/.test(m)?"keep_weeks":/winlink|folder|account/.test(m)?"winlink_dir":/name/.test(m)?"name":null;
     if(k){setTab(SETF[k][0]);setFieldErr(k,msg);f[k].focus()}
     $("setErr").textContent="Not saved: "+msg;setDirty();return}
   OP=d;if(typeof S!=="undefined"&&S)S.units=d.units==="mi"?"mi":"km";$("me").textContent=d.callsign+" station";f.keep_weeks.dataset.was=f.keep_weeks.value;
@@ -3341,7 +3358,7 @@ async function renderFind(){
   const R=d.reach,both=R.HF&&R.VU,bands=NF.bands||(both?"":R.HF?"HF":"VU");
   const loc=d.location;
   const where=loc?`Near <b>${esc(loc.label)}</b>${loc.source==="grid"?"":""}. <span class="small muted">Only a rounded position (about ${dText(10)}) is sent, never a street address.</span>
-      <button type="button" class="linkish small" data-nfaddr>${loc.source==="address"?"Change the address":"Use an address instead"}</button>${loc.source!=="grid"&&loc.source!=="gps"&&navigator.geolocation?' <button type="button" class="linkish small" data-nfgeo>Use this PC\'s location</button>':""}`
+      <button type="button" class="linkish small" data-nfaddr>${loc.source==="address"?"Change the address":"Use an address instead"}</button>${loc.source!=="grid"&&loc.source!=="fix"&&loc.source!=="gps"&&navigator.geolocation?' <button type="button" class="linkish small" data-nfgeo>Use this PC\'s location</button>':""}`
     :`<span class="bad">Where is the station?</span> Set a grid square in Settings, allow this PC's location${navigator.geolocation?' (<button type="button" class="linkish" data-nfgeo>try again</button>)':""}, or type an address below.`;
   const addr=(!loc||NF.addr)?`<div class="row"><input id="nfAddr" value="${esc(d.address)}" placeholder="Address, or just ZIP / town, state" style="flex:1;min-width:220px" aria-label="Station address"><button type="button" data-nfaddrsave>Save</button></div>`:"";
   const radios=R.radios.length?`Your radios (${esc(R.radios.join(", "))}) record <b>${[R.VU?"VHF/UHF":"",R.HF?"HF":""].filter(Boolean).join(" and ")||"neither HF nor VHF/UHF"}</b>, so ${both?"both are":"only that is"} searched.`:'<span class="bad">No radio on this PC yet: add one in Radios first.</span>';

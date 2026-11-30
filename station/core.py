@@ -492,9 +492,11 @@ class Station:
 
     def operator(self) -> dict:
         from . import winlink
-        op = {"callsign": self.me, "name": "", "grid": "", "winlink_dir": "", "winlink_account": "",
+        op = {"callsign": self.me, "name": "", "grid": "", "lat": None, "lon": None, "winlink_dir": "", "winlink_account": "",
               "reach_km": self.reach_km(), "units": "km", "keep_awake": self.awake_mode, "ai_summary": True} | \
              {k: v for k, v in (self._saved().get("operator") or {}).items() if v is not None}
+        op.setdefault("lat", None)
+        op.setdefault("lon", None)
         op["keep_weeks"] = self.keep_weeks()
         op["callsign"] = self.me
         installs = winlink.find_installs([op["winlink_dir"]] if op["winlink_dir"] else [])
@@ -536,6 +538,21 @@ class Station:
         grid = str(body.get("grid", "") or "").strip()
         if grid and not re.fullmatch(r"[A-Ra-r]{2}\d{2}([A-Xa-x]{2})?", grid):
             raise ValueError("grid square must look like EM59 or EM59et")
+        # Coordinates (optional): more exact than the grid square, and then the station's position for everything
+        # worked out here (station/position.py). Both or neither; an empty box clears them.
+        from . import position
+        fixed = None
+        if "lat" in body or "lon" in body:
+            la, lo = position.parse_coord(body.get("lat"), True), position.parse_coord(body.get("lon"), False)
+            if (la is None) != (lo is None):
+                raise ValueError("coordinates: give both latitude and longitude, or leave both empty")
+            fixed = (la, lo)
+            if la is not None:
+                if not grid:
+                    grid = position.to_grid(la, lo)             # the grid square follows from the point
+                elif not position.grid_holds(grid, la, lo):
+                    raise ValueError(f"grid square {grid} does not contain those coordinates (they are in "
+                                     f"{position.to_grid(la, lo)}): correct one, or empty the grid square to have it filled in")
         from .awake import MODES as AWAKE_MODES
         ka = body.get("keep_awake")
         if ka not in (None, "") and ka not in AWAKE_MODES:
@@ -577,6 +594,9 @@ class Station:
             op.update(callsign=call, name=str(body.get("name", op.get("name", "")))[:80], grid=grid,
                       winlink_dir=str(body.get("winlink_dir", op.get("winlink_dir", "")))[:260],
                       winlink_account=str(body.get("winlink_account", op.get("winlink_account", ""))).upper()[:12])
+            if fixed is not None:
+                op["lat"], op["lon"] = fixed
+                self.__dict__.pop("_agreed", None)
             if ka:
                 op["keep_awake"] = ka
                 self.awake_mode = ka
@@ -1416,8 +1436,21 @@ class Station:
 
     def where(self) -> tuple[float, float] | None:
         """The station's (lat, lon) for VHF/UHF distances (station/consensus.py where_of)."""
+        from . import position
         from .consensus import where_of
-        return where_of(self.cfg, (self._saved().get("operator") or {}).get("grid"), self._licences(), self.me)
+        return position.fix(self) or where_of(self.cfg, (self._saved().get("operator") or {}).get("grid"),
+                                              self._licences(), self.me)
+
+    def position_lookup(self, body: dict) -> dict:
+        """Coordinates for the Settings boxes, from this PC or from Winlink Express. Nothing is saved: Save does."""
+        from . import position
+        src = str((body or {}).get("from") or "")
+        if src == "system":
+            return position.from_system()
+        if src == "winlink":
+            op = self.operator()
+            return position.from_winlink(op.get("winlink_dir") or "", op.get("winlink_account") or self.me)
+        raise ValueError("from: system or winlink")
 
     def _sched_entry(self, net_id: str | None) -> dict | None:
         return next((n for n in (self.cfg.get("schedule") or []) if net_id and n.get("id") == net_id), None)

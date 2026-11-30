@@ -409,7 +409,7 @@ def make_handler(station):
             m = re.fullmatch(r"/api/radios/([\w-]+)(?:/(pause|stop|clear|listen|level|setup))?", u.path)
             who = re.fullmatch(r"/api/tx/(\w+)/speaker", u.path)
             fix = re.fullmatch(r"/api/tx/(\w+)/correct", u.path)                                        # ✎ Fix
-            routes = {"/api/radio-list", "/api/settings", "/api/winlink/preview", "/api/winlink/send",
+            routes = {"/api/radio-list", "/api/settings", "/api/position/lookup", "/api/winlink/preview", "/api/winlink/send",
                       "/api/winlink/helper/poll", "/api/winlink/helper/done", "/api/accurate", "/api/test",
                       "/api/history/minutes", "/api/history/summary", "/api/learned", "/api/local-names", "/api/local-names/import",
                       "/api/pc/measure", "/api/pc/seen", "/api/settings-pack/preview", "/api/settings-pack/apply",
@@ -611,6 +611,8 @@ def make_handler(station):
                                       else station.learned())
                 if u.path == "/api/settings":
                     return self._json(station.set_operator(body))
+                if u.path == "/api/position/lookup":           # coordinates from this PC or Winlink Express (not saved)
+                    return self._json(station.position_lookup(body))
                 if u.path == "/api/pc/measure":                   # Settings → This PC → Measure this PC again
                     return self._json(station.pc_measure())
                 if u.path == "/api/pc/seen":                      # the one-time notice: what the station changes
