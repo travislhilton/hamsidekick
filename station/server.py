@@ -104,6 +104,8 @@ def make_handler(station):
                                                 station.cfg.get("download_url")) + "</body></html>"
                 page = page.encode("utf-8")
                 return self._send(200, page, "text/html; charset=utf-8")
+            if u.path == "/help/signal":                       # reading the signal badges, and fixing a weak one (offline)
+                return self._send(200, (STATIC / "signal_help.html").read_bytes(), "text/html; charset=utf-8")
             if u.path in ("/", "/index.html"):
                 return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
             if u.path == "/api/page":                            # the page's build: an open dashboard reloads on a new one

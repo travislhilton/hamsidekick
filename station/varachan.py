@@ -493,7 +493,7 @@ class Channel:
                 self.activity_at = self.clock()
                 self.backoff.pop(peer or "", None)
             elif name == "sn" and peer:
-                self._heard(d, peer, "link", sn=data.get("sn"))
+                self._heard(d, peer, "link", sn=data.get("sn"), sn_at=self.clock())
             elif name == "report" and peer:                      # how that station receives us (vara.py RPT)
                 r = d["roster"].get(peer)
                 if r is not None:

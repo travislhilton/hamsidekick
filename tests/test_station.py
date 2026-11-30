@@ -873,5 +873,15 @@ def test_a_page_that_loads_by_itself_does_not_say_the_operator_is_here():
 def test_the_signal_report_is_on_the_stations_row():
     from pathlib import Path
     page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
-    assert "const vSig=r=>" in page and '<span class="sub">${sub}</span>${vSig(r)}' in page
-    assert "you hear them" in page and "they hear you" in page
+    assert "const vSig=r=>" in page and '</span>${vSig(r)}${r.unread?' in page
+    assert 'const VSNR=[10,3]' in page and ".vsnr .good{background:#22c55e}" in page and ".vsnr .weak{" in page
+    assert 'cell("▼",a,"You hear them:")' in page and 'cell("▲",b,"They hear you:")' in page   # never colour alone
+    # owner: "if one of the values is not optimal provide a hover over and jump to excellent documentation"
+    assert 'href="/help/signal${low?"#fix":""}"' in page and 'if(t.closest("a.vsnr"))return;' in page
+    from station.server import STATIC
+    doc = (STATIC / "signal_help.html").read_text(encoding="utf-8")
+    for anchor in ('id="read"', 'id="vara"', 'id="fix"', 'id="ping"', 'id="limits"'):
+        assert anchor in doc
+    assert "Drive level" in doc and "VU meter" in doc and "+10 dB and up" in doc and "http" not in doc.split("<main>")[1]
+    md = (Path(__file__).parent.parent / "docs" / "SIGNAL.md").read_text(encoding="utf-8")
+    assert "## Fixing a figure that is not green" in md and "They hear you poorly" in md

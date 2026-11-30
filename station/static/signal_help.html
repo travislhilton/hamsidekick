@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signal reports: reading them and fixing a weak one</title>
+<!-- Served by the station at /help/signal (works offline). The same text for readers of the repository: docs/SIGNAL.md. Keep the two in step. -->
+<style>
+:root{color-scheme:light dark;--ink:#0f172a;--muted:#4b5563;--line:#d4d9e1;--bg:#f2f4f7;--panel:#fff;--accent:#1e40af}
+@media (prefers-color-scheme:dark){:root{--ink:#f1f5f9;--muted:#94a3b8;--line:#334155;--bg:#0f172a;--panel:#1e293b;--accent:#60a5fa}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 18px 64px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:21px;margin:34px 0 8px;padding-top:10px;border-top:1px solid var(--line)}h3{font-size:17px;margin:20px 0 6px}
+p,li{max-width:74ch}a{color:var(--accent)}.lead{color:var(--muted);margin-top:0}
+table{border-collapse:collapse;width:100%;margin:10px 0;background:var(--panel)}th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}th{font-size:14px}
+.vsnr{display:inline-flex;border-radius:5px;overflow:hidden;font:700 13px/1.6 ui-monospace,Consolas,monospace;white-space:nowrap;vertical-align:middle}
+.vsnr span{padding:0 5px;color:#0b1220}.good{background:#22c55e}.fair{background:#facc15}.weak{background:#ef4444;color:#fff!important}.na{color:var(--muted)!important;box-shadow:inset 0 0 0 1px var(--line)}
+.box{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:10px 14px;margin:12px 0}
+nav a{margin-right:14px;white-space:nowrap}code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+@media print{body{background:#fff}nav{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Signal reports</h1>
+<p class="lead">How to read the two coloured figures beside each station, how they compare with VARA FM's own Ping window, and what to do when one of them is not green.</p>
+<nav><a href="#read">Reading the badge</a><a href="#vara">VARA FM's figures</a><a href="#fix">Fixing a weak one</a><a href="#ping">Using Ping</a><a href="#limits">Limits</a></nav>
+
+<h2 id="read">Reading the badge</h2>
+<p>Each station in a VARA channel's list carries a badge with two figures, for example
+<span class="vsnr"><span class="good">▼+14.9</span><span class="good">▲+15.9</span></span>.</p>
+<table>
+<tr><th>Part</th><th>What it is</th><th>Who measured it</th></tr>
+<tr><td><b>▼</b> first figure</td><td><b>How well you hear them.</b> The signal-to-noise ratio (S/N), in dB, of their signal at your station.</td><td>Your VARA modem</td></tr>
+<tr><td><b>▲</b> second figure</td><td><b>How well they hear you.</b> The S/N, in dB, of your signal at their station.</td><td>Their VARA modem. Their station sends it to yours by itself on every link</td></tr>
+</table>
+<p>S/N says how far the signal stands above the noise in the modem's passband. Higher is better. It is not the S-meter reading: a strong carrier with distorted audio has a poor S/N.</p>
+<table>
+<tr><th>Colour</th><th>S/N</th><th>What to expect</th></tr>
+<tr><td><span class="vsnr"><span class="good">▼+12.0</span></span> green</td><td>+10 dB and up</td><td>A solid link. VARA can use its faster speeds; files move well.</td></tr>
+<tr><td><span class="vsnr"><span class="fair">▼+6.0</span></span> amber</td><td>+3 to +10 dB</td><td>It works, slower. Chat is fine; a large file takes a while.</td></tr>
+<tr><td><span class="vsnr"><span class="weak">▼+1.0</span></span> red</td><td>below +3 dB</td><td>Marginal. Links may fail to come up or drop; expect retries.</td></tr>
+<tr><td><span class="vsnr"><span class="na">▲–</span></span> grey</td><td>not known</td><td>No link yet, or the other station does not send reports (a plain VARA terminal, or a HAM Sidekick older than 2026-11-30).</td></tr>
+</table>
+<div class="box">The colour bands are HAM Sidekick's own rule of thumb. We found no published table of S/N against colour for VARA, so do not read them as VARA's limits. The numbers themselves are VARA's.</div>
+<p>The figures are from your <b>last link</b> with that station, not live: they update each time you exchange a message, a file or a link test. Hover the badge for the speeds, and for a note when a figure is more than a day old.</p>
+<p><b>Read the pair, not one figure.</b> A path is rarely the same both ways:</p>
+<ul>
+<li><b>▼ good, ▲ poor</b>: you hear them well, they hear you badly. The problem is on <i>your transmit side</i> or <i>their receive side</i>.</li>
+<li><b>▼ poor, ▲ good</b>: the other way round: <i>their transmit side</i> or <i>your receive side</i>.</li>
+<li><b>Both poor</b>: most often the path itself (distance, terrain, antennas), or the two stations set differently (wide against narrow).</li>
+</ul>
+
+<h2 id="vara">The figures in VARA FM</h2>
+<p>VARA FM's <b>Ping</b> window shows two towers, one per station, each with two boxes on a coloured background:</p>
+<table>
+<tr><th>VARA shows</th><th>Meaning</th><th>In HAM Sidekick</th></tr>
+<tr><td><b>S/N</b> under <i>your</i> call</td><td>S/N of their reply as your modem received it</td><td>The <b>▼</b> figure</td></tr>
+<tr><td><b>S/N</b> under <i>their</i> call</td><td>S/N of your ping as their modem received it</td><td>The <b>▲</b> figure</td></tr>
+<tr><td><b>VU</b> under each call</td><td>The audio level, in dB, reaching that station's VARA from its radio. It is the same thing as the VU meter in VARA's main window while a signal is being received.</td><td>Not shown: VARA does not pass VU to other programs</td></tr>
+</table>
+<p>So the two S/N figures are the same measurement in both programs. Sidekick takes them from real traffic, which costs no extra air time; Ping is a deliberate test you run yourself. They will differ by a decibel or two from one transmission to the next. That is normal.</p>
+<p><b>VU is about level, S/N is about quality.</b> A VU figure far from where VARA likes it is a common <i>cause</i> of a poor S/N: too low and the signal sinks towards the sound card's own noise; too high and it clips. VARA colours the box itself; trust its colour over any number quoted elsewhere, and set the level with the modem's own VU meter (below).</p>
+
+<h2 id="fix">Fixing a figure that is not green</h2>
+<p>Change one thing at a time and test again (send a short message, or use Ping). Start with the side the pair points at.</p>
+
+<h3>▲ They hear you poorly (your transmit, their receive)</h3>
+<ol>
+<li><b>Your transmit audio (drive level).</b> The most common cause. Too much audio over-deviates and distorts, which lowers S/N even though the signal is strong; too little is weak. In the VARA FM window, under <i>Settings</i>: the sound card's <b>Drive level</b>, and <b>Auto Tune</b>, which sets it for you from what a station that agrees to help reports back. Then confirm with Ping: the best setting is the one that gives the highest S/N at the far end.</li>
+<li><b>Wide or narrow.</b> Both stations must use the same VARA FM mode, and the radio's own filter setting must suit it (a 9600 "data" port for Wide; the speaker/mic or 1200 port for Narrow). In Sidekick: the radio's VARA modem setup.</li>
+<li><b>Windows playback level</b> for the sound device VARA uses: no "enhancements", no automatic gain, not at 100% if the radio's input is sensitive.</li>
+<li><b>Power, antenna and feed line.</b> Check SWR and connectors; raise the antenna or move it clear of obstructions before raising power.</li>
+<li><b>Frequency and tone.</b> Exactly the same frequency, and no CTCSS/DCS tone or offset left set on a simplex channel.</li>
+<li><b>PTT timing.</b> If the start of each transmission is cut off, links fail although S/N looks fine. Check how the radio is keyed (VARA's PTT setting, or the station's).</li>
+</ol>
+
+<h3>▼ You hear them poorly (their transmit, your receive)</h3>
+<ol>
+<li><b>Your receive audio level.</b> Watch VARA FM's <b>VU meter</b> while the other station transmits: keep it in the green part of its scale. Adjust with the radio's volume (speaker audio) or the Windows <i>recording</i> level for VARA's sound device. A fixed-level data port needs only the Windows level.</li>
+<li><b>Squelch.</b> A squelch that opens late or closes on a weak signal chops the data. Set it as your radio's VARA FM guide says (many guides say open); if VARA then shows the channel as always busy, raise it just enough to close on noise.</li>
+<li><b>Local noise.</b> Switching power supplies, monitors, USB hubs and chargers near the radio or its audio cable raise the noise floor. Try ferrites on the audio/USB cable, or move the antenna away from the equipment.</li>
+<li><b>Your antenna and feed line</b>: the same checks as for transmit; a receive problem is often the same fault.</li>
+<li><b>Ask the other station</b> to check its drive level (the first step in the list above): if every station hears them poorly, it is their transmit audio.</li>
+</ol>
+
+<h3>Both ways poor</h3>
+<ol>
+<li><b>The path.</b> Too far or blocked for simplex. Try a better antenna position, more height, or a directional antenna.</li>
+<li><b>A digipeater.</b> A third station that hears you both can relay (VARA FM digipeating): see the VARA reference card for how to set the stations a link goes <i>via</i>.</li>
+<li><b>Wide against narrow</b>, or one station on a 9600 port and the other on speaker audio set for the wrong mode.</li>
+<li><b>Another band or frequency</b> with less interference; listen first.</li>
+</ol>
+
+<h3>Green both ways, but slow or failing</h3>
+<p>S/N is not the whole story. Look at the speed (hover the badge, or run <b>Test link speed</b>): a link that never steps up, or drops, with good S/N usually has interference from another signal on the frequency, a station transmitting over the top (hidden from one end), or PTT timing trouble.</p>
+
+<h2 id="ping">Checking with VARA FM's own Ping</h2>
+<ol>
+<li>Tell the other operator, and make sure the frequency is clear. Ping transmits.</li>
+<li>In the VARA FM window open <b>Ping</b> (under <i>Settings</i>), choose or type the other station's call under <i>Ping to</i>, and start it.</li>
+<li>Read the four boxes as in the table above. Change one setting, ping again, compare.</li>
+<li>Close the Ping window when you are done so the modem is free for chat again. Sidekick picks up the new figures at your next link.</li>
+</ol>
+<p>The other station must be running VARA FM and listening.</p>
+
+<h2 id="limits">What these figures cannot tell you</h2>
+<ul>
+<li>They are a snapshot of the last link. Mobile and portable stations, weather on long paths and band openings change them.</li>
+<li>S/N is measured in the modem, after your radio and sound card. A fault in a cable or a level setting looks the same as a weak signal.</li>
+<li>"They hear you" depends on the other station sending its report: it shows <span class="vsnr"><span class="na">▲–</span></span> until one arrives.</li>
+<li>On VARA HF the same badge is shown, but HF S/N swings with fading, and the bands above were chosen with VARA FM in mind.</li>
+</ul>
+<p style="margin-top:28px"><a href="/">← Back to the station</a> · <a href="/help/vara">VARA reference card</a></p>
+</main>
+</body>
+</html>
