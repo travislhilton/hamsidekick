@@ -42,7 +42,8 @@ CONNECT_TIMEOUT_S = 150
 TRIES = 3
 BACKOFF_S = 30
 KEEP = 300                         # messages kept per station
-PRESETS = ["{them} de {me}: hello, how copy?", "Copy you fine. S/N {sn} dB here.", "Roger, QSL.",
+OLD_COPY = "Copy you fine. S/N {sn} dB here."          # the default before 2026-11-30: replaced once by the report
+PRESETS = ["{them} de {me}: hello, how copy?", "Copy you fine: {report}.", "Roger, QSL.",
            "Stand by, back in a few minutes.", "Please say again.", "Name {name}, grid {grid}.",
            "Any traffic for me?", "Thanks for the contact. 73 de {me}."]
 
@@ -149,6 +150,7 @@ class Channel:
         d.setdefault("on", False)
         d.setdefault("every_min", EVERY[self.m.cfg().get("kind", "fm")])
         d.setdefault("presets", list(PRESETS))
+        d["presets"] = [PRESETS[1] if x == OLD_COPY else x for x in d["presets"]]
         d.setdefault("roster", {})
         d.setdefault("threads", {})
         d.setdefault("last_announce", 0)
@@ -731,6 +733,26 @@ class Channel:
                 best = (min(q), c)
         return best[1] if best else None
 
+    LINK_FILL = re.compile(r"\{(report|sn|rx|tx)\}")
+
+    def link_fill(self, text: str, s: dict, r: dict | None = None) -> str:
+        """A message's link fill-ins, put in as it goes out (owner 2026-11-30: the answer to "how copy?" carries
+        VARA's own figures for the link): {sn} the signal-to-noise VARA measures on what we receive from them (dB),
+        {rx} / {tx} the speed VARA is receiving / sending at now (bit/s), {report} all that is known, in words.
+        They are this station's side of the link, as VARA reports them; "?" when VARA has not said yet."""
+        if not self.LINK_FILL.search(text or ""):
+            return text
+        r, b = r or {}, s.get("bitrate") or {}
+        sn = s.get("sn") if s.get("sn") is not None else r.get("sn")
+        num = lambda x: f"{x:+.1f}".replace("+-", "-") if isinstance(x, (int, float)) else "?"
+        parts = ([f"S/N {num(sn)} dB"] if sn is not None else []) \
+            + ([f"receiving {b['rx']} bit/s" + (f" (VARA level {b['rx_level']})" if b.get("rx_level") else "")] if b.get("rx") else []) \
+            + ([f"sending {b['tx']} bit/s" + (f" (VARA level {b['tx_level']})" if b.get("tx_level") else "")] if b.get("tx") else [])
+        kind = "VARA HF" if self.m.cfg().get("kind") == "hf" else "VARA FM"
+        vals = {"sn": num(sn) if sn is not None else "?", "rx": str(b.get("rx") or "?"), "tx": str(b.get("tx") or "?"),
+                "report": (kind + " here: " + ", ".join(parts)) if parts else f"no {kind} figures yet"}
+        return self.LINK_FILL.sub(lambda m: vals[m.group(1)], text)
+
     def _flush(self, d: dict, v, s: dict, peer: str, ok: bool, only: str = "operator"):
         """Send what waits for the station we are linked to (whoever opened the link). On Einstein's link only
         Einstein's own answers go; on the operator's, only the operator's."""
@@ -743,6 +765,8 @@ class Channel:
                 continue
             try:
                 if it["kind"] == "chat":
+                    if it.get("by") != "einstein":
+                        it["text"] = self.link_fill(it["text"], s, d["roster"].get(peer))[:1000]
                     seq = v.send_chat(it["text"])
                     it.update(status="sent", link_at=self.clock())
                     self.seq_map[(peer, "chat", seq)] = it["id"]

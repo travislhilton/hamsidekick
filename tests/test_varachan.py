@@ -495,3 +495,29 @@ def test_a_link_found_up_after_a_restart_is_let_go_when_it_stays_quiet(tmp_path)
     clk.t += 600
     m.chan.tick()
     assert v.calls.count(("disconnect",)) == 1                             # their link: they close it
+
+
+def test_a_quick_message_carries_varas_own_figures_for_the_link(tmp_path):
+    """Owner 2026-11-30: "for the how do you copy quick message is it possible to send the VARA FM metrics for the
+    communication?" The fill-ins are put in as the message goes out, when VARA has measured the link."""
+    st, m, v, clk = _chan(tmp_path)
+    assert "Copy you fine: {report}." in m.chan.view()["presets"]
+    m.act("csend", {"to": ["K7ABC"], "text": "Copy you fine: {report}."})
+    v.st.update(sn=12.34, bitrate={"rx": 1415, "rx_level": 4, "tx": 2100, "tx_level": 5})
+    _link(m, v, "K7ABC")
+    m.chan.tick()
+    sent = [c[1] for c in v.calls if c[0] == "chat"]
+    assert sent == ["Copy you fine: VARA FM here: S/N +12.3 dB, receiving 1415 bit/s (VARA level 4), "
+                    "sending 2100 bit/s (VARA level 5)."]
+    assert m.chan.view()["threads"]["K7ABC"][-1]["text"] == sent[0]         # the log shows what was sent
+    v.st.update(sn=-3.0, bitrate={})
+    m.act("csend", {"to": ["K7ABC"], "text": "S/N {sn} dB, {rx}/{tx}. {report}"})
+    m.chan.tick()
+    assert [c[1] for c in v.calls if c[0] == "chat"][-1] == "S/N -3.0 dB, ?/?. VARA FM here: S/N -3.0 dB"
+    v.st.update(sn=None)
+    assert m.chan.link_fill("{report}", v.st, {}) == "no VARA FM figures yet"
+    # a station that kept the old default answer gets the report in its place, once; its own messages are kept
+    d = m.chan.load()
+    d["presets"] = ["Copy you fine. S/N {sn} dB here.", "My own line"]
+    m.chan.save(d)
+    assert m.chan.load()["presets"] == ["Copy you fine: {report}.", "My own line"]
