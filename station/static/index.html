@@ -733,7 +733,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
       <details class="why"><summary>Why?</summary><div>Written about 10 minutes after each net ends, from its minutes and transcript, shown above the summary lines and put in the ICS-213. Off: the summary lines only (written by the station, no internet).</div></details></div></div>
     <h4 class="sec">Learned fixes <span class="stag">changes at once</span></h4>
     <div id="learnSet" class="small"></div>
-    <div id="lnDet"><h4 class="sec">Local names <span class="stag">own Save button</span></h4><div id="lnSet" class="small"></div></div>
+    <div id="lnDet"><h4 class="sec">Local names <span class="stag">Save below, or its own button</span></h4><div id="lnSet" class="small"></div></div>
   </section>
 
   <section class="spanel" data-spanel="winlink" role="tabpanel" aria-label="Winlink" hidden>
@@ -750,20 +750,20 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
   </section>
 
   <section class="spanel" data-spanel="ai" role="tabpanel" aria-label="Einstein and AI" hidden>
-    <h4 class="sec">xAI key <span class="stag">own Save button</span></h4>
+    <h4 class="sec">xAI key <span class="stag">Save below, or its own button</span></h4>
     <div id="keySet" class="small"></div>
-    <h4 class="sec">Station agent (Einstein) <span class="stag">own Save button</span> <a class="small" href="/help/sidekick" target="_blank" rel="noopener" style="font-weight:400">Einstein card</a></h4>
+    <h4 class="sec">Station agent (Einstein) <span class="stag">Save below</span> <a class="small" href="/help/sidekick" target="_blank" rel="noopener" style="font-weight:400">Einstein card</a></h4>
     <div id="agentSet" class="small"></div>
     <h4 class="sec">Einstein on the air (VARA) <span class="stag">saved at once</span></h4>
     <div id="einSet" class="small"></div>
-    <h4 class="sec">Einstein's voice <span class="stag">own Save button</span></h4>
+    <h4 class="sec">Einstein's voice <span class="stag">Save below, or its own button</span></h4>
     <div id="voiceSet" class="small"></div>
-    <h4 class="sec">Grok speech-to-text (compared) <span class="stag">own Save button</span></h4>
+    <h4 class="sec">Grok speech-to-text (compared) <span class="stag">Save below, or its own button</span></h4>
     <div id="grokSet" class="small"></div>
   </section>
 
   <section class="spanel" data-spanel="costs" role="tabpanel" aria-label="AI costs" hidden>
-    <h4 class="sec">AI costs <span class="stag">own Save button</span></h4>
+    <h4 class="sec">AI costs <span class="stag">Save below, or its own button</span></h4>
     <p class="shint">What this station spends on xAI, a monthly budget, and (optional) the account's credit.</p>
     <div id="costSet" class="small"></div><div id="mgmtKeySet" class="small"></div>
   </section>
@@ -1764,6 +1764,24 @@ function fillAccounts(f){
   f.winlink_account.innerHTML=(inst?inst.accounts:[]).map(a=>`<option${a===OP.winlink_account?" selected":""}>${esc(a)}</option>`).join("");
 }
 // ---------- Settings: tabs; the fields above the Save bar save together, every other part on its own button ----------
+// the station agent's form (license class, on-air name...) is saved by the same Save as the rest (owner 2026-11-30:
+// the license class was chosen, the bar said "No changes to save" and the form's own button went unseen)
+const AGKEY="agent";let AGWAS=null;
+function agBody(){const box=$("agentSet");if(!box||!$("agClass"))return null;
+  return {enabled:$("agOn").checked,name:$("agName").value,operator:$("agOp").value,checkin:$("agCheck").value,station:$("agSta").value,region:$("agReg").value,license_class:$("agClass").value,model:$("agModel").value,deep_model:$("agDeep").value,
+    compare:[...box.querySelectorAll("[data-agcmp]:checked")].map(x=>x.dataset.agcmp)}}
+function agDirty(){const b=agBody();return !!b&&AGWAS!==null&&JSON.stringify(b)!==AGWAS}
+const AGF=["ai","Station agent (license class, name…)"];
+// the other sections with a button of their own (local names, keys, voice, Grok, budget): an edit there also shows in the
+// bar, and Save presses that section's own button, so nothing typed in Settings is left behind by the main Save
+const OWN={lnSet:["nets","Local names",b=>[$("lnSave")]],keySet:["ai","xAI key",b=>ownKeys(b)],voiceSet:["ai","Einstein's voice",b=>[$("vcSave")]],
+  grokSet:["ai","Grok speech-to-text",b=>[$("gkSave")]],costSet:["costs","AI budget",b=>[$("costSave")]],mgmtKeySet:["costs","xAI management key",b=>ownKeys(b)]};
+const ownKeys=b=>[...b.querySelectorAll(".keyrow")].filter(r=>r.querySelector("input").value.trim()).map(r=>r.querySelector("[data-keysave]"));
+const ownIsKey=id=>id==="keySet"||id==="mgmtKeySet";
+function ownDirty(){return Object.keys(OWN).filter(id=>{const b=$(id);return b&&(ownIsKey(id)?ownKeys(b).length>0:b.dataset.dirty==="1")})}
+let SAVEDAT=0;   // a section drawn again just after Save still reads "Saved"
+function ownSave(){SAVEDAT=Date.now();for(const id of ownDirty()){for(const btn of OWN[id][2]($(id)))if(btn)btn.click();delete $(id).dataset.dirty}}
+const setF=k=>SETF[k]||OWN[k]||AGF;
 const SETF={units:["station","Units"],callsign:["station","Callsign"],name:["station","Name"],grid:["station","Grid square"],winlink_dir:["winlink","Winlink folder"],
   winlink_account:["winlink","Send as"],reach_km:["nets","VHF/UHF reach"],ai_summary:["nets","AI net summary"],keep_awake:["pc","Full speed"],keep_weeks:["pc","Keep weeks"]};
 let SETWAS={};
@@ -1774,11 +1792,11 @@ function setTab(t){
   document.querySelectorAll("#settings [data-spanel]").forEach(x=>x.hidden=x.dataset.spanel!==t);
   $("setBody").scrollTop=0;try{localStorage.setItem("hamsidekick.setTab",t)}catch(e){}}
 function setDirty(){
-  const f=$("setForm"),ch=Object.keys(SETF).filter(k=>setVal(f,k)!==SETWAS[k]);
-  document.querySelectorAll("#setTabs [data-stab]").forEach(b=>{const d=ch.some(k=>SETF[k][0]===b.dataset.stab);
+  const f=$("setForm"),ch=Object.keys(SETF).filter(k=>setVal(f,k)!==SETWAS[k]);if(agDirty())ch.push(AGKEY);ch.push(...ownDirty());
+  document.querySelectorAll("#setTabs [data-stab]").forEach(b=>{const d=ch.some(k=>setF(k)[0]===b.dataset.stab);
     let dot=b.querySelector(".sdot");if(d&&!dot)b.insertAdjacentHTML("beforeend",'<span class="sdot" title="Unsaved changes"></span>');if(!d&&dot)dot.remove()});
   const el=$("setDirty");el.classList.toggle("on",ch.length>0);
-  el.textContent=ch.length?`Unsaved: ${ch.map(k=>SETF[k][1]).join(", ")}`:"No changes to save.";
+  el.textContent=ch.length?`Unsaved: ${ch.map(k=>setF(k)[1]).join(", ")}`:Date.now()<SAVEDAT+4000?"✓ Saved.":"No changes to save.";
   $("setSave").disabled=!ch.length;return ch}
 function setFieldErr(k,msg){const e=document.querySelector(`#settings [data-ferr="${k}"]`);if(e)e.textContent=msg||"";
   const f=$("setForm");if(f[k]&&f[k].classList)f[k].classList.toggle("bad",!!msg)}
@@ -1804,6 +1822,11 @@ $("setTabs").onkeydown=e=>{if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft")return;c
 $("setForm").winlink_dir.onchange=()=>{fillAccounts($("setForm"));setDirty()};
 $("setForm").addEventListener("input",e=>{if(e.target.name in SETF){setFieldErr(e.target.name,"");setDirty()}});
 $("setForm").addEventListener("change",e=>{if(e.target.name in SETF)setDirty()});
+$("agentSet").addEventListener("input",()=>setDirty());$("agentSet").addEventListener("change",()=>setDirty());
+for(const id of Object.keys(OWN)){const b=$(id),mark=e=>{if(e.target.closest("input,select,textarea")){if(!ownIsKey(id))b.dataset.dirty="1";setDirty()}};
+  b.addEventListener("input",mark);b.addEventListener("change",mark);
+  b.addEventListener("click",e=>{const t=e.target.closest("button");if(t&&OWN[id][2](b).includes(t)){delete b.dataset.dirty;setTimeout(setDirty,0)}});
+  new MutationObserver(()=>{delete b.dataset.dirty;if($("settings").open)setDirty()}).observe(b,{childList:true})}   // drawn again = as saved
 $("setX").onclick=setClose;$("setCancel").onclick=setClose;
 // ----- a close at the top of every pop-up without a header bar: the same path as Esc (its cancel handlers still ask) -----
 function closeDlg(d){const ev=new Event("cancel",{cancelable:true});if(d.dispatchEvent(ev))d.close()}
@@ -1813,6 +1836,12 @@ document.querySelectorAll("dialog").forEach(d=>{if(d.querySelector(":scope>.dhea
 $("settings").addEventListener("cancel",e=>{if(setDirty().length&&!confirm("Close without saving your changes?"))e.preventDefault()});
 $("setSave").onclick=async e=>{
   e.preventDefault();const f=$("setForm");setClearErrs();
+  const mainCh=Object.keys(SETF).some(k=>setVal(f,k)!==SETWAS[k]);
+  if(!mainCh){$("setSave").disabled=true;$("setDirty").textContent="Saving…";
+    try{if(agDirty()){AG=await post("/api/agent/settings",agBody());renderRadios();renderAgentSet()}
+      ownSave();setDirty();$("setDirty").textContent="✓ Saved."}
+    catch(err){$("setErr").textContent="Not saved: "+err.message;setTab("ai");setDirty()}
+    return}
   if(!f.callsign.value.trim()){setTab("station");setFieldErr("callsign","Your callsign is needed.");f.callsign.focus();return}
   const kw=+f.keep_weeks.value,was=+f.keep_weeks.dataset.was||6;
   if(kw&&kw<was&&!confirm(`Keep recordings and net history for ${kw} weeks instead of ${was}?\n\nEverything older than ${kw} weeks (recordings, logs, net history and minutes) will be deleted in about a minute. This cannot be undone.`))return;
@@ -1825,7 +1854,10 @@ $("setSave").onclick=async e=>{
     if(k){setTab(SETF[k][0]);setFieldErr(k,msg);f[k].focus()}
     $("setErr").textContent="Not saved: "+msg;setDirty();return}
   OP=d;if(typeof S!=="undefined"&&S)S.units=d.units==="mi"?"mi":"km";$("me").textContent=d.callsign+" station";f.keep_weeks.dataset.was=f.keep_weeks.value;
-  SETWAS={};Object.keys(SETF).forEach(k=>SETWAS[k]=setVal(f,k));setDirty();$("setDirty").textContent="✓ Saved.";
+  SETWAS={};Object.keys(SETF).forEach(k=>SETWAS[k]=setVal(f,k));
+  if(agDirty()){try{AG=await post("/api/agent/settings",agBody());renderRadios();renderAgentSet()}
+    catch(err){$("setErr").textContent="Station agent not saved: "+err.message;setTab("ai");setDirty();return}}
+  ownSave();setDirty();$("setDirty").textContent="✓ Saved.";
 };
 // ---------- This PC (station/pccheck.py): speed, power settings, what the station changes ----------
 function renderPCNote(){
@@ -4248,8 +4280,8 @@ function renderAgentSet(){
     <label for="agDeep">Thinking model</label><select id="agDeep">${(AG.models||[]).map(m=>opt(m.id,m.label+(m.ready?"":" (no key)"),(s.deep_model||"grok-4.5")===m.id)).join("")}</select>
     <span>Compare with</span><span class="cmp">${(AG.models||[]).filter(m=>m.id!==s.model).map(m=>`<label><input type="checkbox" data-agcmp="${esc(m.id)}"${(s.compare||[]).includes(m.id)?" checked":""}${m.ready?"":" disabled"}> ${esc(m.label)}${m.ready?"":" (no key)"}</label>`).join("")}</span>
   </div><button type="button" id="agSave">Save agent settings</button> <span class="muted">Spoken ID: ${esc(AG.call||"")} (${esc(AG.phonetic||"")})</span>`;
-  $("agSave").onclick=()=>agPost("/api/agent/settings",{enabled:$("agOn").checked,name:$("agName").value,operator:$("agOp").value,checkin:$("agCheck").value,station:$("agSta").value,region:$("agReg").value,license_class:$("agClass").value,model:$("agModel").value,deep_model:$("agDeep").value,
-    compare:[...box.querySelectorAll("[data-agcmp]:checked")].map(x=>x.dataset.agcmp)})}
+  AGWAS=JSON.stringify(agBody());if($("settings").open)setDirty();
+  $("agSave").onclick=()=>agPost("/api/agent/settings",agBody())}
 const MGMT="XAI_MANAGEMENT_KEY";
 const KEYINTRO={XAI_API_KEY:`Einstein, the net summaries and Find nets use <b>your own xAI key</b>. Create one at <b>console.x.ai</b> → API Keys → Create API Key (add a little credit under Billing first: <a href="${BUY}" target="_blank" rel="noopener">Buy credits</a>), copy it, and paste it here. It is kept only on this PC, in config\\secrets.env.`,
   [MGMT]:`<b>Optional: the account's credit and spend.</b> In the xAI console open Settings → Management Keys, create a key for your <b>team</b>, and paste it here. The station uses it only to read the credit balance and this month's spend (every 30 minutes), never to buy anything. It can do more than read in xAI's console, so keep it on one station only.`};

@@ -310,7 +310,7 @@ you chose is remembered. Each column shows:
 - **Settings** (header → Settings; on a phone ☰ Menu → Settings) has seven tabs: Station, Nets, Winlink, Einstein & AI,
   AI costs, This PC, Share. A tab with several sections shows them as rows: the first is open, the others are closed
   with a line saying what is inside; click a row to open it, and it stays open in that browser. Each section says how
-  it saves ("Save below", "own Save button", "changes at once"). Every reference card (Help) has a QR code to the
+  it saves ("Save below", "Save below, or its own button", "changes at once"; **Save** at the bottom also saves a section that has its own button, such as the station agent form with your license class, a pasted key, the voice or the AI budget, and the bar names what is unsaved). Every reference card (Help) has a QR code to the
   project page on its front ("New here? Get the station") and one to its own PDF on its back ("Share this card").
 - **VARA chat and files** (owner 2026-11-15; several modems 2026-11-16): on a radio's card set **Used for** to
   **Data (Winlink / VARA)**. The radio's column then becomes its **VARA workspace**: instead of the nets strip, the
@@ -911,7 +911,7 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
     station changes on this PC) and **Share** (settings with another station).
 
   Each section says how it saves: **Save below** (the Save bar at the bottom, which names what you changed and marks
-  its tab with a dot; a field it refuses is marked in red beside it), **own Save button**, or **changes at once**.
+  its tab with a dot; a field it refuses is marked in red beside it), **Save below, or its own button**, or **changes at once**.
   Closing with unsaved changes asks first. The long explanations are behind **Why?** and **How it works**.
 
 Which radios exist (and their sound inputs) and the first nets are set in `C:\HAM-Sidekick-Station\config\station.yaml` (every option is explained in

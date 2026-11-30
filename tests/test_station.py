@@ -812,3 +812,18 @@ def test_hover_a_callsign_anywhere_and_an_ics_form_name_for_what_it_is():
     assert "function hcReanchor()" in idx and "if(userScroll())hcHide()" in idx and "REDRAW_UNTIL=Date.now()+250" in idx
     assert '"213":["General Message"' in idx and '"205":["Incident Radio Communications Plan"' in idx
     assert '"309":["Communications Log"' in idx and "function icsAt(x,y)" in idx and 'IT.el.id="icsTip"' in idx
+
+
+def test_the_settings_save_button_also_saves_the_station_agent_form():
+    """Owner 2026-11-30: the license class was chosen in Settings -> Einstein & AI, and the bar said "No changes to
+    save" with Save greyed out (the form had its own button further down)."""
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'if(agDirty())ch.push(AGKEY)' in page and '$("agentSet").addEventListener("change"' in page
+    assert 'post("/api/agent/settings",agBody())' in page and "license_class:$(\"agClass\").value" in page
+    assert 'Station agent (Einstein) <span class="stag">Save below</span>' in page
+    # ... and every other section with a button of its own is in the bar and saved by Save too
+    assert "own Save button</span>" not in page and page.count("Save below, or its own button</span>") == 5
+    for box in ("lnSet", "keySet", "voiceSet", "grokSet", "costSet", "mgmtKeySet"):
+        assert f'{box}:["' in page and f'id="{box}"' in page
+    assert "ch.push(...ownDirty())" in page and page.count("ownSave();setDirty()") == 2
