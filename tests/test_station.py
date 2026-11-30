@@ -907,4 +907,16 @@ def test_an_assistant_is_nested_only_under_its_own_operator_and_the_folded_nets_
     assert 'const under=r=>!!(r.ai&&r.ai.of&&ros.some(x=>x.call===r.ai.of&&(x.state==="gone")===(r.state==="gone")));' in page
     assert '${under(r)?" aikid":""}' in page and '"assistant of "+esc(r.ai.of)' in page
     # owner 2026-11-30: "When collapsing the nets box we show the next NET. Add the frequency"
-    assert '<b>${esc(k0.n.name)}</b>${k0.n.freq_mhz?` <span class="fq">${Number(k0.n.freq_mhz).toFixed(3)} MHz</span>`:""}' in page
+    # ... "always show the frequency to the left of This week... and truncate the long net name": its own piece, never cut
+    assert '${sum}</span>${k0&&k0.n.freq_mhz?`<span class="rfq">${Number(k0.n.freq_mhz).toFixed(3)} MHz${k0.n.mode?" "+esc(k0.n.mode):""}</span>`:""}<span class="sp"></span><button data-nets=' in page
+    assert ".rnets .rfq{flex:none;" in page and "text-overflow:ellipsis;white-space:nowrap;min-width:0}" in page
+
+
+def test_folding_the_net_on_the_air_hides_its_transmissions_and_loses_none():
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    # owner 2026-11-30: "when collapsing the on the air recording also hide the message log being captured ... No actively
+    # being captured messages should be lost": the transmissions are still rendered, only hidden by the folded header
+    assert ".onair>.sess.live:not([open])~*{display:none}" in page
+    assert '`<div class="onair">${sessHtml(r.id,act)+[...act.tx].reverse().map(txHtml).join("")}</div>`' in page
+    assert "open=!SESS_CLOSED.has(key)" in page          # the fold is remembered across redraws

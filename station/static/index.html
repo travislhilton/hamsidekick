@@ -128,6 +128,9 @@ body.noterms .gloss{display:none}body.noterms .term{border-bottom:0;cursor:inher
 .logbox .tag{flex:none;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:1px 7px;border-radius:9px;background:var(--accent);color:var(--on);vertical-align:1px}
 .logbox .tag.on{background:var(--ok)}.logbox .tag.ps{background:var(--warnc);color:#16181d}
 .sess.live{border-color:color-mix(in srgb,var(--ok) 60%,var(--line))}
+/* folding the net on the air folds its transmissions too (owner 2026-11-30: "collapse the active on the air capture and go
+   look at a completed net"). They are only hidden: each new one is still added below the header, and all show on opening. */
+.onair>.sess.live:not([open])~*{display:none}
 .nowbar{flex:none;margin-bottom:6px}.nowbar[hidden]{display:none}
 .nowl{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:baseline;gap:10px;width:100%;padding:6px 10px;border-radius:8px;font-size:14px;white-space:nowrap;overflow:hidden;border:1px solid var(--line);background:var(--chip)}
 .nowl .nm{overflow:hidden;text-overflow:ellipsis;min-width:6em;flex:0 1 auto}
@@ -298,7 +301,7 @@ button{font:inherit;border:1px solid var(--line);background:var(--panel);color:v
 .rnets .rh{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:0 4px 2px}
 .rnets .rh button{all:unset;cursor:pointer;color:var(--accent);text-transform:none;letter-spacing:0;font-size:12.5px}.rnets .rh button:focus-visible{outline:2px solid var(--accent);border-radius:4px}
 .rnets .rh .sp{flex:1}.rnets .rh .rfold{color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11.5px;padding:2px 4px;border-radius:4px}.rnets .rh .rfold:hover{color:var(--ink);background:var(--chip)}
-.rnets.folded{padding:3px 6px}.rnets.folded .rh{padding:0 4px}.rnets .rsum{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.rnets .rfq{flex:none;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}.rnets.folded .rh button{flex:none;white-space:nowrap}.rnets.folded .rh .sp{min-width:0}.rnets.folded{padding:3px 6px}.rnets.folded .rh{padding:0 4px}.rnets .rsum{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .rnets .rlist{display:flex;flex-direction:column;gap:1px;max-height:min(30vh,240px);overflow-y:auto}
 .rn{display:flex;gap:8px;align-items:center;padding:3px 6px;border-radius:6px;cursor:grab;white-space:nowrap;min-width:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;width:100%}
 .rn:hover{background:var(--chip)}.rn:focus-visible{outline:2px solid var(--accent)}
@@ -1069,7 +1072,7 @@ function sessHtml(rid,s){
   const c=closeOf(rid,i.ikey),ov=i.sn&&((S.net||{}).running||[]).some(x=>x.key===i.sn.key&&x.overrun);
   const tag=c&&c.state==="tail"?`<span class="tag ps" title="Net control closed it; recording the 73s">closing</span>`
     :`<span class="tag on">${ov?"running over":"on the air"}</span>`;
-  return `<details class="sess live" data-sk="${esc(key)}"${open?" open":""}><summary><span class="sum">${tag} <b>${esc(i.title)}</b>${i.kind}${i.cl.badge} <span class="muted small">${i.span}${c?"":" (continuing)"}${i.fq?" · "+i.fq+" MHz":""} · ${i.meta}</span></span></summary>${i.body}</details>`;
+  return `<details class="sess live" data-sk="${esc(key)}"${open?" open":""}><summary title="Click to fold or open. Folded, its transmissions are hidden but still recorded: open it and they are all here."><span class="sum">${tag} <b>${esc(i.title)}</b>${i.kind}${i.cl.badge} <span class="muted small">${i.span}${c?"":" (continuing)"}${i.fq?" · "+i.fq+" MHz":""} · ${i.meta}</span></span></summary>${i.body}</details>`;
 }
 // a completed net or conversation: one line, collapsed; opening it shows its buttons and every transmission
 function doneHtml(rid,s){
@@ -3785,12 +3788,13 @@ function renderRadioNets(r){
       <span class="tt">${esc(when(w))}</span><span class="nm">${esc(n.name)}</span>${w.moved_radio?'<span class="once">this date</span>':""}<span class="fq">${n.freq_mhz?Number(n.freq_mhz).toFixed(3):""}</span>${(n.heard||{}).flag&&!on?`<span class="np k-cant" title="Not heard ${n.heard.run} times in a row: open Nets to remove or keep it">not heard ${n.heard.run}×</span>`:""}${off?`<span class="np k-none">${w.loses?"not recorded":"skipped"}</span>`:on?'<span class="np k-ready">on the air</span>':k!=="ready"?`<span class="np k-${k}">${KLABEL[k]}</span>`:""}</button>`};
   const tog=open?`<button data-rntog="${esc(r.id)}" aria-expanded="true">▴ Less</button>`:more?`<button data-rntog="${esc(r.id)}" aria-expanded="false">▾ ${more} more today</button>`:all.length>key.length?`<button data-rntog="${esc(r.id)}" aria-expanded="false">▾ Next 2 days</button>`:"";
   // folded (owner 2026-11-30: "collapse the nets section in a column"): one line, the net on the air or the next one
+  // the frequency is its own piece, never cut: a long net name is cut with … and the frequency stays left of "This week…" (owner 2026-11-30)
   let fold=false;try{fold=localStorage.getItem("hamsidekick.rnetsfold."+r.id)==="1"}catch(e){}
   const fb=`<button class="rfold" data-rnfold="${esc(r.id)}" aria-expanded="${!fold}" title="${fold?"Show this radio's nets":"Fold this radio's nets away (more room for the log)"}">${fold?"▸":"▾"} Nets</button>`;
   box.classList.toggle("folded",fold);
   if(fold){const k0=key.find(x=>!x.w.skipped&&!x.w.loses)||key[0];
-    const sum=k0?`${isOn(k0)&&!k0.w.skipped&&!k0.w.loses?'<span class="np k-ready">on the air</span> ':"next "+esc(when(k0.w))+" · "}<b>${esc(k0.n.name)}</b>${k0.n.freq_mhz?` <span class="fq">${Number(k0.n.freq_mhz).toFixed(3)} MHz</span>`:""}`:all.length?"none today":"none on this radio";
-    box.innerHTML=`<div class="rh">${fb}<span class="rsum" title="${k0?esc(k0.n.name)+(k0.n.freq_mhz?" · "+Number(k0.n.freq_mhz).toFixed(3)+" MHz"+(k0.n.mode?" "+esc(k0.n.mode):""):""):""}">${sum}</span><span class="sp"></span><button data-nets="${esc(r.id)}">This week…</button></div>`;return}
+    const sum=k0?`${isOn(k0)&&!k0.w.skipped&&!k0.w.loses?'<span class="np k-ready">on the air</span> ':"next "+esc(when(k0.w))+" · "}<b>${esc(k0.n.name)}</b>`:all.length?"none today":"none on this radio";
+    box.innerHTML=`<div class="rh">${fb}<span class="rsum" title="${k0?esc(k0.n.name)+(k0.n.freq_mhz?" · "+Number(k0.n.freq_mhz).toFixed(3)+" MHz"+(k0.n.mode?" "+esc(k0.n.mode):""):""):""}">${sum}</span>${k0&&k0.n.freq_mhz?`<span class="rfq">${Number(k0.n.freq_mhz).toFixed(3)} MHz${k0.n.mode?" "+esc(k0.n.mode):""}</span>`:""}<span class="sp"></span><button data-nets="${esc(r.id)}">This week…</button></div>`;return}
   box.innerHTML=`<div class="rh">${fb}${tog}<span class="sp"></span><button data-nets="${esc(r.id)}">This week…</button></div>
     <div class="rlist">${shown.length?shown.map(line).join(""):`<div class="none">${(S.schedule||[]).some(n=>n.radio===r.id)?"No more nets on this radio today.":"No nets on this radio. Drag one here, or add one in Nets."}</div>`}</div>`}
 document.addEventListener("click",e=>{const t=e.target.closest("[data-rnfold]");if(!t)return;const rid=t.dataset.rnfold;

@@ -116,7 +116,9 @@ you chose is remembered. Each column shows:
   - **On the air** at the top: the net or conversation going on now (heard within the last 15 minutes and not
     closed by net control), open, its header pinned while you scroll its transmissions, newest first. The tag says
     **on the air**, **running over** (past its scheduled end) or **closing** (net control closed it; recording the
-    73s).
+    73s). Click the header to fold it: its transmissions are hidden with it, so the completed nets and
+    conversations below are within reach. Recording goes on while it is folded, the header's count keeps rising,
+    and opening it shows every transmission. The fold is remembered.
   - When nothing is on the air, one line instead: the scheduled net in its time now, still waiting for its first
     transmission (**on the air**, or **radio paused**: press Resume to record it), else **up next**: the next net
     on this radio with its day, time, frequency and a countdown. Tap it to open the net in Nets.
