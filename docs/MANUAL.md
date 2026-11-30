@@ -742,7 +742,7 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
 - **Nets today** (older layout, replaced by the columns above): a strip under the header lists, one line each, the nets still to come today and the one on the
   air (time, name, frequency, radio). The next one is highlighted; one on the air shows **on the air**, or
   **radio paused** when its radio is not recording. Tap a line to open it in Nets. Folded by default to the net on
-  the air and the next one (**N more today** opens the rest, in a short scrolling list; the choice is remembered in
+  the air and the next one (**N more today** opens the rest, in a short scrolling list; **▾ Nets** folds the whole section to one line naming the net on the air or the next one, for more room for the log, and **▸ Nets** opens it again; each choice is remembered in
   that browser). A radio card's **Nets:** line names its next two nets and **N more…** opens the rest in Nets.
 - **Pre-net alert**: 5 minutes before each net (per net, **Alert, minutes before**), a banner on that radio's column
   and a strip under the header on every open dashboard: "Tuesday Net starts in 5 min (19:00): set FTM-150R to

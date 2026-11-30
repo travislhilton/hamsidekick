@@ -827,3 +827,11 @@ def test_the_settings_save_button_also_saves_the_station_agent_form():
     for box in ("lnSet", "keySet", "voiceSet", "grokSet", "costSet", "mgmtKeySet"):
         assert f'{box}:["' in page and f'id="{box}"' in page
     assert "ch.push(...ownDirty())" in page and page.count("ownSave();setDirty()") == 2
+
+
+def test_a_columns_nets_section_folds_to_one_line():
+    """Owner 2026-11-30: "I need to be able to collapse the nets section in a column"."""
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'data-rnfold="${esc(r.id)}"' in page and '"hamsidekick.rnetsfold."+r.id' in page
+    assert 'box.classList.toggle("folded",fold)' in page and 'class="rsum"' in page

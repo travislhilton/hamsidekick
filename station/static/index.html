@@ -297,7 +297,8 @@ button{font:inherit;border:1px solid var(--line);background:var(--panel);color:v
 .rnets{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:5px 6px;font-size:13px;flex:none}
 .rnets .rh{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:0 4px 2px}
 .rnets .rh button{all:unset;cursor:pointer;color:var(--accent);text-transform:none;letter-spacing:0;font-size:12.5px}.rnets .rh button:focus-visible{outline:2px solid var(--accent);border-radius:4px}
-.rnets .rh .sp{flex:1}
+.rnets .rh .sp{flex:1}.rnets .rh .rfold{color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11.5px;padding:2px 4px;border-radius:4px}.rnets .rh .rfold:hover{color:var(--ink);background:var(--chip)}
+.rnets.folded{padding:3px 6px}.rnets.folded .rh{padding:0 4px}.rnets .rsum{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .rnets .rlist{display:flex;flex-direction:column;gap:1px;max-height:min(30vh,240px);overflow-y:auto}
 .rn{display:flex;gap:8px;align-items:center;padding:3px 6px;border-radius:6px;cursor:grab;white-space:nowrap;min-width:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;width:100%}
 .rn:hover{background:var(--chip)}.rn:focus-visible{outline:2px solid var(--accent)}
@@ -3691,8 +3692,18 @@ function renderRadioNets(r){
     return `<button class="rn ${cls}${off?" off":""}" draggable="true" data-rn="${esc(n.id)}" data-date="${esc(w.date)}" data-from="${esc(r.id)}" title="${esc(tip)}">
       <span class="tt">${esc(when(w))}</span><span class="nm">${esc(n.name)}</span>${w.moved_radio?'<span class="once">this date</span>':""}<span class="fq">${n.freq_mhz?Number(n.freq_mhz).toFixed(3):""}</span>${(n.heard||{}).flag&&!on?`<span class="np k-cant" title="Not heard ${n.heard.run} times in a row: open Nets to remove or keep it">not heard ${n.heard.run}×</span>`:""}${off?`<span class="np k-none">${w.loses?"not recorded":"skipped"}</span>`:on?'<span class="np k-ready">on the air</span>':k!=="ready"?`<span class="np k-${k}">${KLABEL[k]}</span>`:""}</button>`};
   const tog=open?`<button data-rntog="${esc(r.id)}" aria-expanded="true">▴ Less</button>`:more?`<button data-rntog="${esc(r.id)}" aria-expanded="false">▾ ${more} more today</button>`:all.length>key.length?`<button data-rntog="${esc(r.id)}" aria-expanded="false">▾ Next 2 days</button>`:"";
-  box.innerHTML=`<div class="rh"><span>Nets</span>${tog}<span class="sp"></span><button data-nets="${esc(r.id)}">This week…</button></div>
+  // folded (owner 2026-11-30: "collapse the nets section in a column"): one line, the net on the air or the next one
+  let fold=false;try{fold=localStorage.getItem("hamsidekick.rnetsfold."+r.id)==="1"}catch(e){}
+  const fb=`<button class="rfold" data-rnfold="${esc(r.id)}" aria-expanded="${!fold}" title="${fold?"Show this radio's nets":"Fold this radio's nets away (more room for the log)"}">${fold?"▸":"▾"} Nets</button>`;
+  box.classList.toggle("folded",fold);
+  if(fold){const k0=key.find(x=>!x.w.skipped&&!x.w.loses)||key[0];
+    const sum=k0?`${isOn(k0)&&!k0.w.skipped&&!k0.w.loses?'<span class="np k-ready">on the air</span> ':"next "+esc(when(k0.w))+" · "}<b>${esc(k0.n.name)}</b>`:all.length?"none today":"none on this radio";
+    box.innerHTML=`<div class="rh">${fb}<span class="rsum" title="${k0?esc(k0.n.name):""}">${sum}</span><span class="sp"></span><button data-nets="${esc(r.id)}">This week…</button></div>`;return}
+  box.innerHTML=`<div class="rh">${fb}${tog}<span class="sp"></span><button data-nets="${esc(r.id)}">This week…</button></div>
     <div class="rlist">${shown.length?shown.map(line).join(""):`<div class="none">${(S.schedule||[]).some(n=>n.radio===r.id)?"No more nets on this radio today.":"No nets on this radio. Drag one here, or add one in Nets."}</div>`}</div>`}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-rnfold]");if(!t)return;const rid=t.dataset.rnfold;
+  try{const k="hamsidekick.rnetsfold."+rid;localStorage.setItem(k,localStorage.getItem(k)==="1"?"0":"1")}catch(err){}
+  const r=S.radios.find(x=>x.id===rid);if(r)renderRadioNets(r)});
 document.addEventListener("click",e=>{const t=e.target.closest("[data-rntog]");if(!t)return;const rid=t.dataset.rntog;
   try{const k="hamsidekick.rnets."+rid;localStorage.setItem(k,localStorage.getItem(k)==="1"?"0":"1")}catch(err){}
   const r=S.radios.find(x=>x.id===rid);if(r)renderRadioNets(r)});
