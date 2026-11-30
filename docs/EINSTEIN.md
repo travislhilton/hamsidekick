@@ -145,6 +145,10 @@ and the operator's row stays the operator's, with a small "🤖 answers when awa
 is only as fresh as the last link, so the list does not depend on it.) Only when the assistant's own call is not on
 the list is the operator's row marked as the Einstein.
 
+With its operator away a station announces only the assistant's call (the operator's own keep-alives need the
+operator). Its own row does not fade for that: it stays listed for as long as its assistant is heard, and says
+*operator away · W9XYZ-14 answers here*.
+
 **Seeing it on the list.** A station that has only heard another station's announcements knows its call and nothing
 more (a VARA announcement carries no other words); what a station is comes with the first link. So an AI assistant
 heard this way is shown as **🤖 Einstein?** (your own name for it when it is another of your stations) under its operator's call when its call is that call's SSID + 7 (W9XYZ-7 →

@@ -178,6 +178,22 @@ class Channel:
             return "quiet"
         return "gone"
 
+    @staticmethod
+    def _through_ai(rows: list, full: dict):
+        """A station whose assistant answers its call while the operator is away announces only the assistant's call
+        then (the operator's own keep-alives need the operator), so its own row would fade to "gone" while a message
+        to it is still answered (owner 2026-11-30: "The W9XYZ-7 stations aren't showing"). Such a row stays as
+        present as its assistant's."""
+        rank = {"here": 0, "quiet": 1, "gone": 2, "unheard": 3}
+        by = {r["call"]: r for r in rows}
+        for kid in rows:
+            of = ((full.get(kid["call"]) or {}).get("ai") or {}).get("of")
+            p = by.get(of) if of else None
+            if p is None or not ((full.get(of) or {}).get("ai") or {}).get("cover"):
+                continue
+            if rank.get(kid["state"], 3) < rank.get(p["state"], 3):
+                p["state"], p["via_ai"] = kid["state"], kid["call"]
+
     def _heard(self, d: dict, call: str, how: str, **kw):
         if not call:
             return
@@ -960,6 +976,7 @@ class Channel:
         now = self.clock()
         ros = [{"call": c, "state": self.presence(r, d["every_min"], now), "heard_at": r.get("heard_at"),
                 "unread": r.get("unread", 0)} for c, r in d["roster"].items() if r.get("heard_at")]
+        self._through_ai(ros, d["roster"])
         ros = [r for r in ros if r["state"] != "gone"]
         ros.sort(key=lambda r: (r["state"] != "here", -(r["heard_at"] or 0)))
         return {"on": d["on"], "stations": ros[:8], "more": max(0, len(ros) - 8),
@@ -980,6 +997,7 @@ class Channel:
                                linked=(s.get("session") == "connected" and (s.get("peer") or "").upper() == c),
                                waiting=sum(1 for it in th if it["dir"] == "out" and it["status"] in ("queued", "sent")),
                                failed=sum(1 for it in th if it["dir"] == "out" and it["status"] == "failed")))
+        self._through_ai(roster, d["roster"])
         by = {r["call"]: r for r in roster}
         for r in roster:
             r["working_s"] = max(0, round((r.get("working_until") or 0) - now))

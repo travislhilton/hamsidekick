@@ -544,3 +544,29 @@ def test_the_call_goes_out_after_what_the_channel_sends(tmp_path):
     assert v.calls[-1] == ("id",)                                        # the call first: no close in the same breath
     m.chan.tick()
     assert v.calls[-1] == ("disconnect",)
+
+
+def test_a_station_answered_by_its_assistant_stays_listed_while_the_assistant_is_heard(tmp_path):
+    """Owner 2026-11-30, away from one station and at another: "The W9XYZ-7 stations aren't showing". With its
+    operator away a station announces only its assistant's call, so its own row faded to gone although a message to
+    it is answered. It stays as present as the assistant."""
+    st, m, v, clk = _chan(tmp_path)
+    m.act("join", {})
+    m._event("cq_heard", {"call": "K7ABC-7"})
+    m._event("cq_heard", {"call": "K7ABC-14"})
+    with m.chan.lock:
+        d = m.chan.load()
+        d["roster"]["K7ABC-7"]["ai"] = {"of": None, "name": "Einstein", "cover": True}
+        d["roster"]["K7ABC-14"]["ai"] = {"of": "K7ABC-7", "name": "Einstein"}
+        m.chan.save(d)
+    clk.t += 3600                                                        # an hour on: only the assistant announces
+    m._event("cq_heard", {"call": "K7ABC-14"})
+    by = {r["call"]: r for r in m.chan.view()["roster"]}
+    assert by["K7ABC-7"]["state"] == "here" and by["K7ABC-7"]["via_ai"] == "K7ABC-14"
+    assert [r["call"] for r in m.chan.summary()["stations"]] == ["K7ABC-14", "K7ABC-7"] or \
+        {r["call"] for r in m.chan.summary()["stations"]} == {"K7ABC-14", "K7ABC-7"}
+    with m.chan.lock:
+        d = m.chan.load()
+        d["roster"]["K7ABC-7"]["ai"] = None                              # its operator is back (a link said so)
+        m.chan.save(d)
+    assert {r["call"]: r for r in m.chan.view()["roster"]}["K7ABC-7"]["state"] == "gone"
