@@ -501,7 +501,8 @@ def test_a_quick_message_carries_varas_own_figures_for_the_link(tmp_path):
     """Owner 2026-11-30: "for the how do you copy quick message is it possible to send the VARA FM metrics for the
     communication?" The fill-ins are put in as the message goes out, when VARA has measured the link."""
     st, m, v, clk = _chan(tmp_path)
-    assert "Copy you fine: {report}." in m.chan.view()["presets"]
+    # Owner 2026-11-30, later: "we don't need Quick message for how copy or S/N. They are automated now": not a default
+    assert not any("copy" in p.lower() or "{report}" in p or "{sn}" in p for p in m.chan.view()["presets"])
     m.act("csend", {"to": ["K7ABC"], "text": "Copy you fine: {report}."})
     v.st.update(sn=12.34, bitrate={"rx": 1415, "rx_level": 4, "tx": 2100, "tx_level": 5})
     _link(m, v, "K7ABC")
@@ -516,11 +517,12 @@ def test_a_quick_message_carries_varas_own_figures_for_the_link(tmp_path):
     assert [c[1] for c in v.calls if c[0] == "chat"][-1] == "S/N -3.0 dB, ?/?. VARA FM here: S/N -3.0 dB"
     v.st.update(sn=None)
     assert m.chan.link_fill("{report}", v.st, {}) == "no VARA FM figures yet"
-    # a station that kept the old default answer gets the report in its place, once; its own messages are kept
+    # a station that kept the old defaults loses the asking and the answering; its own messages are kept
     d = m.chan.load()
-    d["presets"] = ["Copy you fine. S/N {sn} dB here.", "My own line"]
+    d["presets"] = ["{them} de {me}: hello, how copy?", "Copy you fine. S/N {sn} dB here.", "Copy you fine: {report}.",
+                    "My own line, S/N {sn}"]
     m.chan.save(d)
-    assert m.chan.load()["presets"] == ["Copy you fine: {report}.", "My own line"]
+    assert m.chan.load()["presets"] == ["{them} de {me}: hello.", "My own line, S/N {sn}"]
 
 
 def test_the_call_goes_out_after_what_the_channel_sends(tmp_path):

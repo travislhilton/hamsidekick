@@ -42,8 +42,12 @@ CONNECT_TIMEOUT_S = 150
 TRIES = 3
 BACKOFF_S = 30
 KEEP = 300                         # messages kept per station
-OLD_COPY = "Copy you fine. S/N {sn} dB here."          # the default before 2026-11-30: replaced once by the report
-PRESETS = ["{them} de {me}: hello, how copy?", "Copy you fine: {report}.", "Roger, QSL.",
+# Owner 2026-11-30: "we don't need Quick message for how copy or S/N. They are automated now" (each station tells the
+# other how it receives it on every link, and the list shows it). The defaults that asked and answered are taken out
+# of a saved list once; a line the operator wrote stays, and {report} / {sn} still fill in for one who wants them.
+RETIRED = {"{them} de {me}: hello, how copy?": "{them} de {me}: hello.", "Copy you fine: {report}.": None,
+           "Copy you fine. S/N {sn} dB here.": None}
+PRESETS = ["{them} de {me}: hello.", "Roger, QSL.",
            "Stand by, back in a few minutes.", "Please say again.", "Name {name}, grid {grid}.",
            "Any traffic for me?", "Thanks for the contact. 73 de {me}."]
 
@@ -150,7 +154,7 @@ class Channel:
         d.setdefault("on", False)
         d.setdefault("every_min", EVERY[self.m.cfg().get("kind", "fm")])
         d.setdefault("presets", list(PRESETS))
-        d["presets"] = [PRESETS[1] if x == OLD_COPY else x for x in d["presets"]]
+        d["presets"] = [y for y in (RETIRED.get(x, x) for x in d["presets"]) if y]
         d.setdefault("roster", {})
         d.setdefault("threads", {})
         d.setdefault("last_announce", 0)
