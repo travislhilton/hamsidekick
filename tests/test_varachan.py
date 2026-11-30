@@ -570,3 +570,16 @@ def test_a_station_answered_by_its_assistant_stays_listed_while_the_assistant_is
         d["roster"]["K7ABC-7"]["ai"] = None                              # its operator is back (a link said so)
         m.chan.save(d)
     assert {r["call"]: r for r in m.chan.view()["roster"]}["K7ABC-7"]["state"] == "gone"
+
+
+def test_how_a_station_hears_us_is_kept_on_its_row(tmp_path):
+    """Owner 2026-11-30: "the signal status should be associated with the station in the station list"."""
+    st, m, v, clk = _chan(tmp_path)
+    m.act("join", {})
+    m._event("cq_heard", {"call": "K7ABC"})
+    _link(m, v, "K7ABC")
+    m._event("sn", {"sn": 17.4})                                         # what we measure of them
+    m._event("report", {"peer": "K7ABC", "sn": 15.1, "rx": 1188.0, "tx": 566.0})   # what they measure of us
+    _drop(m, v)
+    r = {x["call"]: x for x in m.chan.view()["roster"]}["K7ABC"]
+    assert r["sn"] == 17.4 and r["they_hear"]["sn"] == 15.1 and r["they_hear"]["rx"] == 1188.0

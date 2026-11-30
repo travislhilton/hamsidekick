@@ -69,7 +69,7 @@ RECONNECT_S = 5.0
 BLOCKED = {".exe", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".msi", ".msp", ".scr",
            ".lnk", ".dll", ".hta", ".jar", ".reg", ".cpl", ".pif", ".sys"}
 ID_EVERY_S = 540.0                  # 97.119(a): the call at least every 10 minutes during a communication
-CAPS = "+TEST +ID"                      # after our call in the handshake: what this build understands beyond MSG / FILE
+CAPS = "+TEST +ID +RPT"                      # after our call in the handshake: what this build understands beyond MSG / FILE
 TEST_S, TEST_MIN_S, TEST_MAX_S = 60, 15, 180
 TEST_MAX_BYTES = 400_000
 TEST_STALE_S = 6.0
@@ -554,6 +554,12 @@ class Vara:
         if sock is None:
             return False
         line = f"ID {local}\n" if proto == "HSK1" else f"de {local}\r\n"
+        if proto == "HSK1" and "+RPT" in caps:              # with it, the signal report: what we measure of them
+            with self.lock:
+                b, sn = st["bitrate"] or {}, self.sn_link
+            if sn is not None or b.get("rx") or b.get("tx"):
+                f = lambda x: "-" if x is None else (f"{x:.1f}" if isinstance(x, float) else str(x))
+                line += f"RPT {f(sn)} {f(b.get('rx'))} {f(b.get('tx'))}\n"
         with self.wlock:
             sock.sendall(line.encode())
         self.id_at, self.unid = self.clock(), False
@@ -751,6 +757,8 @@ class Vara:
                 return
             with self.lock:
                 self.st["sn"] = v
+                if self.st["session"] == "connected":
+                    self.sn_link = v                # measured on THIS link: what the signal report carries
                 if self.test:
                     self.test["sn"].append(v)
             self._emit("sn", {"sn": v})
@@ -837,6 +845,7 @@ class Vara:
         self.rx_test = None                     # ... or receiving
         self.id_at = None                       # when our call last went out on this link (the handshake carries it)
         self.unid = False                       # something of ours went out after it: the call follows (97.119(a))
+        self.sn_link = None                     # the S/N VARA measured on this link (never an earlier station's)
 
     def _next_seq(self) -> int:
         self.seq += 1
@@ -923,6 +932,17 @@ class Vara:
                 self._emit("handshake", {"peer": w[1].upper() if len(w) > 1 else None, "caps": self.st["peer_caps"]})
             elif k == "ID" and len(w) == 2:                        # the other station's call (97.119(a)): for the record
                 self._log({"kind": "id", "dir": "in", "peer": self.st["peer"], "call": w[1][:12].upper()})
+            elif k == "RPT" and len(w) == 4:                       # how the other station receives us: S/N dB, its rx and
+                def num(x):                                        # tx speed in bit/s ("-" = not known); shown on its row
+                    try:
+                        return None if x == "-" else round(float(x), 1)
+                    except ValueError:
+                        return None
+                rep = {"sn": num(w[1]), "rx": num(w[2]), "tx": num(w[3])}
+                if rep["sn"] is not None and not -60 <= rep["sn"] <= 99:
+                    rep["sn"] = None
+                self._log({"kind": "report", "dir": "in", "peer": self.st["peer"], **rep})
+                self._emit("report", dict(rep, peer=self.st["peer"]))
             elif k == "AUTH" and len(w) == 2:                      # the operator's answer to Einstein's challenge
                 self._emit("auth", {"token": w[1][:64], "peer": self.st["peer"]})
             elif k == "LOC" and len(w) == 2:                       # the asker's grid square, for an AI station's "near me"

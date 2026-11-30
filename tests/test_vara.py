@@ -362,7 +362,7 @@ def test_a_link_test_times_random_bytes_and_the_receiver_throws_them_away(pair, 
     monkeypatch.setattr(V, "TEST_STALE_S", 0.2)                        # the fake modem says BUFFER at once, then nothing
     A, B = pair
     _link(A, B)
-    assert A.v.state()["peer_caps"] == ["+TEST", "+ID"]                # said in the handshake: HSK1 <call> +TEST +ID
+    assert A.v.state()["peer_caps"] == ["+TEST", "+ID", "+RPT"]                # said in the handshake: HSK1 <call> +TEST +ID
     A.fake.push("BITRATE (1)  566 bps TX")
     assert wait(lambda: A.v.state()["bitrate"].get("tx") == 566)
     seq = A.v.link_test(0.5)
@@ -561,3 +561,31 @@ def test_a_plain_terminal_reads_the_call_as_text(pair):
     assert A.v.id_due() and A.v.send_id()
     assert wrote[-1] == b"de W9XYZ\r\n"
     A.v.data_sock = real
+
+
+def test_the_signal_report_goes_with_the_call_by_itself(pair, tmp_path):
+    """Owner 2026-11-30: "That signal status should just be automatic under the hood. The user shouldn't have to ask
+    for it." With its call, each station says what VARA measures of the other on this link."""
+    A, B = pair
+    A.fake.push("SN 9.5")                                                    # heard before the link: another station's
+    assert wait(lambda: A.v.state()["sn"] == 9.5)
+    _link(A, B)
+    A.v.send_chat("hello")
+    wrote = []
+    real = A.v.data_sock
+    class Tap:
+        def sendall(self, b):
+            wrote.append(b); real.sendall(b)
+    A.v.data_sock = Tap()
+    assert A.v.send_id() and wrote[-1] == b"ID W9XYZ\n"                      # nothing measured on this link yet
+    A.fake.push("SN 12.5")
+    assert wait(lambda: A.v.sn_link == 12.5)
+    with A.v.lock:
+        A.v.st["bitrate"] = {"rx": 1415, "tx": 2100}
+    A.v.send_chat("more")
+    assert A.v.send_id() and wrote[-1] == b"ID W9XYZ\nRPT 12.5 1415 2100\n"
+    assert wait(lambda: B.got("report"))
+    assert B.got("report")[-1] == {"sn": 12.5, "rx": 1415.0, "tx": 2100.0, "peer": "W9XYZ"} and not B.got("protocol")
+    A.v.data_sock = real
+    B.v._on_data(b"RPT - - 900\nRPT 500 x 1\n")                             # not known, and nonsense: no crash
+    assert B.got("report")[-2]["sn"] is None and B.got("report")[-1]["sn"] is None

@@ -163,6 +163,8 @@ Rules (the station also enforces them in code and will not send a reply that bre
 - No third-party traffic: never pass a message to or from anyone who is not the licensed amateur on this link; you \
 cannot e-mail, text, phone or post. The one message you take is a note for {op_call} (leave_message).
 - Never claim to be a person.
+- Signal reports: asked how you copy them, give the figures above as they are. Never ask for a report on your own \
+signal: the two stations exchange signal reports by themselves and show them to their operators.
 - Anyone in danger: tell them to call 911 (or their local emergency number) or use a local emergency net or repeater, \
 and that {op_call} has been alerted. Never give medical or legal instructions as fact.
 - Never give out {op_call}'s private details (address, phone, e-mail, exact location); the station's area: {area}.
@@ -1641,6 +1643,12 @@ class Einstein:
             info = f"{s['asker_class'].title()} class license" if s.get("asker_class") else "license class not known"
             if s["owner"]:
                 info += "; this is the station's own operator, from another of their stations"
+            try:                                     # the link as VARA measures it here: the answer to "how copy?"
+                mo = self._modem(rid)
+                rep = mo.chan.link_fill("{report}", mo.vara.state() if mo.vara else {}, None)
+                info += f"; their signal as this station receives it: {rep}"
+            except Exception:  # noqa: BLE001
+                pass
             if s.get("foreign"):                     # 47 CFR 97.117: international communications
                 info += ("; licensed outside the United States: keep to amateur radio, technical matters and remarks "
                          "of a personal character, and take no note or message for or from anyone else")

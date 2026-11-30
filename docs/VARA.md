@@ -21,6 +21,7 @@ The bytes may arrive in any size of piece: a receiver buffers until a header lin
 | From either side | Meaning |
 |---|---|
 | `HSK1 <call>\n` | Sent once by each side right after `CONNECTED`: "I speak HSK1". |
+| `RPT <sn> <rx> <tx>\n` | The signal report, sent by itself right after `ID`: the S/N in dB this station's VARA measured of the other on this link, and the speed in bit/s it is receiving and sending at (`-` = not known). The receiver keeps it on that station's row ("they hear you"). Sent only to a station whose handshake says `+RPT`. |
 | `ID <call>\n` | Station identification (47 CFR 97.119(a)): the sender's call, after whatever it has just sent and every 9 minutes on an open link, so the last thing a station sends on a link is its call. Recorded by the receiver, not shown. Sent only to a station whose handshake says `+ID`; a plain terminal gets the text line `de <call>`. See [PART97.md](PART97.md). |
 | `MSG <seq> <len>\n` then `<len>` bytes | A chat message: UTF-8 text, line breaks as LF, at most 4000 characters. |
 | `FILE <seq> <name> <size> <sha256>\n` then `<size>` bytes | A file. `<name>` is percent-encoded (no spaces), `<sha256>` the 64-hex-digit SHA-256 of the bytes. |

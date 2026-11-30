@@ -1312,6 +1312,8 @@ def test_a_station_licensed_abroad_gets_amateur_and_personal_talk_only(tmp_path)
     _ask(m, v, "K7ABC", "what is a good 2 m antenna?")
     assert _wait(lambda: getattr(model, "seen", None))
     assert "licensed outside the United States" not in model.seen[0]
+    # signal reports are the stations' own business: the assistant gives its figures and never asks for one
+    assert "their signal as this station receives it" in model.seen[0] and "Never ask for a report" in model.seen[0]
 
 
 def test_a_link_to_the_assistant_says_whether_it_still_answers_its_operators_call(tmp_path):

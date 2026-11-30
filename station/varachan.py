@@ -494,6 +494,10 @@ class Channel:
                 self.backoff.pop(peer or "", None)
             elif name == "sn" and peer:
                 self._heard(d, peer, "link", sn=data.get("sn"))
+            elif name == "report" and peer:                      # how that station receives us (vara.py RPT)
+                r = d["roster"].get(peer)
+                if r is not None:
+                    r["they_hear"] = {"sn": data.get("sn"), "rx": data.get("rx"), "tx": data.get("tx"), "at": self.clock()}
             elif name == "bitrate" and peer:
                 self._heard(d, peer, "link", **{"bps_" + data.get("way", "tx"): data.get("bps")})
             elif name in ("test_started", "file_progress") and peer:

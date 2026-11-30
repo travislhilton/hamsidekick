@@ -132,6 +132,9 @@ Sidekick) the same thing is sent as the text line `de <call>`. A station running
 change does not understand the `ID` line, so it is not sent one: such a link is identified at the start only, until
 that station is updated.
 
+With its call each station also sends its signal report for the other (`RPT`: S/N and speeds as VARA measured
+them on this link). It is a short protocol line inside a link that is already up, like a file receipt.
+
 Announcements identify themselves: a CQ frame is a call and nothing else. On VARA HF the station also switches on
 VARA's own CW identification.
 
@@ -213,8 +216,9 @@ Said plainly, so you can decide with your eyes open:
   rule. The model is told the rules as well, but the code check is what decides.
 * **By the test suite**, on every change: the tests named in each section above, and
   `tests/test_einstein.py::test_part_97_in_code`.
-* **On the air.** Chat, files and cancelling between two stations on VARA FM: seen working (2026-11-20). The
-  identification line of §4, the away greeting of §3 on a real link, and HF: not yet seen on the air.
+* **On the air.** Chat, files and cancelling between two stations on VARA FM: seen working (2026-11-20). The away
+  greeting of §3 and the identification line of §4, both ways, on a real VARA FM link: seen working (2026-11-30).
+  HF: not yet seen on the air.
 
 ## 9. The rule text
 

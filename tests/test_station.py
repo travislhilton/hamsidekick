@@ -868,3 +868,10 @@ def test_a_page_that_loads_by_itself_does_not_say_the_operator_is_here():
     page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
     assert 'visibilityState==="visible")agHere()' not in page
     assert 'for(const ev of ["pointermove","pointerdown","keydown","wheel","touchstart"])document.addEventListener(ev,agHere' in page
+
+
+def test_the_signal_report_is_on_the_stations_row():
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "const vSig=r=>" in page and '<span class="sub">${sub}</span>${vSig(r)}' in page
+    assert "you hear them" in page and "they hear you" in page
