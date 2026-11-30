@@ -563,7 +563,7 @@ class Modem:
                             data = base64.b64decode(str(body["data"]), validate=True)
                         except ValueError:
                             raise ValueError("the file did not arrive whole: try again") from None
-                    c.send(body.get("to"), text=body.get("text"), name=body.get("name"), data=data)
+                    c.send(body.get("to"), text=body.get("text"), name=body.get("name"), data=data, re=body.get("re"))
                 elif what == "linktest":
                     c.test(body.get("to"), body.get("seconds"))
                 elif what == "retry":

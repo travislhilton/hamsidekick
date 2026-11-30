@@ -528,6 +528,9 @@ a.btn,label.btn{display:inline-block;padding:4px 10px;border:1px solid var(--lin
 .vid{display:block;font-size:11.5px;line-height:1.3;color:var(--muted);border-bottom:1px dashed var(--line);margin-bottom:4px;padding-bottom:3px}.vb.working{border:1px dashed var(--accent,#1f4fbf);animation:vpulse 1.6s ease-in-out infinite}@keyframes vpulse{50%{opacity:.6}}@media (prefers-reduced-motion:reduce){.vb.working{animation:none}}.vnow{align-self:center;padding:2px 0}.vcopy{opacity:.55}.vb:hover .vcopy{opacity:1}.vb .meta button{padding:1px 4px;min-height:0}.vstar{font-size:11.5px}.vstar.on{color:#b8860b;font-weight:600}
 .vtoast{flex:none;display:flex;align-items:center;gap:8px;margin:0;padding:5px 9px;border-radius:8px;font-size:13px;border:1px solid currentColor;background:var(--panel)}.vtoast button{margin-left:auto}
 .vb{max-width:85%;padding:5px 9px;border-radius:10px;overflow-wrap:anywhere;font-size:14px;line-height:1.35}.vb.in{align-self:flex-start;background:color-mix(in srgb,var(--ink) 7%,var(--panel))}.vb.out{align-self:flex-end;background:color-mix(in srgb,var(--accent,#1f4fbf) 14%,var(--panel))}
+.vq{display:block;width:100%;text-align:left;font:inherit;font-size:12.5px;line-height:1.3;color:var(--muted);background:color-mix(in srgb,var(--ink) 6%,transparent);border:0;border-left:3px solid var(--accent,#1f4fbf);border-radius:4px;padding:3px 7px;margin:0 0 4px;cursor:pointer;min-height:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.vq b{color:var(--ink);font-weight:600}.vq:hover{background:color-mix(in srgb,var(--ink) 11%,transparent)}.vq.gone{cursor:default;opacity:.7}
+.vb.vhl{outline:2px solid var(--accent,#1f4fbf);outline-offset:1px;transition:outline-color .3s}.vreply,.vreps{white-space:nowrap}.vb .vreply{opacity:.55}.vb:hover .vreply,.vb .vreply:focus-visible{opacity:1}
+.vrbar{display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.3;border-left:3px solid var(--accent,#1f4fbf);background:color-mix(in srgb,var(--accent,#1f4fbf) 9%,var(--panel));border-radius:4px;padding:4px 8px;margin-bottom:-2px}.vrbar .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vb .meta{display:block;font-size:11px;color:var(--muted);margin-top:2px}.vb.failed{outline:1px solid var(--bad,#b3261e)}.vb.cancelled{opacity:.5;text-decoration:line-through}
 .vxfer{margin:4px 0}.vxbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.vxbar i{display:block;height:100%;background:var(--accent,#2a6);transition:width .4s}.vrecv{border:1px solid var(--accent);border-radius:8px;padding:6px 10px;margin:6px 0;background:var(--panel)}
 .vest{border-collapse:collapse;margin:3px 0;font-size:12.5px}.vest th,.vest td{border:1px solid var(--line);padding:1px 7px;text-align:center}.vest th{font-weight:600}.vspeed{line-height:1.7}
@@ -2407,6 +2410,11 @@ function vFmt(t,ai){t=String(t||"");let id="";
   if(ai&&!/\n/.test(t)&&t.length>160)t=t.replace(/(?<!\b(?:Mt|St|Dr|Mr|Mrs|Ms|No|vs|Jr|Sr|Co|Ft))([a-z0-9)\]%"'])([.!?])\s+(?=[A-Z0-9("'])/g,"$1$2\n");
   const body=t.split("\n").map(l=>/^\s*[-•]\s+/.test(l)?`<span class="vli">${esc(l.replace(/^\s*[-•]\s+/,""))}</span>`:/^(ALERT|EARTHQUAKE|WILDFIRE|VOLCANO|AIR QUALITY):/.test(l)?`<span class="vln valert">⚠ ${esc(l)}</span>`:l.trim()?`<span class="vln">${esc(l)}</span>`:'<span class="vgap"></span>').join("");
   return (id?`<span class="vid" title="Its station identification, sent on the air as Part 97 requires">${esc(id)}</span>`:"")+(body||(id?'<span class="vln muted">(identification only)</span>':""))}
+// the message being answered, shown above the message box until it is sent or put away (✕ or Esc)
+function vReplyBar(rid,one,th){const rp=(VA.reply||{})[rid];if(!rp)return "";const it=one===rp.call?(th||[]).find(x=>x.id===rp.id):null;
+  if(!it){delete VA.reply[rid];return ""}
+  const t=String(it.text||"").replace(/\s+/g," ").trim(),who=it.dir==="out"?(it.by==="einstein"?"your Einstein":"yourself"):one;
+  return `<div class="vrbar" role="status"><span class="grow"><b>↩ Replying to ${esc(who)}</b> <span class="muted">${esc(t.slice(0,90))}${t.length>90?"…":""}</span></span><button type="button" class="linkish small" data-vreplyx="${esc(rid)}" aria-label="Do not reply to that message" title="Not a reply (Esc)">✕</button></div>`}
 function vBubble(it,call,isAI){const t=new Date(it.at*1000).toTimeString().slice(0,5);
   // a message typed while the link is busy must say it is waiting, and for what (owner 2026-11-18: "we need some kind
   // of indicator that the message is queued waiting for the channel to free up")
@@ -2422,7 +2430,15 @@ function vBubble(it,call,isAI){const t=new Date(it.at*1000).toTimeString().slice
   // ☆ on what you asked an AI station: one tap makes it a quick request (★ = it is one already)
   const tx=String(it.text||"").trim(),builtin=V_ASK.some(([,c])=>tx===c||(/\{grid\}/.test(c)&&tx.startsWith(c.split("{")[0])));
   const star=isAI&&it.dir==="out"&&tx&&tx.length<=300&&!builtin&&cp?((VA.askHave||new Set()).has(tx.toLowerCase())?` <span class="vstar on" title="In your quick requests (＋ Add or edit mine… to change or remove it)">★ quick request</span>`:` <button class="linkish small vstar" data-vaskadd="${esc(tx)}" title="Add this to your quick requests: one tap asks it again">☆ add to quick requests</button>`):"";
-  return `<div class="vb ${it.dir} ${it.status}${it.by==="einstein"?" ein":""}">${body}<span class="meta">${eg}${t}${stt?" · "+stt:""}${it.why&&it.status!=="delivered"?" · "+esc(it.why):""}${act}${cp}${star}</span></div>`}
+  // Replies (owner 2026-11-30: "reply to a message ... the thread with its replies visually maintained similar to any chat
+  // application"): a reply opens with the message it answers, quoted (tap it: the original is shown); the original
+  // counts its replies (tap: they are marked); ↩ on any message starts a reply. Both stations keep the thread.
+  const q=it.re,qwho=q?(q.dir==="out"?(q.by==="einstein"?"Your Einstein":"You"):call):"";
+  const quote=q?`<button type="button" class="vq" data-vjump="${esc(q.id)}" title="Show the message this answers"><b>↩ ${esc(qwho)}</b> ${esc(q.text)}</button>`:"";
+  const nre=(VA.reN||{})[it.id]||0;
+  const reps=nre?` <button class="linkish small vreps" data-vreps="${esc(it.id)}" title="Mark the ${nre===1?"reply":"replies"} to this message">↩ ${nre} ${nre===1?"reply":"replies"}</button>`:"";
+  const rb=cp&&it.id?` <button class="linkish small vreply" data-vreply="${esc(it.id)}" title="Reply to this message: yours is shown with it, here and at the other station">↩ Reply</button>`:"";
+  return `<div class="vb ${it.dir} ${it.status}${it.by==="einstein"?" ein":""}${q?" isre":""}"${it.id?` id="vm-${esc(it.id)}"`:""}${q?` data-vre="${esc(q.id)}"`:""}>${quote}${body}<span class="meta">${eg}${t}${stt?" · "+stt:""}${it.why&&it.status!=="delivered"?" · "+esc(it.why):""}${act}${reps}${rb}${cp}${star}</span></div>`}
 function vAir(st){   // owner 2026-11-18: announced on both PCs, neither showed the other: say whether VARA keyed, and heard anything
   if(!st||!st.cq_at)return"";const now=Date.now()/1000,keyed=st.ptt_at&&st.ptt_at>=st.cq_at-1,wait=now-st.cq_at<10;
   return `<div class="small" style="flex-basis:100%">Last announced ${vHm(st.cq_at)}: ${keyed?"✓ VARA keyed the transmitter":wait?"sending…":'<b class="bad">⚠ VARA did not say it keyed the transmitter</b> (check VARA Settings → PTT, and the radio\'s TX light)'}
@@ -2469,10 +2485,11 @@ function vChannel(m,ok){const ch=m.channel;if(!ch)return"";const st=m.state||{};
         :`<button type="button" class="vqrow" role="menuitem" data-vpreset="${i}" title="Sends now (with text already in the message box it is added to it and not sent)"><span class="vql">${esc(vFillShow(vFill(p,ch,one||"ALL",m)))}</span></button>`).join("");
     (VA.qrows=VA.qrows||{})[rid]=qrows+(isAI?'<button type="button" class="vqrow linkish" data-vaskedit role="menuitem">＋ Add or edit my requests…</button>':'<button type="button" class="vqrow linkish" data-vpedit role="menuitem">✎ Edit these messages…</button>');
     conv=`<div class="vconv"><div class="vchead"><b style="font-size:16px"><span class="mono"${one?` data-callh="${esc(one)}"`:""}>${one?esc(one):"Several stations"}</span>${isAI?" 🤖 "+esc(r.ai.name||"AI"):""}</b>${lk}</div>
-      ${one?`<div class="vthread" id="vThread-${esc(rid)}" aria-live="polite">${th.map(it=>vBubble(it,one,isAI)).join("")||'<p class="small muted">No messages yet. A quick message below gets things going.</p>'}${r&&r.working_s?`<div class="vb in working" role="status">🤖 ${esc(one)} is working on your question… <span class="meta">it keeps the link open for the answer</span></div>`:""}${vEinWorking(ch,one)}</div>`:""}
+      ${one?`<div class="vthread" id="vThread-${esc(rid)}" aria-live="polite">${(VA.reN=th.reduce((n,it)=>{if(it.re)n[it.re.id]=(n[it.re.id]||0)+1;return n},{}),th).map(it=>vBubble(it,one,isAI)).join("")||'<p class="small muted">No messages yet. A quick message below gets things going.</p>'}${r&&r.working_s?`<div class="vb in working" role="status">🤖 ${esc(one)} is working on your question… <span class="meta">it keeps the link open for the answer</span></div>`:""}${vEinWorking(ch,one)}</div>`:""}
       ${VA.msg&&VA.rid===rid&&!$("varaDlg").open?`<p class="vtoast ${VA.msg.bad?"bad":"ok"}" role="status">${esc(VA.msg.text)}<button class="linkish small" data-vmsgx aria-label="Dismiss" title="Dismiss">✕</button></p>`:""}
       <div class="vpre" aria-label="${isAI?"Quick requests":"Quick messages"}"><button type="button" class="small vqbtn" data-vqtoggle="${esc(rid)}" aria-haspopup="menu" aria-expanded="${VA.qopen===rid}">⚡ ${isAI?"Quick requests":"Quick messages"} <span class="muted">(${isAI?ASKS.length:(ch.presets||[]).length})</span><span class="vqcar">${VA.qopen===rid?"▴":"▾"}</span></button><span class="vqchips">${presets}${isAI?"":' <button class="small linkish" data-vpedit>Edit</button>'}</span></div>
       ${VA.pedit?`<div><textarea id="vPresets-${esc(rid)}" rows="6" style="width:100%" aria-label="Quick messages, one per line">${esc((ch.presets||[]).join("\n"))}</textarea><div class="small muted">One per line, up to 12. Fill-ins: {me} {them} {name} {grid}, and VARA's own figures for the link, put in as the message goes out: {report} (all of them in words), {sn} (S/N, dB), {rx} and {tx} (speed, bit/s).</div><button class="small primary" data-vpsave>Save quick messages</button> <button class="small quiet" data-vpedit>Cancel</button><div class="small muted">A quick message is sent as soon as you tap it.</div></div>`:""}
+      ${vReplyBar(rid,one,th)}
       <form class="vcomp" id="vCompose-${esc(rid)}"><textarea id="vMsg-${esc(rid)}" maxlength="4000" rows="2" placeholder="Message to ${esc(who)}" aria-label="Message">${esc(VA.draft[rid]||"")}</textarea><button class="primary">Send</button><label class="btn small" style="cursor:pointer;white-space:nowrap" title="Choose a file to send (up to 5 MB). It goes out by itself over a link, checked at the other end; the other station needs this program. You are told how long it should take before it goes.">📎<span class="vfl"> Send a file…</span><input type="file" id="vCFile-${esc(rid)}" style="display:none"></label><span class="vhint" title="Enter sends the message. Shift+Enter starts a new line.">Enter sends · Shift+Enter new line</span></form>
       ${one?`<details class="vtools small" data-vkeep="tools-${esc(rid)}"${vKeep("tools-"+rid)||(VA.share&&VA.share.to===one?" open":"")}><summary>Link tools <span class="muted">· ${r&&(r.via||[]).length?"via "+r.via.map(esc).join(" › "):"direct"} · ${r&&r.speed?vBps(r.speed.bps):"speed not tested"} · share your band plan and nets · forget</span></summary>`:""}
       ${one&&m.cfg.kind!=="hf"?`<form class="small vpath" data-vviaform="${esc(one)}"><span title="A VARA FM digipeater relays the link when the two stations cannot hear each other directly. The digipeater is another station's VARA FM with its Digipeater call set (VARA FM → Settings → VARA Setup; it needs a licensed VARA FM).">🛰 <b>Path to ${esc(one)}:</b></span> ${(r&&(r.via||[]).length)?`via <b class="mono">${r.via.map(esc).join(" › ")}</b>${r.via_by==="heard"?' <span class="muted">(the way its announcement came)</span>':""}`:"direct"}
@@ -2669,6 +2686,17 @@ document.addEventListener("selectionchange",()=>{if(VA.drawLater&&!VA.mdown&&win
 async function vCopyText(t,el){try{await navigator.clipboard.writeText(t);return true}catch(e){}
   const r=document.createRange();r.selectNodeContents(el);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);   // http on the LAN: no clipboard API
   let ok=false;try{ok=document.execCommand("copy")}catch(e){}sel.removeAllRanges();return ok}
+const vFlash=(els,ms)=>{els.forEach(x=>x.classList.add("vhl"));if(els[0])els[0].scrollIntoView({block:"nearest",behavior:"smooth"});setTimeout(()=>els.forEach(x=>x.classList.remove("vhl")),ms||2500)};
+document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-vreply],[data-vreplyx],[data-vjump],[data-vreps]");if(!t)return;
+  const pane=t.closest(".vpanel,#varaBody")||document,box=t.closest(".vthread");
+  if(t.dataset.vjump!=null){const x=document.getElementById("vm-"+t.dataset.vjump);if(x)vFlash([x]);else{t.title="That message is no longer in the list here";t.classList.add("gone")}return}
+  if(t.dataset.vreps!=null){vFlash([...(box||pane).querySelectorAll(`[data-vre="${CSS.escape(t.dataset.vreps)}"]`)],4000);return}
+  VA.reply=VA.reply||{};
+  if(t.dataset.vreplyx!=null){delete VA.reply[t.dataset.vreplyx];renderVaraPanels();if($("varaDlg").open)renderVara();return}
+  const rid=((box||{}).id||"").replace(/^vThread-/,"")||VA.rid,call=(vSel(rid)||[])[0];if(!call)return;
+  VA.rid=rid;VA.reply[rid]={id:t.dataset.vreply,call};renderVaraPanels();if($("varaDlg").open)renderVara();const x=vI("vMsg",rid);if(x)x.focus()});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape"||!VA.reply)return;const a=document.activeElement,m=a&&/^vMsg-(.+)$/.exec(a.id||"");
+  if(m&&VA.reply[m[1]]){e.stopPropagation();delete VA.reply[m[1]];renderVaraPanels();const x=vI("vMsg",m[1]);if(x)x.focus()}},true);
 document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-vcopy]");if(!b)return;
   const x=b.closest(".vb").querySelector(".vtx");if(!x)return;const ok=await vCopyText(x.innerText,x);
   b.textContent=ok?"✓ copied":"select it and press Ctrl+C";setTimeout(()=>{b.textContent="📋"},1500)});
@@ -2701,7 +2729,8 @@ function vWire(rid){
   const cm=vI("vMsg",rid);if(cm){cm.oninput=()=>VA.draft[rid]=cm.value;cm.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();vI("vCompose",rid).requestSubmit()}}}
   const cf=vI("vCompose",rid);if(cf)cf.onsubmit=async e=>{e.preventDefault();VA.rid=rid;const t=vI("vMsg",rid).value.trim();if(!t)return;const to=vSel(rid).slice();
     if(to.length>1&&!confirm(`Send this to ${to.length} stations? Each gets its own link, one after another.`))return;
-    VA.draft[rid]="";await varaAct("csend",{to,text:t});const x=vI("vMsg",rid);if(x)x.focus()};
+    const rp=(VA.reply||{})[rid],re=rp&&to.length===1&&to[0]===rp.call?rp.id:undefined;if(VA.reply)delete VA.reply[rid];
+    VA.draft[rid]="";await varaAct("csend",{to,text:t,re});const x=vI("vMsg",rid);if(x)x.focus()};
   const cfi=vI("vCFile",rid);if(cfi)cfi.onchange=async()=>{const f=cfi.files[0];if(!f)return;VA.rid=rid;const to=vSel(rid).slice();
     const ros=((vModem(rid)||{}).channel||{}).roster||[];
     const lines=to.map(c=>{const rr=ros.find(x=>x.call===c),e=rr&&rr.speed?vEst(rr.speed,f.size):null;return c+": "+(e?"about "+vDur(e)+" (link tested "+vHm(rr.speed.at)+")":"time unknown (link speed not tested yet)")});

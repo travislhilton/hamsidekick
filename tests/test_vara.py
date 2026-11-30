@@ -362,7 +362,7 @@ def test_a_link_test_times_random_bytes_and_the_receiver_throws_them_away(pair, 
     monkeypatch.setattr(V, "TEST_STALE_S", 0.2)                        # the fake modem says BUFFER at once, then nothing
     A, B = pair
     _link(A, B)
-    assert A.v.state()["peer_caps"] == ["+TEST", "+ID", "+RPT"]                # said in the handshake: HSK1 <call> +TEST +ID
+    assert A.v.state()["peer_caps"] == ["+TEST", "+ID", "+RPT", "+RE"]                # said in the handshake: HSK1 <call> +TEST +ID
     A.fake.push("BITRATE (1)  566 bps TX")
     assert wait(lambda: A.v.state()["bitrate"].get("tx") == 566)
     seq = A.v.link_test(0.5)
@@ -589,3 +589,19 @@ def test_the_signal_report_goes_with_the_call_by_itself(pair, tmp_path):
     A.v.data_sock = real
     B.v._on_data(b"RPT - - 900\nRPT 500 x 1\n")                             # not known, and nonsense: no crash
     assert B.got("report")[-2]["sn"] is None and B.got("report")[-1]["sn"] is None
+
+
+def test_a_reply_reference_travels_in_front_of_its_message(pair):
+    A, B = pair
+    _link(A, B)
+    ref = V.msg_ref("hello there")
+    assert V.msg_ref("  hello there\r\n") == ref and len(ref) == 10
+    A.v.send_chat("hello there")
+    B.v.send_chat("and to you", re=ref)
+    assert wait(lambda: A.got("chat"))
+    assert A.got("chat")[0]["text"] == "and to you" and A.got("chat")[0]["re"] == ref
+    B.v.send_chat("no reply mark")
+    assert wait(lambda: len(A.got("chat")) == 2) and A.got("chat")[1]["re"] is None      # it does not stick
+    B.v.st["peer_caps"] = ["+TEST"]                                           # an older program: the message alone
+    B.v.send_chat("plain", re=ref)
+    assert wait(lambda: len(A.got("chat")) == 3) and A.got("chat")[2]["re"] is None and not A.got("protocol")

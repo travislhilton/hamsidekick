@@ -320,8 +320,27 @@ class Channel:
             self.save(d)
         return self.view()
 
-    def send(self, to, text: str | None = None, name: str | None = None, data: bytes | None = None) -> dict:
-        """Queue a message (or a file) for one or several stations: each goes out over its own link, in turn."""
+    QUOTE = 70                                    # characters of the answered message kept with a reply
+
+    @staticmethod
+    def _re_of(th: list, item_id=None, ref=None) -> dict | None:
+        """What a reply keeps of the message it answers: found by its id here, or by its ref from the other station
+        (the newest one with those words). Kept on the reply itself, so the quote survives the thread being trimmed."""
+        from .vara import msg_ref
+        for x in reversed(th):
+            if x.get("kind") != "chat" or not x.get("text"):
+                continue
+            if (item_id and x.get("id") == item_id) or (ref and msg_ref(x["text"]) == ref):
+                t = " ".join(str(x["text"]).split())
+                return {"id": x["id"], "ref": msg_ref(x["text"]), "dir": x["dir"],
+                        **({"by": x["by"]} if x.get("by") else {}),
+                        "text": t[:Channel.QUOTE] + ("…" if len(t) > Channel.QUOTE else "")}
+        return None
+
+    def send(self, to, text: str | None = None, name: str | None = None, data: bytes | None = None,
+             re: str | None = None) -> dict:
+        """Queue a message (or a file) for one or several stations: each goes out over its own link, in turn.
+        re: the id of the message in that station's thread this one answers (a reply)."""
         from .vara import CALL_RE, MAX_CHAT, clean_name
         calls = []
         for c in ([to] if isinstance(to, str) else list(to or [])):
@@ -350,6 +369,9 @@ class Channel:
                 item = {"id": mid, "dir": "out", "at": self.clock(), "status": "queued", "tries": 0}
                 if data is None:
                     item.update(kind="chat", text=text)
+                    q = self._re_of(d["threads"].get(c, []), item_id=re) if re else None
+                    if q:
+                        item["re"] = q
                 else:
                     (self._files() / mid).write_bytes(data)
                     item.update(kind="file", name=name, size=len(data))
@@ -534,16 +556,18 @@ class Channel:
                 to_e = self._is_einstein(self.local)
                 if not to_e:
                     d["roster"][peer]["unread"] = d["roster"][peer].get("unread", 0) + 1
+                q = self._re_of(d["threads"].get(peer, []), ref=data.get("re")) if data.get("re") else None
                 self._thread(d, peer).append(dict({"id": uuid.uuid4().hex[:12], "dir": "in", "kind": "chat",
                                                    "text": data.get("text"), "at": self.clock(), "status": "received"},
-                                                  **({"to": "einstein"} if to_e else {})))
+                                                  **({"to": "einstein"} if to_e else {}), **({"re": q} if q else {})))
+                asked = d["threads"][peer][-1]["id"]            # what Einstein's answer is a reply to
                 r = d["roster"][peer]
                 r.pop("working_until", None)
                 self.activity_at = self.clock()
                 if to_e:
                     self.save(d)
                     e = self.m.einstein()
-                    threading.Thread(target=e.on_chat, args=(self.m.rid, peer, data.get("text"), self._einstein_send(peer)),
+                    threading.Thread(target=e.on_chat, args=(self.m.rid, peer, data.get("text"), self._einstein_send(peer, asked)),
                                      daemon=True, name="einstein-in").start()
                     return
             elif name == "handshake" and peer:
@@ -803,7 +827,12 @@ class Channel:
                 if it["kind"] == "chat":
                     if it.get("by") != "einstein":
                         it["text"] = self.link_fill(it["text"], s, d["roster"].get(peer))[:1000]
-                    seq = v.send_chat(it["text"])
+                    q = it.get("re")
+                    threads = s.get("peer_proto") != "raw" and "+RE" in (s.get("peer_caps") or [])
+                    if q and not threads and it.get("by") != "einstein" and not it.get("quoted"):
+                        # a plain terminal, or an older program: it cannot show a thread, so the words say it
+                        it["text"], it["quoted"] = f"> {q['text']}\n{it['text']}"[:4000], True
+                    seq = v.send_chat(it["text"], re=q["ref"]) if q and threads else v.send_chat(it["text"])
                     it.update(status="sent", link_at=self.clock())
                     self.seq_map[(peer, "chat", seq)] = it["id"]
                 elif it["kind"] == "note":
@@ -855,7 +884,7 @@ class Channel:
         except Exception:  # noqa: BLE001
             return False
 
-    def _einstein_send(self, peer: str):
+    def _einstein_send(self, peer: str, asked: str | None = None):
         """What Einstein puts on the link: queued as its own lines in that station's thread, sent by _flush on this
         link (or kept, "held", for the station's next link if this one has closed)."""
         def send(text=None, name=None, data=None, note=None):
@@ -882,6 +911,9 @@ class Channel:
                     f.write_bytes(data or b"")
                 else:
                     it.update(kind="chat", text=str(text or ""))
+                    q = self._re_of(d["threads"].get(peer, []), item_id=asked) if asked else None
+                    if q:
+                        it["re"] = q                              # an answer is a reply to its question
                 self._thread(d, peer).append(it)
                 if here:
                     s = v.state()

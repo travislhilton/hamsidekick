@@ -886,3 +886,12 @@ def test_the_signal_report_is_on_the_stations_row():
     assert "Drive level" in doc and "VU meter" in doc and "+10 dB and up" in doc and "http" not in doc.split("<main>")[1]
     md = (Path(__file__).parent.parent / "docs" / "SIGNAL.md").read_text(encoding="utf-8")
     assert "## Fixing a figure that is not green" in md and "They hear you poorly" in md
+
+
+def test_replies_keep_their_thread_in_vara_chat():
+    """Owner 2026-11-30: "reply to a message in VARA Chat and have the thread with its replies visually maintained"."""
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'data-vreply="${esc(it.id)}"' in page and 'class="vq" data-vjump="${esc(q.id)}"' in page
+    assert "function vReplyBar(rid,one,th)" in page and 'await varaAct("csend",{to,text:t,re})' in page
+    assert 'data-vreps="${esc(it.id)}"' in page and 'to.length===1&&to[0]===rp.call?rp.id:undefined' in page

@@ -38,9 +38,10 @@ class EVara(ChanVara):
     def _data_purpose(self):
         return f"data:{self.st['local']}" if self.st.get("local") else None
 
-    def send_chat(self, text):
+    def send_chat(self, text, re=None):
         self._tx(self._data_purpose())
         self.calls.append(("chat", text))
+        self.res = getattr(self, "res", []) + [re]
         self.seq += 1
         return self.seq
 
@@ -1312,6 +1313,8 @@ def test_a_station_licensed_abroad_gets_amateur_and_personal_talk_only(tmp_path)
     _ask(m, v, "K7ABC", "what is a good 2 m antenna?")
     assert _wait(lambda: getattr(model, "seen", None))
     assert "licensed outside the United States" not in model.seen[0]
+    th = m.chan.load()["threads"]["K7ABC"]                       # an answer is a reply to its question
+    assert th[-1]["by"] == "einstein" and th[-1]["re"]["id"] == th[-2]["id"] and th[-1]["re"]["text"].startswith("what is a good")
     # signal reports are the stations' own business: the assistant gives its figures and never asks for one
     assert "their signal as this station receives it" in model.seen[0] and "Never ask for a report" in model.seen[0]
 

@@ -48,9 +48,10 @@ class FakeVara:
         self._tx()
         self.calls.append(("connect", call, list(via)))
 
-    def send_chat(self, text):
+    def send_chat(self, text, re=None):
         self._tx()
         self.calls.append(("chat", text))
+        self.res = getattr(self, "res", []) + [re]
 
     def send_file(self, name, data):
         self._tx()

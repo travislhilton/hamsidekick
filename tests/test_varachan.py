@@ -28,8 +28,8 @@ class ChanVara(FakeVara):
         super().connect(call, via)
         self.st.update(session="connecting", peer=call)
 
-    def send_chat(self, text):
-        super().send_chat(text)
+    def send_chat(self, text, re=None):
+        super().send_chat(text, re)
         self.seq += 1
         return self.seq
 
@@ -585,3 +585,37 @@ def test_how_a_station_hears_us_is_kept_on_its_row(tmp_path):
     _drop(m, v)
     r = {x["call"]: x for x in m.chan.view()["roster"]}["K7ABC"]
     assert r["sn"] == 17.4 and r["they_hear"]["sn"] == 15.1 and r["they_hear"]["rx"] == 1188.0
+
+
+def test_a_reply_names_the_message_it_answers_at_both_stations(tmp_path):
+    """Owner 2026-11-30: "reply to a message in VARA Chat and have the thread with its replies visually maintained
+    similar to any chat application"; "The threading should be tracked on both sender and receiver"."""
+    from station.vara import msg_ref
+    st, m, v, clk = _chan(tmp_path)
+    m.act("join", {})
+    m._event("cq_heard", {"call": "K7ABC"})
+    _link(m, v, "K7ABC")
+    v.st["peer_caps"] = ["+TEST", "+ID", "+RE"]
+    m._event("chat", {"peer": "K7ABC", "text": "Is the net on 146.52 or 146.55 tonight?", "seq": 1})
+    asked = m.chan.view()["threads"]["K7ABC"][-1]
+    m.act("csend", {"to": ["K7ABC"], "text": "146.55.", "re": asked["id"]})
+    m.chan.tick()
+    mine = m.chan.view()["threads"]["K7ABC"][-1]
+    assert mine["re"] == {"id": asked["id"], "ref": msg_ref(asked["text"]), "dir": "in",
+                          "text": "Is the net on 146.52 or 146.55 tonight?"}
+    assert v.calls[-1] == ("chat", "146.55.") and v.res[-1] == msg_ref(asked["text"])   # RE <ref> goes with it
+    # the other way: their reply to something we sent is found by its ref (the newest message with those words)
+    m._event("chat", {"peer": "K7ABC", "text": "Thanks, see you there.", "seq": 2, "re": msg_ref("146.55.")})
+    theirs = m.chan.view()["threads"]["K7ABC"][-1]
+    assert theirs["re"]["id"] == mine["id"] and theirs["re"]["dir"] == "out" and theirs["re"]["text"] == "146.55."
+    m._event("chat", {"peer": "K7ABC", "text": "?", "seq": 3, "re": "0000000000"})      # a message we do not have
+    assert "re" not in m.chan.view()["threads"]["K7ABC"][-1]
+    # a station that cannot show a thread (a plain terminal, an older program) gets the quote in the words, once
+    v.st["peer_caps"] = ["+TEST"]
+    m.act("csend", {"to": ["K7ABC"], "text": "Bring the go-kit.", "re": asked["id"]})
+    m.chan.tick()
+    assert v.calls[-1] == ("chat", "> Is the net on 146.52 or 146.55 tonight?\nBring the go-kit.") and v.res[-1] is None
+    long = "x" * 200
+    m._event("chat", {"peer": "K7ABC", "text": long, "seq": 4})
+    m.act("csend", {"to": ["K7ABC"], "text": "ok", "re": m.chan.view()["threads"]["K7ABC"][-1]["id"]})
+    assert m.chan.view()["threads"]["K7ABC"][-1]["re"]["text"] == "x" * 70 + "…"

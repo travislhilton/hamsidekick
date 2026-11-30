@@ -68,8 +68,17 @@ WATCHDOG_S = 600.0
 RECONNECT_S = 5.0
 BLOCKED = {".exe", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".msi", ".msp", ".scr",
            ".lnk", ".dll", ".hta", ".jar", ".reg", ".cpl", ".pif", ".sys"}
+REF_RE = re.compile(r"[0-9a-f]{10}")
+
+
+def msg_ref(text: str) -> str:
+    """A message's short name, the same at both stations because it is made from its words: a reply says which
+    message it answers with it (owner 2026-11-30: reply to a message, the thread kept as in any chat program)."""
+    return hashlib.sha256(str(text or "").replace("\r\n", "\n").strip().encode("utf-8")).hexdigest()[:10]
+
+
 ID_EVERY_S = 540.0                  # 97.119(a): the call at least every 10 minutes during a communication
-CAPS = "+TEST +ID +RPT"                      # after our call in the handshake: what this build understands beyond MSG / FILE
+CAPS = "+TEST +ID +RPT +RE"                      # after our call in the handshake: what this build understands beyond MSG / FILE
 TEST_S, TEST_MIN_S, TEST_MAX_S = 60, 15, 180
 TEST_MAX_BYTES = 400_000
 TEST_STALE_S = 6.0
@@ -264,7 +273,9 @@ class Vara:
             self.st["cq_at"] = self.clock()
         self._log({"kind": "cq", "dir": "out", "call": call})
 
-    def send_chat(self, text: str) -> int:
+    def send_chat(self, text: str, re: str | None = None) -> int:
+        """re: this message answers an earlier one (its msg_ref). "RE <ref>" goes in front of it to a station that
+        says +RE; any other station gets the message alone (the caller quotes the earlier one in the text)."""
         text = str(text or "").replace("\r\n", "\n").strip()
         if not text:
             raise VaraRefused("nothing to send")
@@ -277,8 +288,12 @@ class Vara:
         body = text.encode("utf-8")
         frame = (text.replace("\n", "\r\n") + "\r\n").encode("utf-8") if raw else \
             f"MSG {seq} {len(body)}\n".encode() + body
+        re = re if re and not raw and "+RE" in (self.st["peer_caps"] or []) and REF_RE.fullmatch(re) else None
+        if re:
+            frame = f"RE {re}\n".encode() + frame
         self._data(frame)
-        self._log({"kind": "chat", "dir": "out", "peer": self.st["peer"], "seq": seq, "text": text})
+        self._log({"kind": "chat", "dir": "out", "peer": self.st["peer"], "seq": seq, "text": text,
+                   **({"re": re} if re else {})})
         self._emit("chat_sent", {"seq": seq, "text": text})
         return seq
 
@@ -846,6 +861,7 @@ class Vara:
         self.id_at = None                       # when our call last went out on this link (the handshake carries it)
         self.unid = False                       # something of ours went out after it: the call follows (97.119(a))
         self.sn_link = None                     # the S/N VARA measured on this link (never an earlier station's)
+        self.re_next = None                     # "RE <ref>" just read: the message that follows is a reply to it
 
     def _next_seq(self) -> int:
         self.seq += 1
@@ -932,6 +948,8 @@ class Vara:
                 self._emit("handshake", {"peer": w[1].upper() if len(w) > 1 else None, "caps": self.st["peer_caps"]})
             elif k == "ID" and len(w) == 2:                        # the other station's call (97.119(a)): for the record
                 self._log({"kind": "id", "dir": "in", "peer": self.st["peer"], "call": w[1][:12].upper()})
+            elif k == "RE" and len(w) == 2:                        # the next message answers this earlier one (msg_ref)
+                self.re_next = w[1].lower() if REF_RE.fullmatch(w[1].lower()) else None
             elif k == "RPT" and len(w) == 4:                       # how the other station receives us: S/N dB, its rx and
                 def num(x):                                        # tx speed in bit/s ("-" = not known); shown on its row
                     try:
@@ -1046,7 +1064,8 @@ class Vara:
                 self.rx_test["bytes"] += p.get("size_in", 0)
             return
         if p["kind"] == "msg":
-            self._chat_in(p["seq"], bytes(p["body"]).decode("utf-8", "replace"))
+            ref, self.re_next = self.re_next, None
+            self._chat_in(p["seq"], bytes(p["body"]).decode("utf-8", "replace"), ref)
             return
         with self.lock:
             self.st["receiving"] = None
@@ -1085,9 +1104,10 @@ class Vara:
             self._emit("file_rejected", {"seq": p["seq"], "name": p["name"], "why": why, "size": p.get("size"),
                                          "done": p.get("size"), "peer": self.st["peer"]})
 
-    def _chat_in(self, seq, text: str):
-        self._log({"kind": "chat", "dir": "in", "peer": self.st["peer"], "seq": seq, "text": text})
-        self._emit("chat", {"seq": seq, "text": text, "peer": self.st["peer"], "raw": seq is None})
+    def _chat_in(self, seq, text: str, re: str | None = None):
+        self._log({"kind": "chat", "dir": "in", "peer": self.st["peer"], "seq": seq, "text": text,
+                   **({"re": re} if re else {})})
+        self._emit("chat", {"seq": seq, "text": text, "peer": self.st["peer"], "raw": seq is None, "re": re})
 
     def _receipt(self, ok: bool, seq: int, why: str):
         with self.lock:
