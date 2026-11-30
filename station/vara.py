@@ -68,7 +68,8 @@ WATCHDOG_S = 600.0
 RECONNECT_S = 5.0
 BLOCKED = {".exe", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".msi", ".msp", ".scr",
            ".lnk", ".dll", ".hta", ".jar", ".reg", ".cpl", ".pif", ".sys"}
-CAPS = "+TEST"                      # after our call in the handshake: what this build understands beyond MSG / FILE
+ID_EVERY_S = 540.0                  # 97.119(a): the call at least every 10 minutes during a communication
+CAPS = "+TEST +ID"                      # after our call in the handshake: what this build understands beyond MSG / FILE
 TEST_S, TEST_MIN_S, TEST_MAX_S = 60, 15, 180
 TEST_MAX_BYTES = 400_000
 TEST_STALE_S = 6.0
@@ -520,6 +521,44 @@ class Vara:
             raise VaraRefused("VARA is not running")
         with self.wlock:
             s.sendall(b)
+        self.unid = True
+
+    # ----- station identification (47 CFR 97.119(a)) -----
+    # The call goes out at the start of every link (HSK1 <call>). The rule also asks for it at the END of each
+    # communication and at least every 10 minutes during one, and neither end knows which message is the last: so
+    # whatever this station sends on a link is followed by its call, and an open link repeats it every 9 minutes.
+    # "ID <call>" to a station that says +ID in its handshake (it records the line and shows nothing); "de <call>" as
+    # plain text to a plain VARA terminal. The call is the one this link is at (the operator's, or the assistant's).
+    def id_due(self) -> bool:
+        with self.lock:
+            st = self.st
+            if st["session"] != "connected" or st["peer_proto"] is None or self.id_at is None:
+                return False
+            if st["sending"] or st["testing"] or self.out_files or self.offer:
+                return False                    # never inside a file or a link test: straight after it
+            return self.unid or self.clock() - self.id_at >= ID_EVERY_S
+
+    def send_id(self) -> bool:
+        with self.lock:
+            st = self.st
+            local, proto, caps = st["local"] or self.mycall, st["peer_proto"], st["peer_caps"] or []
+            if st["session"] != "connected":
+                return False
+        if proto == "HSK1" and "+ID" not in caps:           # an older HAM Sidekick: it would call the line unknown
+            self.unid = False
+            return False
+        r = self._allowed()
+        if not (r if isinstance(r, bool) else bool(r[0])):
+            return False                                    # not allowed to transmit now: nothing is sent, not even this
+        sock = self.data_sock
+        if sock is None:
+            return False
+        line = f"ID {local}\n" if proto == "HSK1" else f"de {local}\r\n"
+        with self.wlock:
+            sock.sendall(line.encode())
+        self.id_at, self.unid = self.clock(), False
+        self._log({"kind": "id", "dir": "out", "peer": st["peer"], "call": local})
+        return True
 
     def _open(self) -> bool:
         try:
@@ -656,6 +695,7 @@ class Vara:
                 caps = CAPS
             try:
                 self._data(f"HSK1 {local} {caps}\n".encode())
+                self.id_at, self.unid = self.clock(), False
             except VaraRefused:
                 pass
         elif k == "DISCONNECTED":
@@ -795,6 +835,8 @@ class Vara:
         self.offer = None                       # a file whose notice is on its way: the file follows
         self.test = None                        # a link test we are sending
         self.rx_test = None                     # ... or receiving
+        self.id_at = None                       # when our call last went out on this link (the handshake carries it)
+        self.unid = False                       # something of ours went out after it: the call follows (97.119(a))
 
     def _next_seq(self) -> int:
         self.seq += 1
@@ -879,6 +921,8 @@ class Vara:
                     self.st["peer_caps"] = [x.upper() for x in w[2:] if x.startswith("+")][:8]
                     self.st["peer_proto"] = "HSK1"
                 self._emit("handshake", {"peer": w[1].upper() if len(w) > 1 else None, "caps": self.st["peer_caps"]})
+            elif k == "ID" and len(w) == 2:                        # the other station's call (97.119(a)): for the record
+                self._log({"kind": "id", "dir": "in", "peer": self.st["peer"], "call": w[1][:12].upper()})
             elif k == "AUTH" and len(w) == 2:                      # the operator's answer to Einstein's challenge
                 self._emit("auth", {"token": w[1][:64], "peer": self.st["peer"]})
             elif k == "LOC" and len(w) == 2:                       # the asker's grid square, for an AI station's "near me"

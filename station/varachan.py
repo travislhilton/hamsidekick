@@ -627,6 +627,16 @@ class Channel:
         return hit
 
     # ----- the clock: keep-alives, the queue, closing quiet links -----
+    @staticmethod
+    def _ident(v):
+        """Our call after whatever we just sent, and every 9 minutes on an open link (47 CFR 97.119(a); vara.send_id)."""
+        try:
+            if getattr(v, "id_due", None) and v.id_due():
+                return bool(v.send_id())
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+
     def tick(self):
         v = self.m.vara
         if not v:
@@ -653,9 +663,10 @@ class Channel:
                 if self._is_einstein(local):                     # Einstein's link: its own answers only
                     eok = self.m.tx_allowed(f"data:{local}")[0]
                     self._flush(d, v, s, peer, eok, only="einstein")
+                    said = self._ident(v)                        # the call just went in: it goes out before a close
                     quiet = now - self.activity_at
                     e = self.m.einstein()
-                    if quiet >= EINSTEIN_IDLE_S and not (e and e.busy.get((self.m.rid, peer))) \
+                    if not said and quiet >= EINSTEIN_IDLE_S and not (e and e.busy.get((self.m.rid, peer))) \
                             and not s.get("sending") and not s.get("buffer") and not s.get("receiving"):
                         try:
                             v.disconnect()                       # a link left open with nothing said: let it go
@@ -664,6 +675,7 @@ class Channel:
                     self.save(d)
                     return
                 self._flush(d, v, s, peer, ok, only="operator")
+                said = self._ident(v)
                 waiting = [it for it in d["threads"].get(peer, []) if it["dir"] == "out" and it["status"] == "queued"]
                 others = any(it["dir"] == "out" and it["status"] == "queued"
                              for c, th in d["threads"].items() if c != peer for it in th)
@@ -680,7 +692,7 @@ class Channel:
                 self.orphan_at = (self.orphan_at or now) if not self.linked else None
                 orphan = (self.orphan_at is not None and now - self.orphan_at >= ORPHAN_S and quiet >= ORPHAN_S
                           and not s.get("receiving"))
-                if ((self.opened == peer and idle or orphan) and d.get("pinned") != peer and not waiting
+                if (not said and (self.opened == peer and idle or orphan) and d.get("pinned") != peer and not waiting
                         and not unconfirmed and not s.get("sending") and not s.get("buffer")):
                     try:
                         v.disconnect()                           # quiet: let the frequency go

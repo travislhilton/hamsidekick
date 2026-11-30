@@ -362,7 +362,7 @@ def test_a_link_test_times_random_bytes_and_the_receiver_throws_them_away(pair, 
     monkeypatch.setattr(V, "TEST_STALE_S", 0.2)                        # the fake modem says BUFFER at once, then nothing
     A, B = pair
     _link(A, B)
-    assert A.v.state()["peer_caps"] == ["+TEST"]                       # said in the handshake: HSK1 <call> +TEST
+    assert A.v.state()["peer_caps"] == ["+TEST", "+ID"]                # said in the handshake: HSK1 <call> +TEST +ID
     A.fake.push("BITRATE (1)  566 bps TX")
     assert wait(lambda: A.v.state()["bitrate"].get("tx") == 566)
     seq = A.v.link_test(0.5)
@@ -517,3 +517,47 @@ def test_cancelling_a_receive_drops_the_link_and_is_logged_once(tmp_path):
         v.st.update(session="connected", peer="K7ABC")
     v._on_data(b"HSK1 K7ABC +TEST\nRXCANCEL big.xlsx 2000 5000\n")
     assert ("rx_cancelled", {"name": "big.xlsx", "done": 2000, "size": 5000, "peer": "K7ABC"}) in tx_ev
+
+
+def test_the_call_follows_whatever_is_sent_and_repeats_on_an_open_link(pair, tmp_path):
+    """47 CFR 97.119(a): the call at the end of each communication and at least every 10 minutes during one. The
+    handshake carries it at the start; neither end knows which message is the last, so the call follows each sending."""
+    A, B = pair
+    _link(A, B)
+    assert not A.v.id_due()                                                  # the handshake just said it
+    A.v.send_chat("hello")
+    assert A.v.id_due() and A.v.send_id() and not A.v.id_due()
+    assert wait(lambda: '"kind": "id", "dir": "in"' in next((tmp_path / "K7ABC" / "vara").glob("*.jsonl")).read_text())
+    log = next((tmp_path / "K7ABC" / "vara").glob("*.jsonl")).read_text()
+    assert '"call": "W9XYZ"' in log and not B.got("protocol")               # recorded, not shown, not "unknown line"
+    assert len(B.got("chat")) == 1
+    A.v.id_at -= V.ID_EVERY_S + 1                                            # nine minutes on, nothing said: again
+    assert A.v.id_due() and A.v.send_id()
+    A.v.send_chat("more")
+    A.tx[0] = False                                                          # the operator left: nothing is sent,
+    assert A.v.send_id() is False and "ABORT" not in A.fake.cmds            # and the link is not dropped for it
+    A.tx[0] = True
+    A.v.st["peer_caps"] = ["+TEST"]                                          # an older build: no line it would not know
+    assert A.v.send_id() is False and not A.v.id_due()
+
+
+def test_a_plain_terminal_reads_the_call_as_text(pair):
+    A, B = pair
+    send = B.v._data
+    B.v._data = lambda d: None if d.startswith(b"HSK1 ") else send(d)
+    B.v.listen(True)
+    assert wait(lambda: B.fake.listening)
+    A.v.connect("K7ABC")
+    assert wait(lambda: B.v.state()["session"] == "connected")
+    B.v._data(b"hello\r\n")
+    assert wait(lambda: A.v.state()["peer_proto"] == "raw")
+    wrote = []
+    real = A.v.data_sock
+    class Tap:
+        def sendall(self, b):
+            wrote.append(b); real.sendall(b)
+    A.v.data_sock = Tap()
+    A.v.send_chat("hi")
+    assert A.v.id_due() and A.v.send_id()
+    assert wrote[-1] == b"de W9XYZ\r\n"
+    A.v.data_sock = real

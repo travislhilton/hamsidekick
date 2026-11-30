@@ -521,3 +521,26 @@ def test_a_quick_message_carries_varas_own_figures_for_the_link(tmp_path):
     d["presets"] = ["Copy you fine. S/N {sn} dB here.", "My own line"]
     m.chan.save(d)
     assert m.chan.load()["presets"] == ["Copy you fine: {report}.", "My own line"]
+
+
+def test_the_call_goes_out_after_what_the_channel_sends(tmp_path):
+    """47 CFR 97.119(a): the call at the end of each communication. The channel's tick asks the link for it after
+    sending (and on an open link every 9 minutes); the link decides (tests/test_vara.py)."""
+    st, m, v, clk = _chan(tmp_path)
+    due = [False]
+    v.id_due = lambda: due[0]
+    v.send_id = lambda: v.calls.append(("id",)) or due.__setitem__(0, False) or True
+    m.act("join", {})
+    m.act("csend", {"to": ["K7ABC"], "text": "hello"})
+    _link(m, v, "K7ABC")
+    due[0] = True                                                        # the link: something of ours went out
+    m.chan.tick()
+    assert v.calls.count(("id",)) == 1
+    m.chan.tick()
+    assert v.calls.count(("id",)) == 1                                   # once: not again until it is due
+    clk.t += 60                                                          # quiet long enough to close the link,
+    due[0] = True                                                        # but the call is due (9 minutes, a receipt)
+    m.chan.tick()
+    assert v.calls[-1] == ("id",)                                        # the call first: no close in the same breath
+    m.chan.tick()
+    assert v.calls[-1] == ("disconnect",)

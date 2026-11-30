@@ -1279,3 +1279,28 @@ def test_an_ai_station_is_listed_by_its_name_not_as_ai(tmp_path):
     ros = m.chan.load()["roster"]
     assert ros["W9XYZ-15"]["ai"] == {"of": "W9XYZ-8", "name": "Tesla", "guess": True}
     assert ros["KX7ABC-10"]["ai"]["name"] == "Einstein"
+
+
+def test_a_station_licensed_abroad_gets_amateur_and_personal_talk_only(tmp_path):
+    """47 CFR 97.117: transmissions to another country are limited to communications incidental to the purposes of the
+    amateur service and remarks of a personal character. The model is told who it is talking to."""
+    model = _model()
+    st, rid, m, clk, e = _setup(tmp_path, model=model)
+
+    class Book:
+        con, cty = None, True
+        def country(self, b):
+            return "Germany"
+    st.callbook = Book()
+    e.settings({"radio": rid, "on": True})
+    v = m.vara
+    _link_e(m, v, "DL1ABC")
+    _ask(m, v, "DL1ABC", "what is a good 2 m antenna?")
+    assert _wait(lambda: getattr(model, "seen", None))
+    assert "licensed outside the United States" in model.seen[0] and "remarks of a personal character" in model.seen[0]
+    model.seen = None
+    _drop(m, v)
+    _link_e(m, v, "K7ABC")
+    _ask(m, v, "K7ABC", "what is a good 2 m antenna?")
+    assert _wait(lambda: getattr(model, "seen", None))
+    assert "licensed outside the United States" not in model.seen[0]

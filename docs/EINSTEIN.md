@@ -153,10 +153,12 @@ W9XYZ-14, the call HAM Sidekick suggests). It is a guess until you send it a mes
 
 ## Part 97, in code
 
-The model cannot talk its way past these: the station checks them before anything is sent.
+The model cannot talk its way past these: the station checks them before anything is sent. The full account, rule by
+rule, with what is left to you and what is not settled, is in [PART97.md](PART97.md).
 
 * **Identification and disclosure.** Its first message in every session says it is an automated AI assistant at
-  your station and names you as licensee and control operator; its call goes out every 10 minutes (97.119).
+  your station and names you as licensee and control operator; its call goes out every 10 minutes, and the station's call follows
+  everything sent on a link, so each link ends with it (97.119).
 * **Automatic control only where allowed** (97.109(d), 97.221). With you at a dashboard (here, or at another of
   your stations: see below) both calls answer. With you away, only Einstein answers (at its own call, and at yours unless you untick
   *While I am away, Einstein also answers calls to …*), and only:

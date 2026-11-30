@@ -336,7 +336,8 @@ you chose is remembered. Each column shows:
   station at an EOC or shelter with internet answers operators in the field who have none; with you away Einstein also
   answers calls to the station's own call (tick box in the 🤖 bar, on by default), says you are away and notes who
   called, and a field station's own Einstein chat offers **📡 Ask Einstein at …** by radio when it has no internet;
-  set-up for both ends in [EINSTEIN.md](EINSTEIN.md). With you away it answers only where Part 97
+  set-up for both ends in [EINSTEIN.md](EINSTEIN.md); how the rules are met, and your part as licensee, in
+  [PART97.md](PART97.md). With you away it answers only where Part 97
   allows automatic control (6 m and up; the HF automatic segments; elsewhere HF 500 Hz answering only) and never
   opens a link; with no internet it stays on the air for its command words (PACK, CHIRP, BANDPLAN, NETS…: answered by
   the station without the AI) and questions in words come back with the internet. AI stations heard show **🤖** under

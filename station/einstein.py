@@ -1597,6 +1597,7 @@ class Einstein:
                     return f"{b}'s license is not active in the FCC database here."
                 s["asker_class"] = str(f.get("class_name") or "").lower() or None
                 return True
+            s["foreign"] = True                      # 97.117: see _think
             return True if cb.country(b) or not getattr(cb, "cty", None) else f"{b} has no known country prefix."
         except Exception:  # noqa: BLE001
             return True
@@ -1639,6 +1640,9 @@ class Einstein:
             info = f"{s['asker_class'].title()} class license" if s.get("asker_class") else "license class not known"
             if s["owner"]:
                 info += "; this is the station's own operator, from another of their stations"
+            if s.get("foreign"):                     # 47 CFR 97.117: international communications
+                info += ("; licensed outside the United States: keep to amateur radio, technical matters and remarks "
+                         "of a personal character, and take no note or message for or from anyone else")
             where, same = self.asker_where(s, peer, rid)
             tools.asker_where = where
             info += f"; their location: {where}" + ("; that is this station's own area" if same else
