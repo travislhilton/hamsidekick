@@ -610,6 +610,15 @@ def test_a_reply_names_the_message_it_answers_at_both_stations(tmp_path):
     assert theirs["re"]["id"] == mine["id"] and theirs["re"]["dir"] == "out" and theirs["re"]["text"] == "146.55."
     m._event("chat", {"peer": "K7ABC", "text": "?", "seq": 3, "re": "0000000000"})      # a message we do not have
     assert "re" not in m.chan.view()["threads"]["K7ABC"][-1]
+    # on the air 2026-11-30 a reply went out before the other station's handshake had said +RE, so it was sent as a
+    # quote in the words: a reply waits for the handshake
+    v.st["peer_proto"] = None
+    m.act("csend", {"to": ["K7ABC"], "text": "Wait for it.", "re": asked["id"]})
+    m.chan.tick()
+    assert v.calls[-1] == ("chat", "146.55.") and m.chan.view()["threads"]["K7ABC"][-1]["status"] == "queued"
+    v.st["peer_proto"] = "HSK1"
+    m.chan.tick()
+    assert v.calls[-1] == ("chat", "Wait for it.") and v.res[-1] == msg_ref(asked["text"])
     # a station that cannot show a thread (a plain terminal, an older program) gets the quote in the words, once
     v.st["peer_caps"] = ["+TEST"]
     m.act("csend", {"to": ["K7ABC"], "text": "Bring the go-kit.", "re": asked["id"]})

@@ -557,6 +557,8 @@ class Channel:
                 if not to_e:
                     d["roster"][peer]["unread"] = d["roster"][peer].get("unread", 0) + 1
                 q = self._re_of(d["threads"].get(peer, []), ref=data.get("re")) if data.get("re") else None
+                if q and (d["roster"].get(peer) or {}).get("ai"):
+                    q["auto"] = True                             # an AI station's answer to our question
                 self._thread(d, peer).append(dict({"id": uuid.uuid4().hex[:12], "dir": "in", "kind": "chat",
                                                    "text": data.get("text"), "at": self.clock(), "status": "received"},
                                                   **({"to": "einstein"} if to_e else {}), **({"re": q} if q else {})))
@@ -828,6 +830,8 @@ class Channel:
                     if it.get("by") != "einstein":
                         it["text"] = self.link_fill(it["text"], s, d["roster"].get(peer))[:1000]
                     q = it.get("re")
+                    if q and s.get("peer_proto") is None:
+                        return                                   # after the handshake: it says whether they show threads
                     threads = s.get("peer_proto") != "raw" and "+RE" in (s.get("peer_caps") or [])
                     if q and not threads and it.get("by") != "einstein" and not it.get("quoted"):
                         # a plain terminal, or an older program: it cannot show a thread, so the words say it
@@ -913,7 +917,7 @@ class Channel:
                     it.update(kind="chat", text=str(text or ""))
                     q = self._re_of(d["threads"].get(peer, []), item_id=asked) if asked else None
                     if q:
-                        it["re"] = q                              # an answer is a reply to its question
+                        it["re"] = dict(q, auto=True)             # an answer is a reply to its question (not one made on purpose)
                 self._thread(d, peer).append(it)
                 if here:
                     s = v.state()

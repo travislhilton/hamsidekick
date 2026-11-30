@@ -894,4 +894,7 @@ def test_replies_keep_their_thread_in_vara_chat():
     page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
     assert 'data-vreply="${esc(it.id)}"' in page and 'class="vq" data-vjump="${esc(q.id)}"' in page
     assert "function vReplyBar(rid,one,th)" in page and 'await varaAct("csend",{to,text:t,re})' in page
-    assert 'data-vreps="${esc(it.id)}"' in page and 'to.length===1&&to[0]===rp.call?rp.id:undefined' in page
+    assert 'to.length===1&&to[0]===rp.call?rp.id:undefined' in page
+    # owner, after replying in two threads: "It is not distinctly obvious to which replies are in which thread"
+    assert "function vThreads(th)" in page and 'class="vtag" data-vthread="${esc(T.root)}"' in page
+    assert ".vb.inth{border-left:5px solid var(--tc)}" in page and "m.some(x=>x.re&&!x.re.auto)" in page

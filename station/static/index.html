@@ -529,7 +529,8 @@ a.btn,label.btn{display:inline-block;padding:4px 10px;border:1px solid var(--lin
 .vtoast{flex:none;display:flex;align-items:center;gap:8px;margin:0;padding:5px 9px;border-radius:8px;font-size:13px;border:1px solid currentColor;background:var(--panel)}.vtoast button{margin-left:auto}
 .vb{max-width:85%;padding:5px 9px;border-radius:10px;overflow-wrap:anywhere;font-size:14px;line-height:1.35}.vb.in{align-self:flex-start;background:color-mix(in srgb,var(--ink) 7%,var(--panel))}.vb.out{align-self:flex-end;background:color-mix(in srgb,var(--accent,#1f4fbf) 14%,var(--panel))}
 .vq{display:block;width:100%;text-align:left;font:inherit;font-size:12.5px;line-height:1.3;color:var(--muted);background:color-mix(in srgb,var(--ink) 6%,transparent);border:0;border-left:3px solid var(--accent,#1f4fbf);border-radius:4px;padding:3px 7px;margin:0 0 4px;cursor:pointer;min-height:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.vq b{color:var(--ink);font-weight:600}.vq:hover{background:color-mix(in srgb,var(--ink) 11%,transparent)}.vq.gone{cursor:default;opacity:.7}
-.vb.vhl{outline:2px solid var(--accent,#1f4fbf);outline-offset:1px;transition:outline-color .3s}.vreply,.vreps{white-space:nowrap}.vb .vreply{opacity:.55}.vb:hover .vreply,.vb .vreply:focus-visible{opacity:1}
+.vb.vhl{outline:2px solid var(--accent,#1f4fbf);outline-offset:1px;transition:outline-color .3s}.vreply{white-space:nowrap}
+.vb.inth{border-left:5px solid var(--tc)}.vb.inth .vq{border-left-color:var(--tc)}.vb.vdim{opacity:.28}.vtag{font:700 11px/1.5 system-ui,sans-serif;color:#fff;background:var(--tc);border:0;border-radius:999px;padding:0 7px;min-height:0;cursor:pointer;white-space:nowrap}.vtag[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--tc)}.vb .vreply{opacity:.55}.vb:hover .vreply,.vb .vreply:focus-visible{opacity:1}
 .vrbar{display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.3;border-left:3px solid var(--accent,#1f4fbf);background:color-mix(in srgb,var(--accent,#1f4fbf) 9%,var(--panel));border-radius:4px;padding:4px 8px;margin-bottom:-2px}.vrbar .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vb .meta{display:block;font-size:11px;color:var(--muted);margin-top:2px}.vb.failed{outline:1px solid var(--bad,#b3261e)}.vb.cancelled{opacity:.5;text-decoration:line-through}
 .vxfer{margin:4px 0}.vxbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.vxbar i{display:block;height:100%;background:var(--accent,#2a6);transition:width .4s}.vrecv{border:1px solid var(--accent);border-radius:8px;padding:6px 10px;margin:6px 0;background:var(--panel)}
@@ -2434,11 +2435,26 @@ function vBubble(it,call,isAI){const t=new Date(it.at*1000).toTimeString().slice
   // application"): a reply opens with the message it answers, quoted (tap it: the original is shown); the original
   // counts its replies (tap: they are marked); ↩ on any message starts a reply. Both stations keep the thread.
   const q=it.re,qwho=q?(q.dir==="out"?(q.by==="einstein"?"Your Einstein":"You"):call):"";
-  const quote=q?`<button type="button" class="vq" data-vjump="${esc(q.id)}" title="Show the message this answers"><b>↩ ${esc(qwho)}</b> ${esc(q.text)}</button>`:"";
-  const nre=(VA.reN||{})[it.id]||0;
-  const reps=nre?` <button class="linkish small vreps" data-vreps="${esc(it.id)}" title="Mark the ${nre===1?"reply":"replies"} to this message">↩ ${nre} ${nre===1?"reply":"replies"}</button>`:"";
-  const rb=cp&&it.id?` <button class="linkish small vreply" data-vreply="${esc(it.id)}" title="Reply to this message: yours is shown with it, here and at the other station">↩ Reply</button>`:"";
-  return `<div class="vb ${it.dir} ${it.status}${it.by==="einstein"?" ein":""}${q?" isre":""}"${it.id?` id="vm-${esc(it.id)}"`:""}${q?` data-vre="${esc(q.id)}"`:""}>${quote}${body}<span class="meta">${eg}${t}${stt?" · "+stt:""}${it.why&&it.status!=="delivered"?" · "+esc(it.why):""}${act}${reps}${rb}${cp}${star}</span></div>`}
+  // which thread: every message of a thread carries the thread's number and colour on its left edge (owner, after
+  // replying in two threads: "It is not distinctly obvious to which replies are in which thread"). An assistant's
+  // answer right under its question needs no quote: the question is the line above.
+  const T=(VA.thr||{})[it.id],plain=q&&q.auto&&(VA.prev||{})[it.id]===q.id;
+  const quote=q&&!plain?`<button type="button" class="vq" data-vjump="${esc(q.id)}" title="Show the message this answers"><b>↩ ${esc(qwho)}</b> ${esc(q.text)}</button>`:"";
+  const tag=T?`<button type="button" class="vtag" data-vthread="${esc(T.root)}" aria-pressed="${VA.tfocus===T.root}" title="Thread ${T.n}: ${T.size} messages. Click to show only this thread; click again for all.">🧵 ${T.n}</button> `:"";
+  const rb=cp&&it.id?` <button class="linkish small vreply" data-vreply="${esc(it.id)}" title="Reply to this message: yours is shown with it, in its thread, here and at the other station">↩ Reply</button>`:"";
+  const dim=VA.tfocus&&(VA.thrRoots||new Set()).has(VA.tfocus)&&(!T||T.root!==VA.tfocus);
+  return `<div class="vb ${it.dir} ${it.status}${it.by==="einstein"?" ein":""}${T?" inth":""}${dim?" vdim":""}"${T?` style="--tc:${T.color}"`:""}${it.id?` id="vm-${esc(it.id)}"`:""}>${quote}${body}<span class="meta">${tag}${eg}${t}${stt?" · "+stt:""}${it.why&&it.status!=="delivered"?" · "+esc(it.why):""}${act}${rb}${cp}${star}</span></div>`}
+// Threads in one station's conversation: a reply belongs to the thread of the message it answers, back to the first one.
+// A thread is numbered and coloured once somebody has replied on purpose; an assistant's answers alone (each is a reply
+// to its question) do not make one. Colours repeat after six; the number never does.
+const VTC=["#2563eb","#d97706","#059669","#c026d3","#dc2626","#0891b2"];
+function vThreads(th){const by={},prev={};th.forEach((it,i)=>{by[it.id]=it;if(i)prev[it.id]=th[i-1].id});
+  const root=it=>{let x=it,n=0;while(x.re&&by[x.re.id]&&n++<400)x=by[x.re.id];return x.re?x.re.id:x.id};
+  const g=new Map();for(const it of th){if(it.kind!=="chat")continue;const r=it.re?root(it):it.id;if(!g.has(r))g.set(r,[]);g.get(r).push(it)}
+  const thr={},roots=new Set();let n=0;                    // Map keeps the order each thread began in
+  for(const [r,m] of g){if(!m.some(x=>x.re&&!x.re.auto))continue;
+    roots.add(r);n++;for(const x of m)thr[x.id]={n,root:r,size:m.length,color:VTC[(n-1)%VTC.length]}}
+  VA.thr=thr;VA.prev=prev;VA.thrRoots=roots;return th}
 function vAir(st){   // owner 2026-11-18: announced on both PCs, neither showed the other: say whether VARA keyed, and heard anything
   if(!st||!st.cq_at)return"";const now=Date.now()/1000,keyed=st.ptt_at&&st.ptt_at>=st.cq_at-1,wait=now-st.cq_at<10;
   return `<div class="small" style="flex-basis:100%">Last announced ${vHm(st.cq_at)}: ${keyed?"✓ VARA keyed the transmitter":wait?"sending…":'<b class="bad">⚠ VARA did not say it keyed the transmitter</b> (check VARA Settings → PTT, and the radio\'s TX light)'}
@@ -2485,7 +2501,7 @@ function vChannel(m,ok){const ch=m.channel;if(!ch)return"";const st=m.state||{};
         :`<button type="button" class="vqrow" role="menuitem" data-vpreset="${i}" title="Sends now (with text already in the message box it is added to it and not sent)"><span class="vql">${esc(vFillShow(vFill(p,ch,one||"ALL",m)))}</span></button>`).join("");
     (VA.qrows=VA.qrows||{})[rid]=qrows+(isAI?'<button type="button" class="vqrow linkish" data-vaskedit role="menuitem">＋ Add or edit my requests…</button>':'<button type="button" class="vqrow linkish" data-vpedit role="menuitem">✎ Edit these messages…</button>');
     conv=`<div class="vconv"><div class="vchead"><b style="font-size:16px"><span class="mono"${one?` data-callh="${esc(one)}"`:""}>${one?esc(one):"Several stations"}</span>${isAI?" 🤖 "+esc(r.ai.name||"AI"):""}</b>${lk}</div>
-      ${one?`<div class="vthread" id="vThread-${esc(rid)}" aria-live="polite">${(VA.reN=th.reduce((n,it)=>{if(it.re)n[it.re.id]=(n[it.re.id]||0)+1;return n},{}),th).map(it=>vBubble(it,one,isAI)).join("")||'<p class="small muted">No messages yet. A quick message below gets things going.</p>'}${r&&r.working_s?`<div class="vb in working" role="status">🤖 ${esc(one)} is working on your question… <span class="meta">it keeps the link open for the answer</span></div>`:""}${vEinWorking(ch,one)}</div>`:""}
+      ${one?`<div class="vthread" id="vThread-${esc(rid)}" aria-live="polite">${vThreads(th).map(it=>vBubble(it,one,isAI)).join("")||'<p class="small muted">No messages yet. A quick message below gets things going.</p>'}${r&&r.working_s?`<div class="vb in working" role="status">🤖 ${esc(one)} is working on your question… <span class="meta">it keeps the link open for the answer</span></div>`:""}${vEinWorking(ch,one)}</div>`:""}
       ${VA.msg&&VA.rid===rid&&!$("varaDlg").open?`<p class="vtoast ${VA.msg.bad?"bad":"ok"}" role="status">${esc(VA.msg.text)}<button class="linkish small" data-vmsgx aria-label="Dismiss" title="Dismiss">✕</button></p>`:""}
       <div class="vpre" aria-label="${isAI?"Quick requests":"Quick messages"}"><button type="button" class="small vqbtn" data-vqtoggle="${esc(rid)}" aria-haspopup="menu" aria-expanded="${VA.qopen===rid}">⚡ ${isAI?"Quick requests":"Quick messages"} <span class="muted">(${isAI?ASKS.length:(ch.presets||[]).length})</span><span class="vqcar">${VA.qopen===rid?"▴":"▾"}</span></button><span class="vqchips">${presets}${isAI?"":' <button class="small linkish" data-vpedit>Edit</button>'}</span></div>
       ${VA.pedit?`<div><textarea id="vPresets-${esc(rid)}" rows="6" style="width:100%" aria-label="Quick messages, one per line">${esc((ch.presets||[]).join("\n"))}</textarea><div class="small muted">One per line, up to 12. Fill-ins: {me} {them} {name} {grid}, and VARA's own figures for the link, put in as the message goes out: {report} (all of them in words), {sn} (S/N, dB), {rx} and {tx} (speed, bit/s).</div><button class="small primary" data-vpsave>Save quick messages</button> <button class="small quiet" data-vpedit>Cancel</button><div class="small muted">A quick message is sent as soon as you tap it.</div></div>`:""}
@@ -2687,10 +2703,10 @@ async function vCopyText(t,el){try{await navigator.clipboard.writeText(t);return
   const r=document.createRange();r.selectNodeContents(el);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);   // http on the LAN: no clipboard API
   let ok=false;try{ok=document.execCommand("copy")}catch(e){}sel.removeAllRanges();return ok}
 const vFlash=(els,ms)=>{els.forEach(x=>x.classList.add("vhl"));if(els[0])els[0].scrollIntoView({block:"nearest",behavior:"smooth"});setTimeout(()=>els.forEach(x=>x.classList.remove("vhl")),ms||2500)};
-document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-vreply],[data-vreplyx],[data-vjump],[data-vreps]");if(!t)return;
+document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-vreply],[data-vreplyx],[data-vjump],[data-vthread]");if(!t)return;
   const pane=t.closest(".vpanel,#varaBody")||document,box=t.closest(".vthread");
   if(t.dataset.vjump!=null){const x=document.getElementById("vm-"+t.dataset.vjump);if(x)vFlash([x]);else{t.title="That message is no longer in the list here";t.classList.add("gone")}return}
-  if(t.dataset.vreps!=null){vFlash([...(box||pane).querySelectorAll(`[data-vre="${CSS.escape(t.dataset.vreps)}"]`)],4000);return}
+  if(t.dataset.vthread!=null){VA.tfocus=VA.tfocus===t.dataset.vthread?null:t.dataset.vthread;renderVaraPanels();if($("varaDlg").open)renderVara();return}
   VA.reply=VA.reply||{};
   if(t.dataset.vreplyx!=null){delete VA.reply[t.dataset.vreplyx];renderVaraPanels();if($("varaDlg").open)renderVara();return}
   const rid=((box||{}).id||"").replace(/^vThread-/,"")||VA.rid,call=(vSel(rid)||[])[0];if(!call)return;
