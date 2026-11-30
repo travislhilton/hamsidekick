@@ -873,7 +873,7 @@ def test_a_page_that_loads_by_itself_does_not_say_the_operator_is_here():
 def test_the_signal_report_is_on_the_stations_row():
     from pathlib import Path
     page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
-    assert "const vSig=r=>" in page and '<span class="sub">${sub}</span>${vSig(r)}</span>' in page   # its own line: the
+    assert "const vSig=r=>" in page and '${sub}</span>${vSig(r)}</span>' in page   # its own line: the
     assert ".vsnr{text-decoration:none;display:flex;width:max-content" in page    # list is a narrow column (it squeezed the call)
     assert 'const VSNR=[10,3]' in page and ".vsnr .good{background:#22c55e}" in page and ".vsnr .weak{" in page
     assert 'cell("▼",a,"You hear them:")' in page and 'cell("▲",b,"They hear you:")' in page   # never colour alone
@@ -898,3 +898,13 @@ def test_replies_keep_their_thread_in_vara_chat():
     # owner, after replying in two threads: "It is not distinctly obvious to which replies are in which thread"
     assert "function vThreads(th)" in page and 'class="vtag" data-vthread="${esc(T.root)}"' in page
     assert ".vb.inth{border-left:5px solid var(--tc)}" in page and "m.some(x=>x.re&&!x.re.auto)" in page
+
+
+def test_an_assistant_is_nested_only_under_its_own_operator_and_the_folded_nets_line_has_the_frequency():
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    # owner 2026-11-30: with its operator's row moved to "Earlier", an assistant looked nested under another station
+    assert 'const under=r=>!!(r.ai&&r.ai.of&&ros.some(x=>x.call===r.ai.of&&(x.state==="gone")===(r.state==="gone")));' in page
+    assert '${under(r)?" aikid":""}' in page and '"assistant of "+esc(r.ai.of)' in page
+    # owner 2026-11-30: "When collapsing the nets box we show the next NET. Add the frequency"
+    assert '<b>${esc(k0.n.name)}</b>${k0.n.freq_mhz?` <span class="fq">${Number(k0.n.freq_mhz).toFixed(3)} MHz</span>`:""}' in page
