@@ -1227,3 +1227,31 @@ def test_a_stopped_radio_drops_its_link_answers_nothing_and_comes_back_on_start(
     assert again.modem(rid).vara is None
     st.set_stopped(rid, False)
     assert m.vara is not None and m.tx_allowed("operator") == (True, "") and e.answering(rid)
+
+
+def test_an_ai_station_only_heard_announcing_is_shown_as_a_likely_ai_until_a_link_says(tmp_path):
+    """Owner 2026-11-30: two stations on one frequency; the other's Einstein was on the list as a bare call. A CQ
+    frame carries only a call, so <base>-(n+7) heard beside <base>-n is shown as that station's AI, as a guess."""
+    st, rid, m, clk, e = _setup(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC-14"})                   # alone: nothing to go by
+    assert "ai" not in m.chan.load()["roster"]["K7ABC-14"]
+    m._event("cq_heard", {"call": "K7ABC-7"})
+    m._event("cq_heard", {"call": "K7ABC-5"})                    # -5 is not anyone's + 7
+    ros = m.chan.load()["roster"]
+    assert ros["K7ABC-14"]["ai"] == {"of": "K7ABC-7", "name": "AI", "guess": True}
+    assert "ai" not in ros["K7ABC-7"] and "ai" not in ros["K7ABC-5"]
+    row = next(r for r in m.chan.view()["roster"] if r["call"] == "K7ABC-14")
+    assert row["ai"]["guess"] is True
+    v = m.vara                                                   # a link to it: it says what it is
+    v.st.update(session="connected", peer="K7ABC-14", peer_proto="HSK1", local="W9XYZ-7")
+    m._event("connected", {"peer": "K7ABC-14", "local": "W9XYZ-7", "dir": "out"})
+    m._event("handshake", {"peer": "K7ABC-14", "caps": ["+AI", "+OF=K7ABC-7", "+NAME=EINSTEIN", "+NONCE=AB"]})
+    assert m.chan.load()["roster"]["K7ABC-14"]["ai"] == {"of": "K7ABC-7", "name": "Einstein"}
+    # ... and a person's station at such a call is never guessed again once it has shaken hands
+    m._event("cq_heard", {"call": "N0CALL-2"})
+    m._event("cq_heard", {"call": "N0CALL-9"})
+    assert m.chan.load()["roster"]["N0CALL-9"]["ai"]["guess"]
+    v.st.update(peer="N0CALL-9")
+    m._event("handshake", {"peer": "N0CALL-9", "caps": ["+TEST"]})
+    m._event("cq_heard", {"call": "N0CALL-9"})
+    assert "ai" not in m.chan.load()["roster"]["N0CALL-9"]

@@ -139,6 +139,12 @@ dashboard is its control operator, and Einstein can then answer by voice on a ne
 you can be its control operator only over a network link to its dashboard (**My stations**, 97.213), which a
 field station with no internet does not have.
 
+**Seeing it on the list.** A station that has only heard another station's announcements knows its call and nothing
+more (a VARA announcement carries no other words); what a station is comes with the first link. So an AI assistant
+heard this way is shown as **🤖 AI?** under its operator's call when its call is that call's SSID + 7 (W9XYZ-7 →
+W9XYZ-14, the call HAM Sidekick suggests). It is a guess until you send it a message: the link then names it
+(🤖 Einstein), or removes the mark if it is a person's station. Linking once to the operator's own call does the same.
+
 ## Part 97, in code
 
 The model cannot talk its way past these: the station checks them before anything is sent.

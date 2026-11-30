@@ -183,6 +183,24 @@ class Channel:
         r = d["roster"].setdefault(call, {"call": call, "first_at": self.clock(), "unread": 0})
         r.update(heard_at=self.clock(), how=how, **kw)
 
+    def _guess_ai(self, d: dict):
+        """A station heard only by its announcement says nothing about itself: a VARA CQ frame carries a call and no
+        more, and what a station is ("+AI") comes with a link's handshake. Owner 2026-11-30: two stations on one
+        frequency, and the other station's Einstein was on the list as a bare call, so nothing offered to ask it.
+        HAM Sidekick gives an operator's AI assistant the operator's SSID + 7 (W9XYZ-7 -> W9XYZ-14), so a call heard at
+        <base>-(n+7) beside <base>-n is shown as that station's AI assistant, marked as a guess, until the first
+        link with it says what it is."""
+        ros = d["roster"]
+        for c, r in ros.items():
+            if r.get("ai") or r.get("shook"):
+                continue
+            b, _, n = c.partition("-")
+            if not (n.isdigit() and 9 <= int(n) <= 15):
+                continue
+            p = f"{b}-{int(n) - 7}"
+            if p in ros and not (ros[p].get("ai") or {}).get("of"):
+                r["ai"] = {"of": p, "name": "AI", "guess": True}
+
     # ----- the operator's actions -----
     def _vara(self):
         return self.m._v()                   # on, not Winlink Express's turn, VARA running (else ValueError: why)
@@ -420,6 +438,7 @@ class Channel:
                     r["heard_via"] = back
                     if r.get("via_by") != "you" and (r.get("via") or []) != back:
                         r.update(via=back, via_by="heard" if back else None, speed=None)
+                self._guess_ai(d)
             elif name == "connected":
                 self.linked = True
                 self.last_peer = peer
@@ -807,6 +826,9 @@ class Channel:
         for c in caps:
             k, _, val = str(c).lstrip("+").partition("=")
             kv[k.upper()] = val
+        r["shook"] = True                        # it has said what it is: no more guessing (_guess_ai)
+        if (r.get("ai") or {}).get("guess"):
+            r.pop("ai", None)
         if "AI" in kv and not kv["AI"]:
             r["ai"] = {"of": kv.get("OF") or None, "name": (kv.get("NAME") or "AI").replace("_", " ").title()}
             if "COVER" in kv:                    # an operator's own call, answered by its AI while the operator is away
@@ -819,7 +841,8 @@ class Channel:
             if CALL_RE.match(ac):
                 r["einstein"] = ac
                 a = d["roster"].setdefault(ac, {"call": ac, "first_at": self.clock(), "unread": 0, "heard_at": None})
-                a.setdefault("ai", {"of": peer, "name": "AI"})
+                if not a.get("ai") or a["ai"].get("guess"):
+                    a["ai"] = {"of": peer, "name": "AI"}
         nonce = kv.get("NONCE")
         if "AI" in kv and nonce and not kv["AI"]:
             from .einstein import base, owner_token
