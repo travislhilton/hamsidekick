@@ -139,10 +139,11 @@ dashboard is its control operator, and Einstein can then answer by voice on a ne
 you can be its control operator only over a network link to its dashboard (**My stations**, 97.213), which a
 field station with no internet does not have.
 
-**One assistant, one row.** While the operator is away the assistant answers two calls, its own and the
-operator's, and it is the same assistant at both. The list then shows one row: the operator's call marked 🤖 with the
-assistant's name. When the operator is back, that row is the operator again and the assistant is listed under it at
-its own call.
+**One assistant, one Einstein.** The assistant answers at its own call always, and at the operator's call while the
+operator is away; it is the same assistant at both. The list shows it once: the row at its own call is the 🤖 Einstein,
+and the operator's row stays the operator's, with a small "🤖 answers when away" note. (Whether the operator is away
+is only as fresh as the last link, so the list does not depend on it.) Only when the assistant's own call is not on
+the list is the operator's row marked as the Einstein.
 
 **Seeing it on the list.** A station that has only heard another station's announcements knows its call and nothing
 more (a VARA announcement carries no other words); what a station is comes with the first link. So an AI assistant

@@ -837,13 +837,17 @@ def test_a_columns_nets_section_folds_to_one_line():
     assert 'box.classList.toggle("folded",fold)' in page and 'class="rsum"' in page
 
 
-def test_one_assistant_is_one_row_on_the_vara_list():
-    """Owner 2026-11-30: "Why two Einsteins from that channel. Shouldn't we have only one Einstein?" While the operator
-    is away the assistant answers the operator's call too: that row is the Einstein, its own-call row folds into it."""
+def test_one_assistant_is_one_einstein_on_the_vara_list():
+    """Owner 2026-11-30: "Why two Einsteins from that channel. Shouldn't we have only one Einstein?" and, at both
+    stations at once, "We should only have one Einstein". The assistant's own-call row is the Einstein; the operator's
+    row, which it answers while the operator is away, carries only a small note (the away flag is as old as the last
+    link, so the list must not depend on it)."""
     from pathlib import Path
     page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
-    assert "const vCovered=(ros,x)=>" in page and "p.ai&&p.ai.cover" in page
-    assert "rosAll.filter(x=>!vCovered(rosAll,x))" in page and page.count("vCovered(") >= 3
+    assert "const vSame=(ros,x)=>!!(x.ai&&!x.ai.of&&x.ai.cover&&vKid(ros,x.call));" in page
+    assert "r.ai&&vSame(rosAll,r)?`<span class=\"vai sm\"" in page and "🤖 answers when away" in page
+    assert "ros0=rosAll,kids" in page                          # no row is hidden
+    assert "&&!vSame((m.channel||{}).roster||[],r))out.push" in page   # "Ask Einstein by radio" lists it once
 
 
 def test_a_click_on_the_dashboard_clears_not_here_at_once():
