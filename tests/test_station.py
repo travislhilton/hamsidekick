@@ -844,3 +844,14 @@ def test_one_assistant_is_one_row_on_the_vara_list():
     page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
     assert "const vCovered=(ros,x)=>" in page and "p.ai&&p.ai.cover" in page
     assert "rosAll.filter(x=>!vCovered(rosAll,x))" in page and page.count("vCovered(") >= 3
+
+
+def test_a_click_on_the_dashboard_clears_not_here_at_once():
+    """Owner 2026-11-30: sat down at the station, clicked, and the card went on saying they were not there until the
+    next minute's refresh. The heartbeat clears every "not here" on the page as it lands, VARA window open or not."""
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "const agAway=()=>" in page and "agAway()?2000:30000" in page
+    back = page[page.index("const agBack=()=>"):page.index("let agSeen=0")]
+    assert 'm.tx_ok=true;m.tx_why=""' in back and "renderRadios()" in back and "varaLoad().then(draw)" in back
+    assert "catch(()=>{agSeen=0})" in page                     # a heartbeat that failed is sent again at the next move
