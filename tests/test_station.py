@@ -835,3 +835,12 @@ def test_a_columns_nets_section_folds_to_one_line():
     page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
     assert 'data-rnfold="${esc(r.id)}"' in page and '"hamsidekick.rnetsfold."+r.id' in page
     assert 'box.classList.toggle("folded",fold)' in page and 'class="rsum"' in page
+
+
+def test_one_assistant_is_one_row_on_the_vara_list():
+    """Owner 2026-11-30: "Why two Einsteins from that channel. Shouldn't we have only one Einstein?" While the operator
+    is away the assistant answers the operator's call too: that row is the Einstein, its own-call row folds into it."""
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "const vCovered=(ros,x)=>" in page and "p.ai&&p.ai.cover" in page
+    assert "rosAll.filter(x=>!vCovered(rosAll,x))" in page and page.count("vCovered(") >= 3
