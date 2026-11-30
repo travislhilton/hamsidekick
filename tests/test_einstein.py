@@ -1238,7 +1238,7 @@ def test_an_ai_station_only_heard_announcing_is_shown_as_a_likely_ai_until_a_lin
     m._event("cq_heard", {"call": "K7ABC-7"})
     m._event("cq_heard", {"call": "K7ABC-5"})                    # -5 is not anyone's + 7
     ros = m.chan.load()["roster"]
-    assert ros["K7ABC-14"]["ai"] == {"of": "K7ABC-7", "name": "AI", "guess": True}
+    assert ros["K7ABC-14"]["ai"] == {"of": "K7ABC-7", "name": "Einstein", "guess": True}
     assert "ai" not in ros["K7ABC-7"] and "ai" not in ros["K7ABC-5"]
     row = next(r for r in m.chan.view()["roster"] if r["call"] == "K7ABC-14")
     assert row["ai"]["guess"] is True
@@ -1255,3 +1255,27 @@ def test_an_ai_station_only_heard_announcing_is_shown_as_a_likely_ai_until_a_lin
     m._event("handshake", {"peer": "N0CALL-9", "caps": ["+TEST"]})
     m._event("cq_heard", {"call": "N0CALL-9"})
     assert "ai" not in m.chan.load()["roster"]["N0CALL-9"]
+
+
+def test_an_ai_station_is_listed_by_its_name_not_as_ai(tmp_path):
+    """Owner 2026-11-30: "Instead of W9XYZ-14 announcing itself as W9XYZ-14 AI, it should be using the ... Einstein
+    name it has configured on the station"."""
+    st, rid, m, clk, e = _setup(tmp_path)
+    e.settings({"radio": rid, "on": True})
+    st.agent.cfg["name"] = "Tesla"
+    assert "+AI=W9XYZ-14:Tesla" in m._caps("W9XYZ-7")            # the operator's call says where it is and its name
+    m._event("handshake", {"peer": "K7ABC-7", "caps": ["+TEST", "+AI=K7ABC-14:MARIE_CURIE"]})
+    ros = m.chan.load()["roster"]
+    assert ros["K7ABC-14"]["ai"] == {"of": "K7ABC-7", "name": "Marie Curie"} and ros["K7ABC-7"]["einstein"] == "K7ABC-14"
+    m._event("handshake", {"peer": "N0CALL-7", "caps": ["+TEST", "+AI=N0CALL-14"]})     # an older station: no name
+    assert m.chan.load()["roster"]["N0CALL-14"]["ai"]["name"] == "AI"
+    m._event("handshake", {"peer": "N0CALL-7", "caps": ["+TEST", "+AI=N0CALL-14:EINSTEIN"]})   # ... after its update
+    assert m.chan.load()["roster"]["N0CALL-14"]["ai"]["name"] == "Einstein"
+    # only heard announcing: another of my own stations' assistant goes by my name for it; anyone else's by the default
+    m._event("cq_heard", {"call": "W9XYZ-8"})
+    m._event("cq_heard", {"call": "W9XYZ-15"})
+    m._event("cq_heard", {"call": "KX7ABC-3"})
+    m._event("cq_heard", {"call": "KX7ABC-10"})
+    ros = m.chan.load()["roster"]
+    assert ros["W9XYZ-15"]["ai"] == {"of": "W9XYZ-8", "name": "Tesla", "guess": True}
+    assert ros["KX7ABC-10"]["ai"]["name"] == "Einstein"

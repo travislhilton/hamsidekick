@@ -1168,11 +1168,14 @@ class Einstein:
     # ----- the link (called by the modem's channel, station/varachan.py) -----
     def handshake_caps(self, rid: str) -> str:
         """Words after Einstein's call in its HSK1 handshake (docs/VARA.md)."""
-        return f"+TEST +AI +OF={self.of(rid)} +NAME={re.sub(r'[^A-Za-z0-9]+', '_', self.name())[:20]}"
+        return f"+TEST +AI +OF={self.of(rid)} +NAME={self._caps_name()}"
 
     def parent_caps(self, rid: str) -> str:
         """Words the operator's own call adds while Einstein answers: where to find it."""
-        return f"+AI={self.call(rid)}" if self.answering(rid) else ""
+        return f"+AI={self.call(rid)}:{self._caps_name()}" if self.answering(rid) else ""
+
+    def _caps_name(self) -> str:
+        return re.sub(r"[^A-Za-z0-9]+", "_", self.name())[:20]
 
     def on_connected(self, rid, peer, link_id=None, cover: bool = False) -> str:
         """A station linked to Einstein's call (or, cover, to the operator's call while the operator is away): a new

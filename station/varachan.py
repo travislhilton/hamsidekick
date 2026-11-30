@@ -192,6 +192,8 @@ class Channel:
         link with it says what it is."""
         ros = d["roster"]
         for c, r in ros.items():
+            if (r.get("ai") or {}).get("guess") and r["ai"].get("name") == "AI":
+                r["ai"]["name"] = self._guess_name(c.partition("-")[0])       # guessed before it had a name
             if r.get("ai") or r.get("shook"):
                 continue
             b, _, n = c.partition("-")
@@ -199,7 +201,19 @@ class Channel:
                 continue
             p = f"{b}-{int(n) - 7}"
             if p in ros and not (ros[p].get("ai") or {}).get("of"):
-                r["ai"] = {"of": p, "name": "AI", "guess": True}
+                r["ai"] = {"of": p, "name": self._guess_name(b), "guess": True}
+
+    def _guess_name(self, b: str) -> str:
+        """The name shown for a guessed AI station until a link gives its own: another of the operator's own stations
+        (the same callsign) is called what this station calls its assistant; anyone else's, HAM Sidekick's default
+        name (owner 2026-11-30: "W9XYZ-14 AI" should be "W9XYZ-14 Einstein")."""
+        from .agent import DEFAULT_NAME
+        try:
+            if b == self.m.call().upper().partition("-")[0]:
+                return self.m.einstein().name() or DEFAULT_NAME
+        except Exception:  # noqa: BLE001
+            pass
+        return DEFAULT_NAME
 
     # ----- the operator's actions -----
     def _vara(self):
@@ -837,12 +851,15 @@ class Channel:
             r.pop("ai", None)                    # the operator is back at that call
         if kv.get("AI"):
             from .vara import CALL_RE
-            ac = kv["AI"].split(":")[0].upper()
+            ac, _, an = kv["AI"].partition(":")      # "+AI=<call>:<its name>" (the name since 2026-11-30)
+            ac, an = ac.upper(), an.replace("_", " ").strip().title()[:20]
             if CALL_RE.match(ac):
                 r["einstein"] = ac
                 a = d["roster"].setdefault(ac, {"call": ac, "first_at": self.clock(), "unread": 0, "heard_at": None})
                 if not a.get("ai") or a["ai"].get("guess"):
-                    a["ai"] = {"of": peer, "name": "AI"}
+                    a["ai"] = {"of": peer, "name": an or "AI"}
+                elif an and a["ai"].get("of") == peer:
+                    a["ai"]["name"] = an
         nonce = kv.get("NONCE")
         if "AI" in kv and nonce and not kv["AI"]:
             from .einstein import base, owner_token
