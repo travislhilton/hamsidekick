@@ -1014,8 +1014,10 @@ class Vara:
             elif k in ("ACK", "NAK") and len(w) >= 2:
                 self._receipt(k == "ACK", int(w[1]), " ".join(w[2:]))
             else:
+                self._log({"kind": "protocol", "why": f"unknown line: {line[:60]}"})    # kept: to find out afterwards
                 self._emit("protocol", {"why": f"unknown line: {line[:60]}"})
         except ValueError as e:
+            self._log({"kind": "protocol", "why": f"{e}: {line[:60]}"})
             self._emit("protocol", {"why": f"{e}: {line[:60]}"})
 
     def _finish(self, p: dict):

@@ -899,6 +899,10 @@ class Channel:
             r["ai"] = {"of": kv.get("OF") or None, "name": (kv.get("NAME") or "AI").replace("_", " ").title()}
             if "COVER" in kv:                    # an operator's own call, answered by its AI while the operator is away
                 r["ai"].update(cover=True, of=None)
+            elif "COVERS" not in kv:             # the assistant at its own call, not answering its operator's call:
+                p = d["roster"].get(kv.get("OF") or "")           # what an earlier link said about that call is over
+                if p is not None and (p.get("ai") or {}).get("cover"):
+                    p.pop("ai", None)
         elif (r.get("ai") or {}).get("cover"):
             r.pop("ai", None)                    # the operator is back at that call
         if kv.get("AI"):

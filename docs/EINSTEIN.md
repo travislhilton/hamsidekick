@@ -104,7 +104,9 @@ anything, and it needs nobody at its keyboard.
 1. Settings → Einstein & AI: the xAI key and your license class. The data radio's **Transmit** on, its frequency
    set, its VARA modem set up for chat.
 2. The radio's VARA panel → **Join the channel**, then **🤖 Einstein** → **Switch on**.
-3. Leave **While I am away, Einstein also answers calls to W9XYZ-7** ticked (it is, unless you untick it).
+3. Optional: tick **While I am away, Einstein also answers calls to W9XYZ-7** if field operators know only the
+   station's own call. It is off unless you tick it (2026-11-30): the assistant has a call of its own, W9XYZ-14, and
+   answers there always; give the field that call.
 4. Use a VHF/UHF data frequency (6 m or shorter): there Einstein may answer and announce itself with nobody
    present (97.221(b)). Tell the field which frequency, and VARA FM narrow or wide.
 5. Leave the PC on and signed in. After a restart of the PC or the station it answers again by itself; nobody
@@ -164,7 +166,7 @@ rule, with what is left to you and what is not settled, is in [PART97.md](PART97
   your station and names you as licensee and control operator; its call goes out every 10 minutes, and the station's call follows
   everything sent on a link, so each link ends with it (97.119).
 * **Automatic control only where allowed** (97.109(d), 97.221). With you at a dashboard (here, or at another of
-  your stations: see below) both calls answer. With you away, only Einstein answers (at its own call, and at yours unless you untick
+  your stations: see below) both calls answer. With you away, only Einstein answers (at its own call; at yours too only if you ticked
   *While I am away, Einstein also answers calls to …*), and only:
   * on 6 m and shorter where your class has data privileges: answers, and announces itself with your keep-alives;
   * in the HF automatic-control data segments of 97.221(b): answers and announces;

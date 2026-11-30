@@ -334,7 +334,7 @@ you chose is remembered. Each column shows:
   amateurs link to that call and ask it anything; it sends CHIRP files, the band plan, weather / HF conditions as an
   ICS-213, an ICS-205, an ICS-309, and takes notes for you (**✉ Notes**). **Serving the field** (owner 2026-11-28): a
   station at an EOC or shelter with internet answers operators in the field who have none; with you away Einstein also
-  answers calls to the station's own call (tick box in the 🤖 bar, on by default), says you are away and notes who
+  answers calls to the station's own call if you tick the box in the 🤖 bar (off unless ticked, since 2026-11-30), says you are away and notes who
   called, and a field station's own Einstein chat offers **📡 Ask Einstein at …** by radio when it has no internet;
   set-up for both ends in [EINSTEIN.md](EINSTEIN.md); how the rules are met, and your part as licensee, in
   [PART97.md](PART97.md). With you away it answers only where Part 97

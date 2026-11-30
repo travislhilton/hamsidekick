@@ -94,7 +94,7 @@ Code: `einstein.auto_control`, `bandplan.AUTO_DATA`. Test: `tests/test_einstein.
 
 ### Answering your own call while you are away
 
-With *While I am away, Einstein also answers calls to W9XYZ-7* ticked (the default), a station that links to
+With *While I am away, Einstein also answers calls to W9XYZ-7* ticked (it is off unless you tick it), a station that links to
 **your** call while nobody is at a dashboard is answered by the assistant instead of by silence.
 
 * It is the same automatic control as above: same places, same limits, same rule (97.221). It is not offered where

@@ -8,7 +8,7 @@ import pytest
 
 from station import einstein as E
 from station import forms, varalink, wx
-from tests.test_varachan import ChanVara, Clock, _drop
+from tests.test_varachan import ChanVara, Clock, _drop, _link
 from tests.test_varalink import _st
 
 
@@ -211,9 +211,17 @@ def test_away_einstein_also_answers_the_operators_own_call_for_field_stations(tm
     """Owner 2026-11-28: a station at an EOC with internet serves operators in the field who have none. They call the
     station by the call they know; with the operator away its Einstein answers there too."""
     st, rid, m, clk, e = _setup(tmp_path)
-    e.settings({"radio": rid, "on": True})                      # cover is on unless the operator unticks it
+    e.settings({"radio": rid, "on": True})
     v = m.vara
-    assert e.state(rid)["cover"] and e.state(rid)["of"] == "W9XYZ-7"
+    # Off unless the operator ticks it (owner 2026-11-30: the assistant has its own call; the operator's is the operator's)
+    assert not e.state(rid)["cover"] and not m.covers() and "+COVERS" not in m._caps("W9XYZ-14")
+    st.agent.sender.here = False
+    m.check()
+    assert v.st["calls"] == ["W9XYZ-14"]                        # away: only the assistant's own call answers
+    st.agent.sender.here = True
+    e.settings({"radio": rid, "cover": True})
+    assert e.state(rid)["cover"] and e.state(rid)["of"] == "W9XYZ-7" and "+COVERS" in m._caps("W9XYZ-14")
+    assert "+ID" in m._caps("W9XYZ-14")                         # the assistant's links carry the call line too
     st.agent.sender.here = False                                # nobody at any dashboard
     m.check()
     assert v.st["calls"] == ["W9XYZ-7", "W9XYZ-14"] and v.st["listening"]   # both calls answer, unattended
@@ -1304,3 +1312,25 @@ def test_a_station_licensed_abroad_gets_amateur_and_personal_talk_only(tmp_path)
     _ask(m, v, "K7ABC", "what is a good 2 m antenna?")
     assert _wait(lambda: getattr(model, "seen", None))
     assert "licensed outside the United States" not in model.seen[0]
+
+
+def test_a_link_to_the_assistant_says_whether_it_still_answers_its_operators_call(tmp_path):
+    """What an earlier link said about the operator's call ("its assistant answers here") ends when the assistant, at
+    its own call, no longer says +COVERS: the operator unticked it, or this build never did."""
+    st, rid, m, clk, e = _setup(tmp_path)
+    v = m.vara
+    m.act("join", {})
+    m._event("cq_heard", {"call": "K7ABC-7"})
+    m._event("cq_heard", {"call": "K7ABC-14"})
+    _link(m, v, "K7ABC-7")
+    m._event("handshake", {"peer": "K7ABC-7", "caps": ["+TEST", "+AI", "+OF=K7ABC-7", "+NAME=EINSTEIN", "+COVER", "+NONCE=AB"]})
+    _drop(m, v)
+    assert m.chan.load()["roster"]["K7ABC-7"]["ai"]["cover"]
+    _link(m, v, "K7ABC-14")
+    m._event("handshake", {"peer": "K7ABC-14", "caps": ["+TEST", "+ID", "+AI", "+OF=K7ABC-7", "+NAME=EINSTEIN", "+COVERS", "+NONCE=AB"]})
+    _drop(m, v)
+    assert m.chan.load()["roster"]["K7ABC-7"]["ai"]["cover"]                # it still does
+    _link(m, v, "K7ABC-14")
+    m._event("handshake", {"peer": "K7ABC-14", "caps": ["+TEST", "+ID", "+AI", "+OF=K7ABC-7", "+NAME=EINSTEIN", "+NONCE=AB"]})
+    _drop(m, v)
+    assert not m.chan.load()["roster"]["K7ABC-7"].get("ai")                 # no longer: that call is a person's again

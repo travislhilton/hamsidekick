@@ -842,7 +842,7 @@ class Einstein:
         tmp.replace(self.path)
 
     def rcfg(self, rid: str) -> dict:
-        return dict({"on": False, "call": None, "paused": None, "cover": True}, **(self.cfg["radios"].get(rid) or {}))
+        return dict({"on": False, "call": None, "paused": None, "cover": False}, **(self.cfg["radios"].get(rid) or {}))
 
     def share(self) -> dict:
         """What Einstein sends for PACK: the owner's choice (Settings → Einstein & AI), by default all but own files."""
@@ -1014,7 +1014,7 @@ class Einstein:
         except Exception:  # noqa: BLE001
             covers = False
         return {"on": rc["on"], "call": self.call(rid), "call_set": bool(rc.get("call")), "state": word, "why": why,
-                "cover": bool(rc.get("cover", True)), "covers": covers, "of": self.of(rid),
+                "cover": bool(rc.get("cover", False)), "covers": covers, "of": self.of(rid),
                 "announce": r["announce"], "answer": r["answer"], "can_on": self.can_switch_on(rid),
                 "unread": sum(1 for x in self.mail(rid) if not x.get("read")),
                 "linked": sorted(p for (r_, p) in list(self.sessions) if r_ == rid),
@@ -1168,7 +1168,8 @@ class Einstein:
     # ----- the link (called by the modem's channel, station/varachan.py) -----
     def handshake_caps(self, rid: str) -> str:
         """Words after Einstein's call in its HSK1 handshake (docs/VARA.md)."""
-        return f"+TEST +AI +OF={self.of(rid)} +NAME={self._caps_name()}"
+        from .vara import CAPS                   # what every HAM Sidekick link understands (+TEST, +ID), then its own
+        return f"{CAPS} +AI +OF={self.of(rid)} +NAME={self._caps_name()}"
 
     def parent_caps(self, rid: str) -> str:
         """Words the operator's own call adds while Einstein answers: where to find it."""

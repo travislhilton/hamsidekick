@@ -56,7 +56,7 @@ another SSID; VARA's `MYCALL` takes several calls, so both share one modem). Its
 `HSK1 W9XYZ-15 +TEST +AI +OF=W9XYZ-7 +NAME=Einstein +NONCE=<16 hex>`, and while it answers, the operator's own call
 says where to find it: `HSK1 W9XYZ-7 +TEST +AI=W9XYZ-15:EINSTEIN` (the call, then the name the operator gave it). Other stations list the AI station under its operator's.
 While the operator is away and the AI answers the operator's own call too, that call's handshake is the AI's with
-`+COVER`: `HSK1 W9XYZ-7 +TEST +AI +OF=W9XYZ-7 +NAME=Einstein +COVER +NONCE=<16 hex>`; the next handshake without it
+`+COVERS` on the assistant's own call says it also answers its operator's call while the operator is away; without it, what an earlier link said about that call is over. `+COVER`: `HSK1 W9XYZ-7 +TEST +AI +OF=W9XYZ-7 +NAME=Einstein +COVER +NONCE=<16 hex>`; the next handshake without it
 (the operator is back) makes the call a person's again.
 Two more header lines (ignored by a program that does not know them):
 

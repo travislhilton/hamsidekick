@@ -210,12 +210,14 @@ class Modem:
         return bool(calls) and all(str(c).upper() in mine for c in calls)
 
     def covers(self) -> bool:
-        """Einstein answers the operator's own call too while the operator is away (owner 2026-11-28: a field
+        """Off unless the operator ticks it (owner 2026-11-30: "Since W9XYZ-14 is doing the Einstein answering when
+        away I don't think W9XYZ-7 should"): Einstein answers at its own call; the operator's call is the operator's.
+        When ticked: Einstein answers the operator's own call too while the operator is away (owner 2026-11-28: a field
         station with no internet calls the EOC station by the call it knows and gets its Einstein). The same automatic
         control as its own call (97.221): data only, and only where the frequency allows it."""
         e = self.einstein()
         try:
-            return bool(e is not None and e.rcfg(self.rid).get("cover", True) and e.answering(self.rid)
+            return bool(e is not None and e.rcfg(self.rid).get("cover", False) and e.answering(self.rid)
                         and e.rules(self.rid)["answer"][0])
         except Exception:  # noqa: BLE001 - Einstein never widens permission by failing
             return False
@@ -347,7 +349,8 @@ class Modem:
             if self.einstein_local(local):
                 cover = str(local).upper() != e.call(self.rid).upper()
                 nonce = e.on_connected(self.rid, (self.vara.state().get("peer") or "") if self.vara else "", cover=cover)
-                return e.handshake_caps(self.rid) + (" +COVER" if cover else "") + f" +NONCE={nonce}"
+                also = " +COVERS" if not cover and self.covers() else ""   # at its own call: "I answer my operator's too"
+                return e.handshake_caps(self.rid) + (" +COVER" if cover else "") + also + f" +NONCE={nonce}"
             extra = e.parent_caps(self.rid)
             return CAPS + (" " + extra if extra else "")
         except Exception:  # noqa: BLE001
