@@ -123,3 +123,67 @@ def test_the_scan_keeps_to_the_operators_phone_privileges(tmp_path, monkeypatch)
     assert st.scan.view()["bands"]["40"]["from"] == 7.175 and st.scan.view()["license_class"] == "general"
     assert radio.freq / 1e6 >= 7.175 - 1e-9                                   # never parked below General phone
     assert st.radios["ic"]["scan"]["state"] != "conversation"
+
+
+class Ticking(Clock):
+    """Each look at the clock is 5 s later (the scan's own waits are real time; the airtime it measures is not)."""
+    def __call__(self):
+        self.t = self.t + timedelta(seconds=5)
+        return self.t
+
+
+def _parked_station(tmp_path, monkeypatch):
+    monkeypatch.setattr(scan, "SETTLE_S", 0)
+    monkeypatch.setattr(scan, "BANDS", {"40": (7.190, 7.210, "LSB")})
+    monkeypatch.setattr(scan.time, "sleep", lambda s: None)
+    radio, clock = Rig(freq=7_150_000, mode=0x00), Ticking(TUE.replace(hour=21, minute=30))
+    st = station(tmp_path, radio, clock, antenna="hf")
+    st.engines["partial"] = "fake"
+    st.scan.set_antenna("ic", {"name": "Inverted V", "bands": ["40"]})
+    st.scan.set_mode("ic", "on")
+    st.scan._begin("ic", st.scan._rig("ic"))
+    return st, radio, clock
+
+
+def test_a_signal_with_no_words_is_left_while_it_is_still_on_the_air_and_skipped(tmp_path, monkeypatch):
+    """Owner 2026-11-30: the scan sat on a clear data signal until it went quiet. A transmission still being
+    received, with nothing in its rough text, no longer holds the radio there."""
+    st, radio, clock = _parked_station(tmp_path, monkeypatch)
+    st.tx.append({"id": "d", "radio": "ic", "status": "live", "partial": "", "text": "",
+                  "start": (clock.t + timedelta(minutes=10)).isoformat(timespec="seconds")})   # begins once parked
+    assert st.scan.listen_on("ic", st.scan._rig("ic"), 7.200, "LSB", "signal") is False
+    show = st.radios["ic"]["scan"]
+    assert "no words" in show["say"] and "skipped for 30 min" in show["say"] and show["state"] != "conversation"
+    assert st.scan.skipped("ic", 7.200) and st.scan.skipped("ic", 7.203) and not st.scan.skipped("ic", 7.230)
+    assert st.scan.spots.ranked(21) == []                                 # not remembered as a conversation
+    st.scan.cycle("ic")                                                   # the next pass does not park there again
+    assert "nothing above the noise" in st.radios["ic"]["scan"]["say"]
+    clock.t = clock.t + timedelta(minutes=31)
+    assert not st.scan.skipped("ic", 7.200)                               # and it is tried again later
+
+
+def test_words_keep_the_scan_there_and_wordless_seconds_are_counted_fairly(tmp_path, monkeypatch):
+    st, radio, clock = _parked_station(tmp_path, monkeypatch)
+    now = clock.t
+    ago = (now - timedelta(seconds=40)).isoformat(timespec="seconds")
+    w = st.scan._wordless
+    assert w({"status": "live", "start": ago, "partial": "CQ CQ this is K7ABC"}, now) == 0     # someone is talking
+    assert w({"status": "live", "start": ago, "partial": "The"}, now) == 40
+    assert w({"status": "final", "noise": True, "text": "The.", "duration_s": 14.8}, now) == 14.8
+    assert w({"status": "final", "noise": False, "text": "K7ABC this is N0CALL", "duration_s": 9}, now) == 0
+    st.engines["partial"] = None                                          # no rough text: a long over is not judged early
+    assert w({"status": "live", "start": ago, "partial": ""}, now) == 0
+
+
+def test_a_conversation_that_turns_into_a_wordless_signal_is_left_but_not_skipped(tmp_path, monkeypatch):
+    st, radio, clock = _parked_station(tmp_path, monkeypatch)
+    t0 = clock.t
+    at = lambda sec: (t0 + timedelta(seconds=sec)).isoformat(timespec="seconds")
+    st.tx.append({"id": "a", "radio": "ic", "status": "final", "start": at(600), "noise": False, "duration_s": 8,
+                  "text": "K7ABC this is N0CALL good signal here", "callsigns": ["K7ABC"]})
+    for i in range(3):
+        st.tx.append({"id": f"n{i}", "radio": "ic", "status": "final", "start": at(620 + i), "noise": True,
+                      "duration_s": 25, "text": "The.", "callsigns": []})
+    assert st.scan.listen_on("ic", st.scan._rig("ic"), 7.200, "LSB", "signal") is True
+    assert "no words now" in st.radios["ic"]["scan"]["say"]
+    assert not st.scan.skipped("ic", 7.200) and st.scan.spots.ranked(21)   # it was a conversation: remembered

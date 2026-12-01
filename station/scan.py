@@ -15,6 +15,9 @@ How one cycle works (receive only; the only CAT commands are set frequency/mode 
      STEP_KHZ steps reading the S-meter; anything SIGNAL_OVER counts above the band's noise floor is a candidate.
   3. Park on each candidate (strongest first) for DWELL_S with the radio listening; speech transcribed there (not
      noise) = a conversation: stay while it goes on (quiet for STAY_QUIET_S ends it), and remember the spot.
+     A signal that gives no words (a data mode, a digital voice, a carrier: NOT_SPEECH_S of it) is left at once, even
+     while it is still on the air, and that frequency is skipped for SKIP_MIN (owner 2026-11-30: the scan sat on a
+     clear data signal until it went quiet, because a transmission still being received held it there).
 The operator's own tuning wins: a frequency the scan did not set ends scanning for HOLD_MIN. Spots are kept in
 data/scan_spots.json (never committed): frequency, mode, band, hours and weekdays heard, count, last heard, calls.
 """
@@ -44,6 +47,9 @@ SETTLE_S = 0.25
 SIGNAL_OVER = 26          # S-meter counts above the floor (about 2 S-units) = worth a listen
 DWELL_S = 30
 STAY_QUIET_S = 120
+NOT_SPEECH_S = 20         # this much signal with no words on a parked frequency = not a voice contact (data, a carrier)
+LOST_S = 60               # the same once a conversation was found there (a weak station's overs give no words either)
+SKIP_MIN = 30             # a frequency left as "no words" is not tried again for this long
 CANDIDATES = 4
 PRE_NET_MIN = 5
 QUIET_MIN = 3
@@ -159,6 +165,7 @@ class Scanner:
         self.cfg.setdefault("radios", {})
         self.spots = Spots(station.data / "scan_spots.json")
         self.state: dict[str, dict] = {}
+        self.skip: dict[str, dict[float, datetime]] = {}   # radio -> {frequency: not tried again before}
         self.lock = threading.Lock()
         self.stop_ev = threading.Event()
         for rid in station.radios:
@@ -394,8 +401,9 @@ class Scanner:
                 time.sleep(SETTLE_S)
                 levels.append((round(f, 4), rig.smeter()))
                 f += STEP_KHZ / 1000
+                tries = [t for t in tries if not self.skipped(rid, t[0])]
             tries += [(f, v, "signal") for f, v in candidates(levels)
-                      if all(abs(f - t[0]) > 0.004 for t in tries)]
+                      if all(abs(f - t[0]) > 0.004 for t in tries) and not self.skipped(rid, f)]
             s["last_sweep"] = {"band": b, "floor": statistics.median(v for _, v in levels) if levels else None,
                                "peaks": len(tries)}
         finally:
@@ -409,8 +417,39 @@ class Scanner:
             if self.listen_on(rid, rig, f, mode, why):
                 return                                              # a conversation ran its course: new cycle
 
+    def skipped(self, rid, f) -> bool:
+        """A signal with no words was heard on f (within 4 kHz) in the last SKIP_MIN."""
+        now, sk = self.st.clock(), self.skip.get(rid) or {}
+        for g in [g for g, until in sk.items() if until <= now]:
+            sk.pop(g)
+        return any(abs(g - f) <= 0.004 for g in sk)
+
+    def _wordless(self, t, now) -> float:
+        """Seconds of signal in this transmission that gave no words. One still being received counts by its age
+        once the rough text shows nothing (with no rough text engine, only past LOST_S: its words are not known yet)."""
+        if t.get("status") == "final":
+            said = not t.get("noise") and len((t.get("text") or "").split()) >= 3
+            return 0.0 if said else float(t.get("duration_s") or 0)
+        if len((t.get("partial") or "").split()) >= 3:
+            return 0.0
+        try:
+            age = (now - datetime.fromisoformat(t["start"])).total_seconds()
+        except (KeyError, ValueError, TypeError):
+            return 0.0
+        rough = bool((getattr(self.st, "engines", None) or {}).get("partial"))
+        return max(0.0, age) if rough or age >= LOST_S else 0.0
+
+    def _no_words(self, rid, f, mode, found) -> bool:
+        if not found:
+            self.skip.setdefault(rid, {})[round(f, 4)] = self.st.clock() + timedelta(minutes=SKIP_MIN)
+        self._show(rid, state="sweeping", freq=round(f, 4), mode=mode,
+                   say=(f"{f:.3f} {mode}: the signal there has no words now; moving on" if found else
+                        f"{f:.3f} {mode}: a signal with no words (data?); skipped for {SKIP_MIN} min"))
+        return found
+
     def listen_on(self, rid, rig, f, mode, why) -> bool:
-        """Park on f for DWELL_S; a conversation (speech transcribed, not noise) keeps it there and is remembered."""
+        """Park on f for DWELL_S; a conversation (speech transcribed, not noise) keeps it there and is remembered.
+        A signal that gives no words is left without waiting for it to end."""
         r = self.st.radios[rid]
         if r.get("paused") and r.get("paused_by") != "operator":     # the schedule paused it after a net
             self.st.set_paused(rid, False, by="scan")
@@ -428,6 +467,9 @@ class Scanner:
                      and str(t.get("start") or "") >= parked.isoformat(timespec="seconds")]
             talk = [t for t in heard if t.get("status") == "final" and not t.get("noise")
                     and len((t.get("text") or "").split()) >= 3]
+            now = self.st.clock()
+            since = max((t["start"] for t in talk), default="")
+            dead = sum(self._wordless(t, now) for t in heard if str(t.get("start") or "") > since)
             if talk:
                 newest = max(datetime.fromisoformat(t["start"]) for t in talk)
                 if not found:
@@ -439,8 +481,12 @@ class Scanner:
                     cs = sorted({c for t in talk for c in (t.get("callsigns") or [])})
                     self._show(rid, state="conversation", freq=round(f, 4), mode=mode,
                                say=f"Conversation on {f:.3f} {mode}" + (f": {', '.join(cs[:4])}" if cs else ""))
+                if dead >= LOST_S:
+                    return self._no_words(rid, f, mode, True)
                 if self.st.clock() - last > timedelta(seconds=STAY_QUIET_S):
                     return True
+            elif dead >= NOT_SPEECH_S:
+                return self._no_words(rid, f, mode, found)
             elif time.monotonic() > end and not any(t.get("status") != "final" for t in heard):
                 return found
             time.sleep(1)

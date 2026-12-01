@@ -621,7 +621,12 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   privileges (Settings → Einstein & AI → Station agent → license class; a General scans 3.800–4.000, 7.175–7.300, 14.225–14.350,
   21.275–21.450, and all of 160/17/12 m and 28.300–28.850) — in 3 kHz steps reading the S-meter, parks on
   anything about 2 S-units over the noise for 30 s, and stays while speech is transcribed there (until 2 minutes
-  quiet). Frequencies with conversations are **remembered** (hours, days, count, calls heard; Pin or Hide them) in
+  quiet). **A signal with no words is left at once** (2026-11-30): a data mode, a digital voice or a carrier can be
+  strong and clear and still give nothing to write down, so after 20 seconds of signal with no words the scan moves
+  to the next frequency without waiting for the signal to end, says so on the card ("a signal with no words
+  (data?); skipped for 30 min"), and does not try that frequency (within 4 kHz) again for 30 minutes. Where a
+  conversation was already heard, it takes a minute of wordless signal, since a weak station's overs give no words
+  either; that frequency is not skipped. Frequencies with conversations are **remembered** (hours, days, count, calls heard; Pin or Hide them) in
   `data\scan_spots.json`. Turning the dial yourself pauses the scan for 30 minutes; when it stops, the radio goes
   back to where it was. Receive only: the only CAT commands are frequency, mode and the S-meter read.
 - **Einstein, the station agent (Draft mode)**: an optional AI operator's assistant. Its own two-sided card (using it; its card, sending, set up) opens from **Help → Einstein, the AI assistant**, **Settings → Einstein & AI → Station agent → Einstein card**, from **Card** on Einstein's card, or at `/help/sidekick`; the PDF is `docs/HAM_Sidekick_Assistant_Quick_Reference_Card.pdf`. Its on-air name is yours to
