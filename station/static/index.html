@@ -388,6 +388,8 @@ input.up,.dbody input.up{text-transform:uppercase}
 .abox{flex:none}
 .alertb{border:2px solid var(--warnc);background:var(--warnbg);border-radius:10px;padding:10px 12px;margin-bottom:8px}
 .alertb.ready,.alertb.already{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--panel))}
+.astrip.aud,.astrip.data{background:var(--warnbg);border-bottom-color:var(--warnc)}.alertb.aud,.alertb.data{border-color:var(--warnc);background:var(--warnbg)}
+.alertb .aaud{margin:6px 0;font-size:15px}.alertb .ah.slim{font-size:14px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.alertb.already:not(.aud){border-width:1px;padding:6px 10px}
 .alertb .ah{font-size:16px}.alertb .am{margin:4px 0;font-size:15px}.alertb .aopen{font-size:13px;margin:4px 0}
 .alertb .abtn{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.alertb .abtn button{padding:6px 12px}.alertb .chimeb{margin-left:auto}
 @media (prefers-reduced-motion:no-preference){.alertb.due.soon{animation:alertpulse 2s ease-in-out 3}}
@@ -4062,23 +4064,28 @@ function notify(a){if(canNotify()&&Notification.permission==="granted"){try{new 
 function alertWhen(a){return a.phase==="started"?`started at ${hhmm(a.start)}`:a.minutes<=1?`starts in 1 minute (${hhmm(a.start)})`:`starts in ${a.minutes} min (${hhmm(a.start)})`}
 function alertBody(a){
   const f=a.freq_mhz?mhz(a.freq_mhz,a.mode):"";
-  const msg=a.state==="already"?`Radio already on <b>${f}</b> — ready.`:a.state==="ready"?`Radio set${f?" to <b>"+f+"</b>":""} — ready.`
+  const rdy=a.audio?".":" — ready.";
+  const msg=a.state==="already"?`Radio already on <b>${f}</b>${rdy}`:a.state==="ready"?`Radio set${f?" to <b>"+f+"</b>":""}${rdy}`
     :f?`Set <b>${esc(a.radio_name)}</b> to <b>${f}</b>${a.radio_freq_mhz?` <span class="muted">(logged now: ${mhz(a.radio_freq_mhz,a.radio_mode)})</span>`:""}.`:`Get <b>${esc(a.radio_name)}</b> ready.`;
   const o=a.open||{},parts=[["urgent","urgent"],["announcements","announcement"],["upcoming","coming up"],["actions","open action"],["traffic","traffic"]].filter(([k])=>o[k]).map(([k,l])=>`${o[k]} ${l}${o[k]>1&&!l.endsWith("up")?"s":""}`);
   const ro=parts.length?`<div class="aopen">Still open: ${parts.join(" · ")} <button class="linkish" data-goto="open" data-net="${esc(a.id)}">Read-out for net control ›</button></div>`
     :a.phase==="started"?`<div class="aopen muted">Nothing still open from earlier times. <button class="linkish" data-mins="${esc(a.key)}">Minutes ›</button></div>`:"";
+  const aud=a.audio?`<div class="aaud">⚠ <b>No audio from ${esc(a.radio_name)}.</b> ${esc(a.audio.say)}${a.audio.kind==="input"?"":` <button data-level="${esc(a.radio)}">Set level…</button>`}</div>`:"";
+  if(a.state==="data")return `<div class="ah"><b>⏰ ${esc(a.name)}</b> ${alertWhen(a)}</div><div class="am"><b>${esc(a.radio_name)}</b> is a data radio (Winlink / VARA): it is not retuned and its nets are not recorded. To record this net, move it to a voice radio in <b>Nets</b>.</div><div class="abtn"><button class="primary" data-alert="${esc(a.key)}" data-act="dismiss">OK</button> <button data-alert="${esc(a.key)}" data-act="skip">Skip this net</button></div>`;
+  if(a.state==="already"&&!a.audio)return `<div class="ah slim"><span><b>⏰ ${esc(a.name)}</b> ${alertWhen(a)}${a.moved?" · moved":""} · radio already on <b>${f}</b>, ready</span> <button class="linkish" data-alert="${esc(a.key)}" data-act="dismiss">OK</button> <button class="linkish" data-alert="${esc(a.key)}" data-act="skip" title="Do not record this net today">Skip this net</button></div>${ro}`;
   const btns=a.state==="due"?`<button class="primary" data-alert="${esc(a.key)}" data-act="ready">Radio is set</button> <button data-alert="${esc(a.key)}" data-act="snooze">Remind me in 1 min</button> <button data-alert="${esc(a.key)}" data-act="skip">Skip this net</button>`
     :`<button class="primary" data-alert="${esc(a.key)}" data-act="dismiss">OK</button> <button data-alert="${esc(a.key)}" data-act="skip">Skip this net</button>`;
-  return `<div class="ah"><b>⏰ ${esc(a.name)}</b> ${alertWhen(a)}${a.moved?" · moved":""}${a.note?" · "+esc(a.note):""}</div><div class="am">${msg}</div>${ro}<div class="abtn">${btns} <button class="quiet chimeb" data-chime title="${CHIME?"Chime on: click to mute":"Chime muted: click to turn on"}" aria-label="${CHIME?"Mute the chime":"Turn the chime on"}">${CHIME?"🔔":"🔕"}</button></div>`}
+  return `<div class="ah"><b>⏰ ${esc(a.name)}</b> ${alertWhen(a)}${a.moved?" · moved":""}${a.note?" · "+esc(a.note):""}</div><div class="am">${msg}</div>${aud}${ro}<div class="abtn">${btns} <button class="quiet chimeb" data-chime title="${CHIME?"Chime on: click to mute":"Chime muted: click to turn on"}" aria-label="${CHIME?"Mute the chime":"Turn the chime on"}">${CHIME?"🔔":"🔕"}</button></div>`}
 function renderAlerts(){
   const list=S.alerts||[];
-  $("alerts").innerHTML=list.map(a=>`<button class="astrip ${a.state}" data-ar="${esc(a.radio)}">⏰ <b>${esc(a.name)}</b> ${alertWhen(a)} on ${esc(a.radio_name)}${a.state==="due"&&a.freq_mhz?" · set "+mhz(a.freq_mhz,a.mode):a.state!=="due"?" · ready":""} ›</button>`).join("");
+  $("alerts").innerHTML=list.map(a=>`<button class="astrip ${a.state}${a.audio?" aud":""}" data-ar="${esc(a.radio)}">⏰ <b>${esc(a.name)}</b> ${alertWhen(a)} on ${esc(a.radio_name)}${a.state==="data"?" · a data radio: not recorded":a.audio?" · no audio from the radio":a.state==="due"&&a.freq_mhz?" · set "+mhz(a.freq_mhz,a.mode):a.state!=="due"?" · ready":""} ›</button>`).join("");
   for(const r of S.radios){const box=document.getElementById("ab-"+r.id);if(!box)continue;const mine=list.filter(a=>a.radio===r.id);
-    box.innerHTML=mine.map(a=>`<div class="alertb ${a.state} ${a.phase}" role="status">${alertBody(a)}</div>`).join("");box.hidden=!mine.length}
-  const fresh=list.filter(a=>a.state==="due"&&a.phase==="soon"&&!SEEN_ALERTS.has(a.key));
+    box.innerHTML=mine.map(a=>`<div class="alertb ${a.state} ${a.phase}${a.audio?" aud":""}" role="status">${alertBody(a)}</div>`).join("");box.hidden=!mine.length}
+  const ask=a=>a.state==="due"||!!a.audio,ak=a=>a.key+(a.audio?"|audio":"");   // asks something of the operator
+  const fresh=list.filter(a=>ask(a)&&a.phase==="soon"&&!SEEN_ALERTS.has(ak(a)));
   if(fresh.length){chime();fresh.forEach(notify)}
-  SEEN_ALERTS.clear();list.filter(a=>a.state==="due").forEach(a=>SEEN_ALERTS.add(a.key));
-  const due=list.find(a=>a.state==="due");
+  SEEN_ALERTS.clear();list.filter(ask).forEach(a=>SEEN_ALERTS.add(ak(a)));
+  const due=list.find(ask);
   clearInterval(FLASH);document.title=BASE_TITLE;
   if(due){let on=false;FLASH=setInterval(()=>{on=!on;document.title=on?`⏰ ${due.name} ${due.phase==="started"?"now":"in "+due.minutes+" min"}`:BASE_TITLE},1000)}
 }
@@ -4106,7 +4113,7 @@ async function openScan(rid,v){
   try{v=v||await api("/api/scan")}catch(e){alert(e.message);return}
   const rc=v.radios[rid]||{},ant=rc.antenna||{},r=S.radios.find(x=>x.id===rid)||{};
   $("scanBody").innerHTML=`<h3>Scan on ${esc(r.name||rid)}</h3>
-   <p class="small muted">Between nets the station sweeps the HF phone bands open at this hour (on the bands your antenna works on), parks on signals above the noise, and keeps listening while there's a conversation. A signal with no words (data, digital voice) is left after 20 seconds and skipped for 30 minutes. <b>Find another ›</b> on the radio's scan line leaves the frequency it is parked on and looks for the next conversation. A net always comes first; turning the dial yourself pauses the scan for 30 minutes. Receive only.</p>
+   <p class="small muted">Between nets the station sweeps the HF phone bands open at this hour (on the bands your antenna works on), parks on signals above the noise, and keeps listening while there's a conversation. A signal with no words (data, digital voice) is left after 20 seconds and skipped for 30 minutes. <b>Find another ›</b> on the radio's scan line leaves the frequency it is parked on and looks for the next conversation. A net always comes first; turning the dial yourself pauses the scan for 30 minutes. Receive only. <a href="/help/scan" target="_blank" rel="noopener">HF scan card</a></p>
    <label>Antenna <input id="scAnt" value="${esc(ant.name||"")}" maxlength="40" placeholder="Inverted V"></label>
    <div class="bands small">Works on: ${Object.keys(v.bands).map(b=>`<label><input type="checkbox" data-scb="${b}"${(ant.bands||[]).includes(b)?" checked":""}>${b} m</label>`).join("")}</div>
    <p class="small">${v.license_class?`Scans ${esc(v.license_class[0].toUpperCase()+v.license_class.slice(1))} phone only: ${Object.entries(v.bands).map(([b,x])=>`${b} m ${Number(x.from).toFixed(3)}–${Number(x.to).toFixed(3)}`).join(" · ")}`:"License class not set (Settings → Einstein & AI → Station agent): scans the whole phone segment of each band."}</p>

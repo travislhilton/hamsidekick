@@ -9,7 +9,12 @@ dashboard shows "Tuesday Net starts at 19:00 on FTM-150R: set it to 146.940 MHz 
 The alert is the station's, not one browser's: an answer on any screen (PC or phone) clears it on all of them
 (event "alerts"). It stays up from `alert_min` before the start to STAY_MIN after it, so net control sees the
 "still open" read-out as the net opens. Answers are kept in data/alerts.json (a restart keeps a skip).
-When the radio's logged frequency already matches, it says so ("already") instead of asking.
+When the radio's logged frequency already matches, it says so ("already") instead of asking: one quiet line.
+A net put on a data radio (Used for: Winlink / VARA) asks for nothing to be tuned ("data"): that radio stays where
+its modem needs it and its nets are not recorded, so the alert says to move the net to a voice radio.
+No audio from the radio ("audio": its sound input is missing, or the silence watch in station/silence.py says it is
+off, asleep or unplugged) is said in the alert whatever its state, with what to check, since a radio on the right
+frequency that gives no sound records nothing (owner 2026-11-30).
 """
 import json
 import os
@@ -30,6 +35,10 @@ def text_of(a: dict) -> str:
     """What a system notification says."""
     when = f"starts at {a['start'][11:16]}" if a["phase"] == "soon" else f"started at {a['start'][11:16]}"
     s = f"{a['name']} {when} on {a['radio_name']}"
+    if a["state"] == "data":
+        return s + ": a data radio (Winlink / VARA), not retuned and not recorded. Move the net to a voice radio"
+    if a.get("audio"):
+        return s + ": no audio from the radio. " + a["audio"]["say"]
     if a["state"] == "already" or a["state"] == "ready":
         return s + (f": radio on {a['freq_mhz']:.3f} MHz, ready" if a.get("freq_mhz") else ": ready")
     if a.get("freq_mhz"):
@@ -110,11 +119,21 @@ class Alerts:
                 on = bool(f and r.get("freq_mhz") and abs(f - r["freq_mhz"]) < 0.0005
                           and (not mode or mode == r.get("mode")))
                 from .schedule import item
+                data = r.get("role") == "winlink"
+                audio = None
+                if not data and not r.get("paused"):
+                    sil = r.get("silent") or {}
+                    if r.get("error"):
+                        audio = {"kind": "input", "say": str(r["error"])}
+                    elif sil.get("kind") in ("off", "dead"):
+                        audio = {"kind": sil["kind"], "say": sil.get("say") or "Check the radio's power, volume and cable."}
                 a = item(n, o) | {"radio_name": r.get("name") or on_radio(n, o), "alert_min": lead,
                                   "radio_freq_mhz": r.get("freq_mhz"), "radio_mode": r.get("mode"),
                                   "phase": "soon" if at < s else "started",
                                   "minutes": max(0, int((s - at).total_seconds() + 59) // 60),
-                                  "state": "ready" if key in self.state["ready"] else "already" if on else "due",
+                                  "state": "data" if data else "ready" if key in self.state["ready"]
+                                  else "already" if on else "due",
+                                  "audio": audio,
                                   "open": self._open_counts(n["id"], at)}
                 a["text"] = text_of(a)
                 out.append(a)
@@ -124,7 +143,7 @@ class Alerts:
         """Every second: publish the alerts when what they say changes (a new one, a minute less, an answer)."""
         with self.lock:
             cur = self.active(at)
-            sig = [(a["key"], a["state"], a["phase"], a["minutes"]) for a in cur]
+            sig = [(a["key"], a["state"], a["phase"], a["minutes"], (a.get("audio") or {}).get("kind")) for a in cur]
             if sig != self._sig:
                 self._sig, self.last = sig, cur
                 self.st.bus.publish("alerts", {"alerts": cur})

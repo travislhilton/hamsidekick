@@ -1,5 +1,5 @@
 """The reference cards (station/static/card.html, sidekick_card.html, conversation_card.html, vara_card.html,
-bandplan_card.html, adhoc_card.html, digitalvoice_card.html) as a list of steps and table rows.
+bandplan_card.html, adhoc_card.html, digitalvoice_card.html, scan_card.html) as a list of steps and table rows.
 
 The operator walkthrough (tools/operator_walkthrough.py) follows these in card order, and tests/test_card_in_sync.py
 fails when a card changes without the walkthrough being looked at again: each item carries a short hash of its text.
@@ -15,7 +15,7 @@ STATIC = Path(__file__).resolve().parent.parent.parent / "station" / "static"
 CARDS = {"station": STATIC / "card.html", "sidekick": STATIC / "sidekick_card.html",
          "conversation": STATIC / "conversation_card.html", "vara": STATIC / "vara_card.html",
          "bandplan": STATIC / "bandplan_card.html", "adhoc": STATIC / "adhoc_card.html",
-         "digital": STATIC / "digitalvoice_card.html"}
+         "digital": STATIC / "digitalvoice_card.html", "scan": STATIC / "scan_card.html"}
 
 
 def clean(t: str) -> str:
@@ -70,7 +70,9 @@ ADHOC_PARTS = (("what the arrl", "open"), ("reading", "read"), ("a ·", "reserve
                ("c ·", "chirp"))
 DIGITAL_PARTS = (("radio type", "type"), ("a ·", "audio"), ("b ·", "find"), ("c ·", "add"), ("what goes", "access"),
                  ("d ·", "net"), ("when something", "wrong"))
-PARTS = {"conversation": CONVERSATION_PARTS, "vara": VARA_PARTS, "bandplan": BANDPLAN_PARTS, "adhoc": ADHOC_PARTS, "digital": DIGITAL_PARTS}
+SCAN_PARTS = (("what it needs", "needs"), ("a ·", "on"), ("scan off", "modes"), ("b ·", "pass"), ("the scan line", "line"),
+              ("c ·", "steer"), ("d ·", "spots"), ("when something", "wrong"))
+PARTS = {"scan": SCAN_PARTS, "conversation": CONVERSATION_PARTS, "vara": VARA_PARTS, "bandplan": BANDPLAN_PARTS, "adhoc": ADHOC_PARTS, "digital": DIGITAL_PARTS}
 
 
 def _group(part: str, table) -> str:

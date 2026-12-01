@@ -292,3 +292,48 @@ def test_stop_and_start_over_the_api(tmp_path):
         assert not r["stopped"] and not r["paused"]
     finally:
         httpd.shutdown()
+
+
+def test_a_net_on_a_data_radio_asks_for_nothing_to_be_tuned(tmp_path):
+    """Owner 2026-11-30: the alert asked to retune a VARA radio for a net put on it. A data radio stays where its
+    modem needs it and its nets are not recorded: the alert says so, and "Radio is set" changes nothing."""
+    st, clock = make(tmp_path, SUN.replace(hour=18, minute=56))
+    st.radios["ftm"]["role"] = "winlink"
+    st.nets.tick()
+    (a,) = st.nets.alerts.last
+    assert a["state"] == "data" and "data radio" in a["text"] and "set it to" not in a["text"]
+    before = st.radios["ftm"]["freq_mhz"]
+    st.nets.alerts.act(a["key"], "ready")
+    assert st.radios["ftm"]["freq_mhz"] == before
+
+
+def test_no_audio_from_the_radio_is_said_even_when_the_frequency_is_right(tmp_path):
+    st, clock = make(tmp_path, SUN.replace(hour=18, minute=56))
+    q = st.bus.subscribe()
+    st.set_radio("ftm", 146.94, "FM")
+    st.nets.tick()
+    (a,) = st.nets.alerts.last
+    assert a["state"] == "already" and a["audio"] is None
+    st.radios["ftm"]["silent"] = {"kind": "off", "since": 0, "say": "The radio seems to be OFF or asleep."}
+    st.nets.tick()                                                                # every screen hears of it at once
+    (a,) = drain(q, "alerts")[-1]["alerts"]
+    assert a["audio"]["kind"] == "off" and "no audio from the radio" in a["text"] and "OFF or asleep" in a["text"]
+    st.radios["ftm"]["silent"] = {"kind": "quiet", "since": 0, "say": "nothing heard"}   # a quiet frequency is not "no audio"
+    st.nets.tick()
+    assert st.nets.alerts.last[0]["audio"] is None
+    st.radios["ftm"]["error"] = "Its sound input 'NET-REC' is not there"
+    st.nets.tick()
+    assert st.nets.alerts.last[0]["audio"]["kind"] == "input"
+    st.radios["ftm"]["paused"] = True                                              # paused: nothing is measured, nothing said
+    st.nets.alerts._sig = None
+    st.nets.tick()
+    assert st.nets.alerts.last[0]["audio"] is None
+
+
+def test_the_dashboard_shows_the_three_alert_cases():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'if(a.state==="data")return' in page and "is a data radio (Winlink / VARA): it is not retuned" in page
+    assert 'if(a.state==="already"&&!a.audio)return `<div class="ah slim">' in page      # one quiet line, no question
+    assert '<b>No audio from ${esc(a.radio_name)}.</b> ${esc(a.audio.say)}' in page and 'data-level="${esc(a.radio)}">Set level…' in page
+    assert 'const ask=a=>a.state==="due"||!!a.audio' in page                               # chimes for it once

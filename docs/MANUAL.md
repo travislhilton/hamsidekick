@@ -629,7 +629,8 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   either; that frequency is not skipped. **Find another ›** on the scan line (shown while the scan is parked on a
   signal or a conversation) leaves that frequency and goes on to the next one: what was recorded stays in the log,
   the spot stays remembered, and the frequency is not tried again for 30 minutes. Frequencies with conversations are **remembered** (hours, days, count, calls heard; Pin or Hide them) in
-  `data\scan_spots.json`. Turning the dial yourself pauses the scan for 30 minutes; when it stops, the radio goes
+  `data\scan_spots.json`. The scan has its own two-sided card (**Help → HF scan**, the link in the scan box, or
+  `/help/scan`; `docs/HAM_Sidekick_HF_Scan_Quick_Reference_Card.pdf`). Turning the dial yourself pauses the scan for 30 minutes; when it stops, the radio goes
   back to where it was. Receive only: the only CAT commands are frequency, mode and the S-meter read.
 - **Einstein, the station agent (Draft mode)**: an optional AI operator's assistant. Its own two-sided card (using it; its card, sending, set up) opens from **Help → Einstein, the AI assistant**, **Settings → Einstein & AI → Station agent → Einstein card**, from **Card** on Einstein's card, or at `/help/sidekick`; the PDF is `docs/HAM_Sidekick_Assistant_Quick_Reference_Card.pdf`. Its on-air name is yours to
   choose (**Settings → Einstein & AI → Station agent → On-air name**, default **Einstein**); a name that is a phonetic-alphabet word
@@ -776,7 +777,14 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   and a strip under the header on every open dashboard: "Tuesday Net starts in 5 min (19:00): set FTM-150R to
   146.940 MHz FM", with what is still open for that net. **Radio is set** (also logs the radio at that frequency and
   mode, like Change), **Remind me in 1 min**, **Skip this net** (a radio that listens only during nets then stays
-  paused for it). If the radio is already logged on that frequency it says **Radio already on 146.940 — ready**. It
+  paused for it). If the radio is already logged on that frequency it asks nothing: one quiet green line,
+  "radio already on 146.940 MHz FM, ready", with **OK** and **Skip this net** (2026-11-30). **No audio from the
+  radio** is said in the alert whatever the frequency: when the radio's sound input is missing, or the station's
+  silence watch finds the radio off, asleep or unplugged, the alert turns yellow, chimes once, and says what to
+  check (power, volume, cable) with **Set level…** beside it, since a radio on the right frequency that gives no
+  sound records nothing. A quiet frequency with the squelch closed is not "no audio". **A net put on a data radio**
+  (Used for: Winlink / VARA) never asks for that radio to be retuned: the alert says the radio is a data radio, that
+  the net is not recorded there, and to move the net to a voice radio in Nets. It
   stays up until 10 minutes after the start. A chime plays (🔔 on the banner or Settings mutes it, remembered per
   browser) and the tab title blinks. On the station PC itself (`http://localhost:8091`) **Settings → Allow
   notifications** also shows it as a Windows notification; browsers allow that only on localhost or https, so on a
