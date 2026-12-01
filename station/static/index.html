@@ -4106,7 +4106,7 @@ async function openScan(rid,v){
   try{v=v||await api("/api/scan")}catch(e){alert(e.message);return}
   const rc=v.radios[rid]||{},ant=rc.antenna||{},r=S.radios.find(x=>x.id===rid)||{};
   $("scanBody").innerHTML=`<h3>Scan on ${esc(r.name||rid)}</h3>
-   <p class="small muted">Between nets the station sweeps the HF phone bands open at this hour (on the bands your antenna works on), parks on signals above the noise, and keeps listening while there's a conversation. A net always comes first; turning the dial yourself pauses the scan for 30 minutes. Receive only.</p>
+   <p class="small muted">Between nets the station sweeps the HF phone bands open at this hour (on the bands your antenna works on), parks on signals above the noise, and keeps listening while there's a conversation. A signal with no words (data, digital voice) is left after 20 seconds and skipped for 30 minutes. <b>Find another ›</b> on the radio's scan line leaves the frequency it is parked on and looks for the next conversation. A net always comes first; turning the dial yourself pauses the scan for 30 minutes. Receive only.</p>
    <label>Antenna <input id="scAnt" value="${esc(ant.name||"")}" maxlength="40" placeholder="Inverted V"></label>
    <div class="bands small">Works on: ${Object.keys(v.bands).map(b=>`<label><input type="checkbox" data-scb="${b}"${(ant.bands||[]).includes(b)?" checked":""}>${b} m</label>`).join("")}</div>
    <p class="small">${v.license_class?`Scans ${esc(v.license_class[0].toUpperCase()+v.license_class.slice(1))} phone only: ${Object.entries(v.bands).map(([b,x])=>`${b} m ${Number(x.from).toFixed(3)}–${Number(x.to).toFixed(3)}`).join(" · ")}`:"License class not set (Settings → Einstein & AI → Station agent): scans the whole phone segment of each band."}</p>
