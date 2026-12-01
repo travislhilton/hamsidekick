@@ -211,6 +211,16 @@ class Scanner:
         self._show(rid, say="Scan off" if mode == "off" else "Scan on: starts when no net is on")
         return self.view()
 
+    def find_another(self, rid) -> dict:
+        """The operator's "Find another": leave the frequency the scan is parked on (a conversation or a signal) and
+        go on to the next one. The frequency is not tried again for SKIP_MIN; a conversation there stays remembered."""
+        if rid not in self.st.radios:
+            raise ValueError("no such radio")
+        if (self.st.radios[rid].get("scan") or {}).get("state") not in ("listening", "conversation"):
+            raise ValueError("The scan is not parked on a frequency right now")
+        self.state.setdefault(rid, {})["next"] = True
+        return self.view()
+
     def set_antenna(self, rid, body) -> dict:
         if rid not in self.st.radios:
             raise KeyError(rid)
@@ -242,8 +252,9 @@ class Scanner:
                 "now": bands_now(h, list(seg)), "spots": self.spots.ranked(h)[:40]}
 
     def post(self, path, body) -> dict:
-        """POST /api/scan/<rid> {"mode"}, /api/scan/<rid>/antenna {"name", "bands"}, /api/scan/spot {"key", "do"}."""
-        m = re.fullmatch(r"/api/scan/([\w-]+)(?:/(antenna))?", path)
+        """POST /api/scan/<rid> {"mode"}, /api/scan/<rid>/antenna {"name", "bands"}, /api/scan/<rid>/next,
+        /api/scan/spot {"key", "do"}."""
+        m = re.fullmatch(r"/api/scan/([\w-]+)(?:/(antenna|next))?", path)
         if not m:
             raise ValueError("unknown scan request")
         if m.group(1) == "spot":
@@ -251,6 +262,8 @@ class Scanner:
             return self.view()
         if m.group(2) == "antenna":
             return self.set_antenna(m.group(1), body)
+        if m.group(2) == "next":
+            return self.find_another(m.group(1))
         return self.set_mode(m.group(1), str(body.get("mode") or "off"))
 
     # ----- the card -----
@@ -460,7 +473,14 @@ class Scanner:
                    say=f"Listening on {f:.3f} {mode} ({'a spot heard before' if why == 'remembered' else 'a signal'})")
         found, last = False, None
         end = time.monotonic() + DWELL_S
+        self.state[rid]["next"] = False
         while True:
+            if self.state[rid].get("next"):                          # the operator: find another
+                self.state[rid]["next"] = False
+                self.skip.setdefault(rid, {})[round(f, 4)] = self.st.clock() + timedelta(minutes=SKIP_MIN)
+                self._show(rid, state="sweeping", freq=round(f, 4), mode=mode,
+                           say=f"Left {f:.3f} {mode} as you asked (not tried again for {SKIP_MIN} min); finding another")
+                return False                                         # on to the next candidate of this pass
             if not self._still(rid) or self._touched(rid, rig, f):
                 return found
             heard = [t for t in list(self.st.tx) if t.get("radio") == rid

@@ -187,3 +187,25 @@ def test_a_conversation_that_turns_into_a_wordless_signal_is_left_but_not_skippe
     assert st.scan.listen_on("ic", st.scan._rig("ic"), 7.200, "LSB", "signal") is True
     assert "no words now" in st.radios["ic"]["scan"]["say"]
     assert not st.scan.skipped("ic", 7.200) and st.scan.spots.ranked(21)   # it was a conversation: remembered
+
+
+def test_find_another_leaves_the_conversation_and_goes_on_to_the_next(tmp_path, monkeypatch):
+    """Owner 2026-11-30: the scan found a conversation; "Find another" on the scan line leaves it for the next one."""
+    st, radio, clock = _parked_station(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="not parked"):
+        st.scan.find_another("ic")
+    st.tx.append({"id": "a", "radio": "ic", "status": "final", "noise": False, "duration_s": 8,
+                  "start": (clock.t + timedelta(minutes=10)).isoformat(timespec="seconds"),
+                  "text": "K7ABC this is N0CALL good signal here", "callsigns": ["K7ABC"]})
+    asked = []
+
+    def sleep(_s):
+        if not asked and st.radios["ic"]["scan"]["state"] == "conversation":
+            asked.append(st.scan.post("/api/scan/ic/next", {}))
+    monkeypatch.setattr(scan.time, "sleep", sleep)
+    assert st.scan.listen_on("ic", st.scan._rig("ic"), 7.200, "LSB", "signal") is False   # on to the next candidate
+    assert asked and "as you asked" in st.radios["ic"]["scan"]["say"]
+    assert st.scan.skipped("ic", 7.200)                                    # not straight back to it
+    assert st.scan.spots.ranked(21)[0]["calls"] == ["K7ABC"]               # the conversation stays remembered
+    page = (__import__("pathlib").Path(scan.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'data-scannext="${esc(r.id)}"' in page and "Find another ›" in page and "/next`,{})" in page

@@ -626,7 +626,9 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   to the next frequency without waiting for the signal to end, says so on the card ("a signal with no words
   (data?); skipped for 30 min"), and does not try that frequency (within 4 kHz) again for 30 minutes. Where a
   conversation was already heard, it takes a minute of wordless signal, since a weak station's overs give no words
-  either; that frequency is not skipped. Frequencies with conversations are **remembered** (hours, days, count, calls heard; Pin or Hide them) in
+  either; that frequency is not skipped. **Find another ›** on the scan line (shown while the scan is parked on a
+  signal or a conversation) leaves that frequency and goes on to the next one: what was recorded stays in the log,
+  the spot stays remembered, and the frequency is not tried again for 30 minutes. Frequencies with conversations are **remembered** (hours, days, count, calls heard; Pin or Hide them) in
   `data\scan_spots.json`. Turning the dial yourself pauses the scan for 30 minutes; when it stops, the radio goes
   back to where it was. Receive only: the only CAT commands are frequency, mode and the S-meter read.
 - **Einstein, the station agent (Draft mode)**: an optional AI operator's assistant. Its own two-sided card (using it; its card, sending, set up) opens from **Help → Einstein, the AI assistant**, **Settings → Einstein & AI → Station agent → Einstein card**, from **Card** on Einstein's card, or at `/help/sidekick`; the PDF is `docs/HAM_Sidekick_Assistant_Quick_Reference_Card.pdf`. Its on-air name is yours to

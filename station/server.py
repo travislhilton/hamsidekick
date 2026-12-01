@@ -433,7 +433,7 @@ def make_handler(station):
             close = re.fullmatch(r"/api/netclose/([\w-]+)/(end|undo|save_ncs)", u.path)                  # end of a net
             sec = re.fullmatch(r"/api/secrets/([A-Z_]+)(/test)?", u.path)                               # Settings: a key
             agent = re.fullmatch(r"/api/agent/(settings|radio|ask|rate|mark|stop|presence|txtest|topics|library|chat)(/[\w-]+)?", u.path)               # station agent
-            scan = re.fullmatch(r"/api/scan/[\w-]+(/antenna)?", u.path)                                   # HF scan
+            scan = re.fullmatch(r"/api/scan/[\w-]+(/(antenna|next))?", u.path)                                   # HF scan
             rdo = re.fullmatch(r"/api/readout/(fetch|load|approve|read|url)", u.path)                      # read-out
             grk = re.fullmatch(r"/api/grokstt/(settings|run)", u.path)                                     # Grok STT
             # JSON only: a plain cross-site form cannot send it, so another web page cannot act for us
