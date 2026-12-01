@@ -85,7 +85,9 @@ you chose is remembered. Each column shows:
   Windows' range is not enough). Step 3, *voice*: close the squelch and let someone talk; peaks should stay
   between -12 and -3 dBFS. A handheld's speaker/earphone jack is very loud: set the radio's volume low and leave
   it, and let the Windows level do the fine adjustment (`station/levels.py`).
-  When you retune a radio, press **Change** on its card and enter the new frequency and mode; every
+  When you retune a radio, press **Change** on its card and enter the new frequency and mode (the **▾** beside
+  the frequency lists the frequencies you set there by hand before, newest first, up to 12: pick one, then Save.
+  What the scan, a net or CAT tuned is not in that list); every
   transmission after that is logged with it (kept across restarts in `data\operator.json`).
 - **Pause / Resume** (on each radio card): stop listening to that radio. Its sound input is closed and
   nothing is recorded or transcribed until you press Resume; a transmission in progress is finished first.

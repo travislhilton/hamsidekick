@@ -1003,7 +1003,7 @@ class Station:
         self.nets.publish()
         return dict(r)
 
-    def set_radio(self, rid: str, freq_mhz, mode: str | None = None) -> dict:
+    def set_radio(self, rid: str, freq_mhz, mode: str | None = None, typed: bool = False) -> dict:
         """The operator says what the radio is tuned to. Validated, saved to data/operator.json
         (survives restarts and updates), shown everywhere, and stamped on every later transmission."""
         if rid not in self.radios:
@@ -1019,8 +1019,10 @@ class Station:
             self._set_tuning(rid, f, m, at)
             saved = self._saved()
             mine = saved.setdefault("radios", {}).setdefault(rid, {})
-            recent = [x for x in mine.get("recent") or [] if abs(float(x.get("f") or 0) - f) >= 0.0005]
-            recent = ([{"f": f, "m": m}] + recent)[:RECENT_FREQS]        # typed frequencies, newest first: quick picks
+            recent = list(mine.get("recent") or [])
+            if typed:      # only what the operator set in the Change box: the scan, a net tune and the dial are not history
+                recent = [x for x in recent if abs(float(x.get("f") or 0) - f) >= 0.0005]
+                recent = ([{"f": f, "m": m, "by": "you"}] + recent)[:RECENT_FREQS]         # newest first
             mine.update(freq_mhz=f, mode=m, set_at=at, recent=recent)
             self.radios[rid]["recent_freqs"] = recent
             self._save(saved)

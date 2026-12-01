@@ -654,8 +654,8 @@ def make_handler(station):
                     return self._json(station.set_level(m.group(1), body))
                 cat = getattr(station, "cat", None)
                 if cat is not None and cat.has(m.group(1)):        # a CAT radio: Change tunes the radio itself
-                    return self._json(cat.tune_now(m.group(1), body.get("freq_mhz"), body.get("mode")))
-                return self._json(station.set_radio(m.group(1), body.get("freq_mhz"), body.get("mode")))
+                    return self._json(cat.tune_now(m.group(1), body.get("freq_mhz"), body.get("mode"), typed=True))
+                return self._json(station.set_radio(m.group(1), body.get("freq_mhz"), body.get("mode"), typed=True))
             except (RuntimeError, FileNotFoundError) as e:
                 return self._json({"error": str(e)}, 409)
             except NoSuchNet:

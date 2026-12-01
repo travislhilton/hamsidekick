@@ -311,7 +311,7 @@ class CatControl:
                 except Exception as e:  # noqa: BLE001 - CAT never stops the station
                     print(f"{rid} CAT poll: {type(e).__name__}: {e}", flush=True)
 
-    def tune_now(self, rid, freq_mhz, mode=None) -> dict:
+    def tune_now(self, rid, freq_mhz, mode=None, typed: bool = False) -> dict:
         """The card's Change on a CAT radio: tune the radio (otherwise the next poll would put the card back to what
         the radio is on). Raises ValueError with words for the operator."""
         try:
@@ -332,7 +332,7 @@ class CatControl:
             raise ValueError(f"CAT: {e}") from None
         self._save_restore(rid, None)            # the operator tuned it: nothing to put back after a net
         self._status(rid, True, None, tuned_for=None)
-        return self.st.set_radio(rid, round(f, 4), mode)
+        return self.st.set_radio(rid, round(f, 4), mode, typed=typed)
 
     # ----- nets -----
     def _saved_restore(self, rid):
