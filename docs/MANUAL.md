@@ -110,7 +110,8 @@ you chose is remembered. Each column shows:
 - **Clear log…** (on each radio card): clears that radio's log and stations heard from the screen. The day's
   log file and the recordings stay on the station PC (`data\logs`, `data\recordings`); nothing is deleted.
 - **More room for the log on a phone:** tap the open tab (or **▴ Hide**) to fold the radio panel down to its tab
-  bar; **▾ Show** or any tab brings it back (remembered per radio). Each net's header folds too (tap its title; open
+  bar; **▾ Show** or any tab brings it back (remembered per radio). The folded bar still shows the frequency and
+  mode the radio is on, left of **▾ Show** (also on a VARA chat column, whose radio card folds the same way). Each net's header folds too (tap its title; open
   by default, remembered).
 - **The log** (under each radio's card, one per radio), arranged by what is happening now:
   - **On the air** at the top: the net or conversation going on now (heard within the last 15 minutes and not

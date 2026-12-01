@@ -920,3 +920,12 @@ def test_folding_the_net_on_the_air_hides_its_transmissions_and_loses_none():
     assert ".onair>.sess.live:not([open])~*{display:none}" in page
     assert '`<div class="onair">${sessHtml(r.id,act)+[...act.tx].reverse().map(txHtml).join("")}</div>`' in page
     assert "open=!SESS_CLOSED.has(key)" in page          # the fold is remembered across redraws
+
+
+def test_a_folded_radio_panel_shows_the_radios_frequency():
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    # owner 2026-11-30: "when the radio is collapsed put the frequency that radio is on in the collapsed box"
+    assert '<span class="tfq" id="tfq-${id}"></span><button class="fold" data-fold="${id}"' in page
+    assert 'tv=r.freq_mhz?Number(r.freq_mhz).toFixed(3)+" MHz"+(r.mode?" "+r.mode:""):""' in page
+    assert ".toptabs>.tabs .tfq{display:none}.rcol.folded .toptabs>.tabs .tfq:not(:empty){display:inline;flex:none;" in page
