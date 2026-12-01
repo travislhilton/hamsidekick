@@ -38,12 +38,17 @@ def _finder(station):
     return f
 
 
-def with_who(kind: str, data):
+def with_who(kind: str, data, voice=None):
     """Each transmission leaves with `who` = {call, how}: the best speaker (station/speaker.py best), so the page
-    shows exactly what the ICS-309 will say."""
+    shows exactly what the ICS-309 will say; and with `voice` (station/voices.py: which voice of its net or
+    conversation it is, and the call that voice gave). The voice names a transmission ONLY on the page, never in
+    the log file or the forms: where nobody stated a call, and where a weak statement named two ("K7ABC, W9XYZ")
+    and the voice is the other one."""
+    from . import voices
+
     def add(t):
-        call, how = speaker.best(t)
-        return {**t, "who": {"call": call, "how": how} if call else None}
+        v = voice(t) if voice and t.get("status") == "final" else None
+        return {**t, "who": voices.who(t, v), "voice": v}
     if kind == "tx" and isinstance(data, dict):
         return add(data)
     if kind == "snapshot" and isinstance(data, dict) and isinstance(data.get("tx"), list):
@@ -125,7 +130,7 @@ def make_handler(station):
                     out.append(x)
                 return self._json({"addresses": out})
             if u.path == "/api/state":
-                return self._json(with_who("snapshot", station.snapshot()))
+                return self._json(with_who("snapshot", station.snapshot(), station.voice_of))
             if u.path == "/api/pc":                                # Settings → This PC (station/pccheck.py)
                 return self._json(station.pc_view())
             if u.path == "/api/radio-list":                        # Radios…: the list + the sound inputs plugged in
@@ -495,14 +500,14 @@ def make_handler(station):
                 if who:                                         # the operator's "Who?" ({"call": ""} = automatic)
                     try:
                         return self._json(with_who("tx", station.set_speaker(who.group(1), body.get("call"),
-                                                                                  body.get("suggested"))))
+                                                                                  body.get("suggested")), station.voice_of))
                     except LookupError:
                         return self._json({"error": "no such transmission"}, 404)
                 if fix:                                         # {"text": ...}, {"undo": true} or {"noise": true}
                     try:
                         return self._json(with_who("tx", station.correct(fix.group(1), body.get("text"),
                                                                          undo=bool(body.get("undo")),
-                                                                         noise=bool(body.get("noise")))))
+                                                                         noise=bool(body.get("noise"))), station.voice_of))
                     except LookupError:
                         return self._json({"error": "no such transmission"}, 404)
                 if u.path.startswith("/api/remote/"):            # Control my other stations from here (remote.py)
@@ -671,11 +676,11 @@ def make_handler(station):
             self.send_header("Connection", "keep-alive")
             self.end_headers()
             try:
-                self._emit("snapshot", with_who("snapshot", station.snapshot()))
+                self._emit("snapshot", with_who("snapshot", station.snapshot(), station.voice_of))
                 while True:
                     try:
                         kind, data = q.get(timeout=15)
-                        self._emit(kind, with_who(kind, data))
+                        self._emit(kind, with_who(kind, data, station.voice_of))
                     except queue.Empty:
                         self.wfile.write(b": keepalive\n\n"); self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):

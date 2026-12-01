@@ -244,7 +244,15 @@ section h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:va
 #icsTip{z-index:96;pointer-events:none;max-width:min(340px,calc(100vw - 16px))}
 .hovercard{position:fixed;z-index:97;max-width:min(360px,calc(100vw - 16px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:8px 10px;font-size:13px}.hovercard .station{margin:0}.hovercard .tip{margin:0 0 6px;color:var(--muted)}.hovercard .hint{margin-top:6px;font-size:11px;color:var(--muted)}
 .spkr{font-weight:700;font-family:ui-monospace,Consolas,monospace;cursor:pointer}.spkr.inf{font-weight:400;color:var(--muted)}
-.spkr.op::after{content:" ✎";color:var(--muted);font-weight:400}.whob{font-size:12px;padding:0 6px;color:var(--muted)}
+.spkr.op::after{content:" ✎";color:var(--muted);font-weight:400}
+/* who said what (station/voices.py): each voice of a net or conversation has a colour: a bar on its transmissions, a dot
+   before its call, a chip in the header (click = only that voice). A voice with no call yet is "Voice A". */
+.tx[data-v]{box-shadow:inset 3px 0 0 var(--vc);padding-left:8px}.vdot3{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vc);margin-right:5px;vertical-align:0}
+.spkr.vun{font-family:inherit;font-style:italic}.tx.vhide{display:none}
+.cast{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;flex-basis:100%;font-size:12.5px;color:var(--muted)}
+.cast .vchip{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border:1px solid var(--line);border-radius:11px;color:var(--ink);font-size:12.5px;background:var(--panel)}
+.cast .vchip i{width:9px;height:9px;border-radius:50%;background:var(--vc)}.cast .vchip.on{border-color:var(--vc);box-shadow:inset 0 0 0 1px var(--vc)}.cast .vchip:focus-visible{outline:2px solid var(--accent)}
+.cast .vchip b{font-family:ui-monospace,Consolas,monospace}.cast .vchip.un b{font-family:inherit;font-weight:400;font-style:italic}.whob{font-size:12px;padding:0 6px;color:var(--muted)}
 .maybe{font-size:12px;color:var(--muted);display:inline-flex;gap:3px;align-items:center;margin-left:4px}.maybe .call{font-size:11px;opacity:.75}
 .call.far{opacity:.5;text-decoration:line-through dotted}
 .call.unc{border-style:dashed}.call.unc::after{content:"?";color:var(--muted);font-weight:400;margin-left:1px}
@@ -833,7 +841,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
 <div id="skBody" class="dbody"></div></dialog>
 <dialog id="phoneDlg"><div id="phoneBody"></div><div class="row"><button onclick="$('phoneDlg').close()">Close</button></div></dialog>
 <dialog id="whoDlg"><form id="whoForm">
-  <h3>Who was talking?</h3><p class="small muted" id="whoText"></p><div class="row" id="whoPick"></div><div class="row small" id="whoVoice"></div>
+  <h3>Who was talking?</h3><p class="small muted" id="whoText"></p><div class="row" id="whoPick"></div><div class="row small" id="whoVoice"></div><p class="small muted" id="whoVo" hidden></p>
   <label>Callsign <input name="call" maxlength="12" list="whoList" autocomplete="off"></label><datalist id="whoList"></datalist>
   <div class="row"><button type="submit">Save</button> <button type="button" id="whoAuto" title="Forget my choice; use what was said or heard">Automatic</button> <button type="button" onclick="$('whoDlg').close()">Cancel</button> <span class="err" id="whoErr"></span></div>
 </form></dialog>
@@ -870,12 +878,40 @@ function markTerms(text,terms){
 }
 // Who was talking (station/speaker.py): operator-set, stated on the air, net control (by the words), voice match.
 const WHO_HOW={operator:"set by you",stated:"said on the air",ncs:"net control (acknowledging)",voice:"voice match"};
-function whoHtml(w,f){
+// Who said what (station/voices.py): VO = each transmission's voice in its net or conversation, sent with it (`voice`)
+// and again in a "voices" event when a voice gains a call. Shown on the page only; the log file and the forms keep
+// what was stated or set by the operator.
+const VO={},VF={};   // tx id -> {v, n, call, label, from, at, sim, lead} · "radio|session start" -> the one voice shown
+const VOC=["#2563eb","#d97706","#059669","#c026d3","#dc2626","#0891b2","#7c3aed","#65a30d"];
+const voColor=v=>VOC[(v-1)%VOC.length];
+function voSet(id,v){if(v)VO[id]=v;else delete VO[id]}
+function voWhy(vo){return vo.call?`the same voice said ${vo.call}${vo.at?" at "+hhmm(vo.at):""}`:`${vo.label}: the same voice on ${vo.n} transmissions here; it has not said a callsign the station caught`}
+function whoHtml(w,f,vo){
   const inf=w.how==="ncs"||w.how==="voice";
   const label=inf?`≈ ${esc(w.call)} (${w.how==="ncs"?"net control":"voice"})`:esc(w.call);
   const fix=f?` · heard "${f.heard}", corrected: ${f.why}`:"";
-  return `<span class="spkr${inf?" inf":""}${w.how==="operator"?" op":""}${f?" fixed":""}" data-call="${esc(w.call)}" title="Speaker: ${esc((WHO_HOW[w.how]||w.how)+fix)}">${label}</span>`;
+  const how=w.how==="voice"&&vo?`by voice, not said in this transmission: ${voWhy(vo)} (likeness ${vo.sim}). Who? changes it`:(WHO_HOW[w.how]||w.how);
+  return `<span class="spkr${inf?" inf":""}${w.how==="operator"?" op":""}${f?" fixed":""}" data-call="${esc(w.call)}" title="Speaker: ${esc(how+fix)}">${label}</span>`;
 }
+// the voices of one net or conversation, as chips in its header: click one to see only what that voice said
+function castHtml(rid,s){
+  const key=rid+"|"+s.start,m=new Map();
+  for(const t of s.tx){const vo=VO[t.id];if(!vo)continue;const e=m.get(vo.v)||{v:vo.v,name:vo.call||vo.label,call:vo.call,n:0};e.n++;m.set(vo.v,e)}
+  if(!m.size){delete VF[key];return ""}
+  if(VF[key]&&!m.has(VF[key]))delete VF[key];
+  const sel=VF[key];
+  return `<div class="cast" title="Who said what: transmissions that sound like one voice share a colour, and a voice takes the callsign it stated. Click one to see only what that voice said."><span>Voices</span>${[...m.values()].sort((a,b)=>a.v-b.v).map(e=>
+    `<button class="vchip${sel===e.v?" on":""}${e.call?"":" un"}" style="--vc:${voColor(e.v)}" data-vf="${esc(key)}" data-v="${e.v}" aria-pressed="${sel===e.v}" title="${e.call?esc(e.call)+": ":esc(e.name)+" has not said a callsign the station caught (Who? on one of its transmissions names them all): "}${e.n} transmission${e.n===1?"":"s"} by this voice. Click to show only these.${sel===e.v?" Click again for everyone.":""}"><i></i><b>${esc(e.name)}</b> <span class="muted">${e.n}</span></button>`).join("")}${sel?`<button class="linkish small" data-vf="${esc(key)}" data-v="0">Show everyone</button>`:""}</div>`}
+function voApply(rid){
+  for(const [key,v] of Object.entries(VF)){if(!key.startsWith(rid+"|"))continue;
+    const d=document.querySelector(`#feed-${CSS.escape(rid)} details.sess[data-sk="${CSS.escape(key)}"]`);if(!d)continue;
+    const rows=d.classList.contains("live")?d.parentElement.querySelectorAll(":scope>.tx"):d.querySelectorAll(".txs>.tx");
+    rows.forEach(x=>x.classList.toggle("vhide",!!v&&x.dataset.v!==String(v)))}}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-vf]");if(!b)return;e.preventDefault();e.stopPropagation();
+  const key=b.dataset.vf,v=Number(b.dataset.v);if(!v||VF[key]===v)delete VF[key];else VF[key]=v;
+  const rid=key.split("|")[0];renderFeed(rid);
+  const d=document.querySelector(`#feed-${CSS.escape(rid)} details.sess.done[data-sk="${CSS.escape(key)}"]`);   // an open completed one: its body is redrawn
+  if(d&&d.open){const s=(FEED[rid]||{})[key],bx=d.querySelector(".txs");if(s&&bx){bx.innerHTML=doneBody(rid,s);voApply(rid)}}});
 let WHO=null,WHOSUG;
 function openWho(id){
   const t=S.tx.find(x=>x.id===id);if(!t)return;WHO=id;
@@ -885,6 +921,8 @@ function openWho(id){
   $("whoList").innerHTML=[...new Set([...calls,...(S.heard||[]).map(h=>h.call)])].map(c=>`<option value="${esc(c)}">`).join("");
   const f=$("whoForm");f.call.value=t.speaker_set||(t.who&&t.who.call)||"";$("whoErr").textContent="";
   WHOSUG=undefined;$("whoVoice").innerHTML="";
+  {const vo=VO[id],el=$("whoVo");el.hidden=!vo;
+    if(vo)el.textContent=`One of ${vo.n} transmissions by the same voice in this ${vo.call?"net or conversation, shown as ≈ "+vo.call+" because "+voWhy(vo):"net or conversation; "+voWhy(vo).split(": ")[1]}. What you save here names this voice: its other transmissions follow (≈, by voice) unless they say otherwise.`}
   $("whoDlg").showModal();f.call.focus();f.call.select();
   // "sounds like …": the closest voice earlier in this net (station/voicehint.py); a suggestion until saved
   fetch(`/api/tx/${encodeURIComponent(id)}/voice`).then(r=>r.json()).then(d=>{
@@ -910,7 +948,7 @@ function txHtml(t0){
     :k?{...t1,callsigns:k.callsigns,text:k.text||t1.text,corrections:[...(t1.corrections||[]),...(k.moved||[])]}:t1;
   const editing=t0.status==="final"&&FIX&&FIX.where==="log"&&FIX.id===t0.id;
   const fx=Object.fromEntries((t.corrections||[]).map(f=>[f.call,f]));  // near-miss corrections: keep what was heard
-  const w=t0.who||null,sp=w&&w.call;
+  const w=t0.who||null,sp=w&&w.call,vo=t0.status==="final"?VO[t0.id]:null;
   const unc=Object.fromEntries(((k&&!c&&k.unconfirmed)||[]).map(u=>[u.call,u.why])),byq=new Set((k&&!c&&k.qrz)||[]);
   const calls=(t.callsigns||[]).filter(c=>c!==sp).map(c=>{const f=fx[c],u=unc[c];
     const tip="mentioned"+(f?` · heard "${f.heard}", corrected: ${f.why}`:"")+(u!==undefined?` · can't be confirmed: ${u}. Still counted.`:byq.has(c)?" · confirmed on QRZ.com":"");
@@ -918,7 +956,7 @@ function txHtml(t0){
     ((k&&!c&&k.distant)||[]).map(d=>(d.near||[]).length?`<span class="maybe" title="${esc(d.call)} is licensed ${dText(d.km)} away, beyond VHF/UHF reach, and is one letter from ${esc(d.near.map(n=>n.call+" ("+dText(n.km)+")").join(", "))}. Probably one of those misheard (a visitor on a link is possible); not counted until you choose. Click a call to look it up; ✎ Fix to set it."><span class="call far" data-call="${esc(d.call)}">${esc(d.call)}</span>? ${d.near.map(n=>`<span class="call" data-call="${esc(n.call)}">${esc(n.call)}</span>`).join("")}</span>`:
       `<span class="call far" data-call="${esc(d.call)}" title="${dText(d.km)} away, beyond VHF/UHF reach, and nothing backs it: the two transcription passes did not read it alike, it was not heard again, and no name, town or earlier check-in goes with it. Probably misheard; not counted as a station. Use ✎ Fix if it was really there.">${esc(d.call)}</span>`).join("")+
     (t.maybe||[]).map(m=>`<span class="maybe" title="Heard &quot;${esc(m.heard)}&quot;; could be ${esc(m.candidates.join(" or "))}. Click one to look it up; use Who? to set the speaker.">${esc(m.heard)}? ${m.candidates.map(c=>`<span class="call" data-call="${esc(c)}">${esc(c)}</span>`).join("")}</span>`).join("");
-  const who=t.status!=="final"?"":(w?whoHtml(w,fx[sp]):"")+`<button class="whob" data-who="${esc(t0.id)}" title="Say who was talking (always wins; kept in the log and the ICS-309)">Who?</button>`+
+  const who=t.status!=="final"?"":(vo?`<i class="vdot3" title="${esc(voWhy(vo))}"></i>`:"")+(w?whoHtml(w,fx[sp],vo):vo?`<span class="spkr inf vun" data-who="${esc(t0.id)}" title="${esc(voWhy(vo))}. Click to say who it is: all of this voice's transmissions follow.">${esc(vo.label||"Voice")}</span>`:"")+`<button class="whob" data-who="${esc(t0.id)}" title="Say who was talking (always wins; kept in the log and the ICS-309)">Who?</button>`+
     (editing||c?"":`<button class="fixb" data-fix="${esc(t0.id)}" title="Correct the words: your text is used for the minutes, search and the Winlink messages, and the station learns from it">✎ Fix</button>`);
   let body;
   if(editing) body=fixEdHtml({id:t0.id,text:bestText(t0),corrected:c,wav:t0.wav,duration_s:t0.duration_s,was:c?c.from:""});
@@ -937,7 +975,7 @@ function txHtml(t0){
   else if(a&&t0.status==="final"&&!editing)body+=`<details class="livetext"><summary title="${esc(a.model||"home server")}">${a.stage==="provisional"?"≈ accurate<span class=\"lt\"> (provisional: the final pass runs when the net ends)</span>":`✓ accurate<span class="lt"> pass (${esc(a.model||"home server")})</span>`} · live text</summary>${esc(t0.text||"")}</details>`;
   const play=t.wav&&t.status==="final"?`<button data-play="${esc(t.id)}" title="Play the recording">▶ ${t.duration_s?Math.round(t.duration_s)+" s":""}</button>`:"";
   const pend=S.accurate_available&&t0.status==="final"&&t0.wav&&accStage(t0)!=="final";   // waiting may improve it (a provisional text too)
-  return `<div class="tx${pend?" pending":""}" id="tx-${esc(t.id)}"${pend?` title="Improving: the accurate pass ${esc(accOn())} is working on this. Wait a moment for a better transcript."`:""}><div class="t">${hhmm(t.start)}</div><div><div class="who">${radio}${who}${calls}${play}</div>${body}</div></div>`;
+  return `<div class="tx${pend?" pending":""}" id="tx-${esc(t.id)}"${vo?` data-v="${vo.v}" style="--vc:${voColor(vo.v)}"`:""}${pend?` title="Improving: the accurate pass ${esc(accOn())} is working on this. Wait a moment for a better transcript."`:""}><div class="t">${hhmm(t.start)}</div><div><div class="who">${radio}${who}${calls}${play}</div>${body}</div></div>`;
 }
 // Morse code heard on the radio: the label, the dots and dashes as heard, then what they spell
 const MORSE_SYM=s=>esc(s).replace(/\./g,"·").replace(/-/g,"−");
@@ -1041,7 +1079,7 @@ document.addEventListener("toggle",e=>{const d=e.target;
   if(d.matches&&d.matches("details.sess.done")){d.open?SESS_OPEN.add(d.dataset.sk):SESS_OPEN.delete(d.dataset.sk);
     try{localStorage.setItem("hamsidekick.sessOpen",JSON.stringify([...SESS_OPEN].slice(-100)))}catch(err){}
     const b=d.querySelector(".txs"),s=(FEED[d.dataset.rid]||{})[d.dataset.sk];
-    if(d.open&&b&&!b.childElementCount&&s)b.innerHTML=doneBody(d.dataset.rid,s);}
+    if(d.open&&b&&!b.childElementCount&&s){b.innerHTML=doneBody(d.dataset.rid,s);voApply(d.dataset.rid)}}
   else if(d.matches&&d.matches("details.sess")){d.open?SESS_CLOSED.delete(d.dataset.sk):SESS_CLOSED.add(d.dataset.sk);
     try{localStorage.setItem("hamsidekick.sessClosed",JSON.stringify([...SESS_CLOSED].slice(-200)))}catch(err){}}
   if(d.matches&&d.matches("details.hrow"))d.open?HEARD_OPEN.add(d.dataset.hk):HEARD_OPEN.delete(d.dataset.hk);},true);
@@ -1067,7 +1105,7 @@ function sessInfo(rid,s,latest){
   const btn=fin.length?`<button data-wls="${esc(rid)}" data-s="${esc(fin[0].start)}" data-e="${esc(fin[fin.length-1].start)}" title="ICS-309 log + ICS-213 summary of this ${title.toLowerCase()}, addressed to everyone who took part">Winlink messages…</button>`:"";
   const mins=fin.length?`<button data-mins="${esc(ikey)}" title="Attendance, announcements, schedule, action items, decisions, traffic${sn?"; what is still open":""}">Minutes</button>`:"";
   const cl=closeHtml(rid,ikey,fin,latest,sn);
-  const body=`<div class="sbody"><span class="sbtn">${mins} ${cl.html.includes("data-wls")?"":btn}</span>${cl.html}${accHtml(rid,fin,latest)}</div>`;
+  const body=`<div class="sbody"><span class="sbtn">${mins} ${cl.html.includes("data-wls")?"":btn}</span>${cl.html}${accHtml(rid,fin,latest)}${castHtml(rid,s)}</div>`;
   const meta=`${fin.length} tx`+(calls.size?` · ${calls.size} station${calls.size===1?"":"s"}`:"");
   return {fin,calls,sn,title,kind,ikey,span,fq,cl,body,meta};
 }
@@ -1451,6 +1489,7 @@ function renderFeed(rid){
       for(const s of done){const d=dayLabel(s.start);if(d!==day){day=d;html+=`<div class="day">${esc(d)}</div>`}html+=doneHtml(r.id,s)}
     }
     f.innerHTML=html||'<p class="muted small">Nothing heard yet.</p>';
+    voApply(r.id);
     renderNow(r.id);
   }
 }
@@ -1479,6 +1518,7 @@ function renderNow(rid){
 setInterval(()=>{for(const r of S.radios){const {act}=feedParts(r.id),k=act?r.id+"|"+act.start:"";
   if(k!==(ACTIVE[r.id]||""))renderFeed(r.id);else renderNow(r.id)}},30000);
 function upsertTx(t){
+  if("voice" in t)voSet(t.id,t.voice);
   const i=S.tx.findIndex(x=>x.id===t.id);
   if(i>=0)S.tx[i]=t;else S.tx.push(t);
   const el=$("tx-"+t.id);
@@ -2235,7 +2275,7 @@ function connect(){
   const es=new EventSource("/events");
   es.onopen=()=>{$("conn").textContent="● live";$("conn").className="ok";pageCheck()};
   es.onerror=()=>{$("conn").textContent="● reconnecting…";$("conn").className="bad"};
-  es.addEventListener("snapshot",e=>{const d=JSON.parse(e.data);Object.assign(S,d);if(!PL.d)plansLoad().then(renderRadios);$("me").textContent=d.callsign?d.callsign+" station":"HAM Sidekick Station";renderEngine(d.engines);all();renderPCNote();if($("netsDlg").open&&NV.tab==="schedule")renderSchedule(false)});   // Nets opened before the first data arrived fills in
+  es.addEventListener("snapshot",e=>{const d=JSON.parse(e.data);Object.assign(S,d);for(const k in VO)delete VO[k];for(const t of d.tx||[])voSet(t.id,t.voice);if(!PL.d)plansLoad().then(renderRadios);$("me").textContent=d.callsign?d.callsign+" station":"HAM Sidekick Station";renderEngine(d.engines);all();renderPCNote();if($("netsDlg").open&&NV.tab==="schedule")renderSchedule(false)});   // Nets opened before the first data arrived fills in
   es.addEventListener("tx",e=>{const t=JSON.parse(e.data);upsertTx(t);if(t.status==="final")boardSoon(t.radio)});
   es.addEventListener("agent",e=>{const m=JSON.parse(e.data);if(!AG)return;
     if(m.chat){if(SK&&SK.rid===m.chat.radio){SK.chat=[...SK.chat.filter(x=>x.id!==m.chat.id),m.chat];if(m.chat.role==="assistant")SK.busy=false;if(SK.tab==="chat")skRender()}return}
@@ -2246,6 +2286,12 @@ function connect(){
     const d=m.draft;if(!d){for(const rid of Object.keys(m.turn||{}))renderEcho(rid);return}
     AG.drafts=[...(AG.drafts||[]).filter(x=>x.id!==d.id),d].slice(-60);renderEcho(d.radio)});
   loadAgent();
+  es.addEventListener("voices",e=>{const d=JSON.parse(e.data);   // a voice gained a call, or a transmission found its voice
+    for(const [id,x] of Object.entries(d.tx||{})){voSet(id,x.voice);const t=S.tx.find(y=>y.id===id);if(t){t.voice=x.voice;t.who=x.who}}
+    renderFeed(d.radio);
+    for(const dd of document.querySelectorAll(`#feed-${CSS.escape(d.radio)} details.sess.done[open]`)){const s=(FEED[d.radio]||{})[dd.dataset.sk],bx=dd.querySelector(".txs");
+      if(s&&bx&&!(FIX&&FIX.where==="log")&&s.tx.some(t=>t.id in (d.tx||{}))){bx.innerHTML=doneBody(d.radio,s)}}
+    voApply(d.radio)});
   es.addEventListener("tx_drop",e=>{const id=JSON.parse(e.data).id;S.tx=S.tx.filter(t=>t.id!==id);const el=$("tx-"+id);if(el)el.remove()});
   es.addEventListener("hints",e=>{S.hints=JSON.parse(e.data);renderHints()});
   es.addEventListener("heard",e=>{S.heard=JSON.parse(e.data).heard;renderHeard()});

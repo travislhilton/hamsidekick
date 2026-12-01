@@ -144,6 +144,7 @@ class Bus:
     def __init__(self):
         self.subs: list[queue.Queue] = []
         self.lock = threading.Lock()
+        self.tap = None                 # the station's own listener (who said what: Station._voices_tap)
 
     def subscribe(self) -> queue.Queue:
         q = queue.Queue(maxsize=1000)
@@ -157,6 +158,11 @@ class Bus:
                 self.subs.remove(q)
 
     def publish(self, kind: str, data: dict):
+        if self.tap:
+            try:
+                self.tap(kind, data)
+            except Exception:  # noqa: BLE001 — a listener inside the station never stops an event
+                pass
         with self.lock:
             for q in list(self.subs):
                 try:
@@ -192,6 +198,12 @@ class Station:
         from .silence import SilenceWatch                # a radio switched off / asleep / unplugged (station/silence.py)
         from .voicehint import VoiceHints
         self.voice = VoiceHints(self.data, enabled=bool(config.get("voice_hints", True)))
+        # who said what (station/voices.py): each FM net or conversation's voices and the call each one gave
+        self.voice_by_radio: dict[str, dict[str, dict]] = {}     # rid -> {tx id -> voice}; replaced whole, never edited
+        self._voices_dirty: set[str] = set()
+        self._voices_cache: dict = {}
+        self.voice.on_ready = lambda tx: self._voices_mark(tx.get("radio"))
+        self.bus.tap = self._voices_tap
         self.silence = {r["id"]: SilenceWatch(r.get("gate", "carrier"), r.get("silence")) for r in config["radios"]}
         from .morse import MorseWatch                     # Morse code (CW) on any radio (station/morse.py)
         self.morse = {r["id"]: MorseWatch() for r in config["radios"]
@@ -263,6 +275,10 @@ class Station:
             self.voice.queue(t)
         threading.Thread(target=self._index_history, daemon=True, name="history").start()
         threading.Thread(target=self._final_worker, daemon=True, name="final").start()
+        if self.voice.on:
+            for rid in list(self.radios):
+                self._voices_mark(rid)
+            threading.Thread(target=self._voices_worker, daemon=True, name="voices").start()
         if self._partial_factory:
             threading.Thread(target=self._partial_worker, daemon=True, name="partial").start()
         if listen:
@@ -1271,6 +1287,77 @@ class Station:
             at = self.clock()
         return (self._current_by_radio(at).get(tx.get("radio")) or {}).get("ncs")
 
+    # ---------- who said what: the voices of a net or conversation (station/voices.py) ----------
+    def _voices_tap(self, kind: str, data):
+        if kind == "tx" and isinstance(data, dict) and data.get("status") == "final":
+            self._voices_mark(data.get("radio"))                 # new words, a Who?, a correction: the calls may change
+
+    def _voices_mark(self, rid):
+        if rid and self.voice.on:
+            self._voices_dirty.add(rid)
+
+    def _voices_worker(self):
+        while not self.stop.wait(1.0):
+            for rid in list(self._voices_dirty):
+                self._voices_dirty.discard(rid)
+                try:
+                    self.voices_refresh(rid)
+                except Exception:  # noqa: BLE001 — a nicety: never stop the station
+                    pass
+
+    def _voices_fm(self, tx: dict) -> bool:
+        """Voices are told apart on FM (and digital voice) only: on HF single sideband they are not (measured)."""
+        own = tx.get("mode")
+        mode = (own or (self.radios.get(tx.get("radio")) or {}).get("mode") or "").upper()
+        if mode not in ("FM", "NFM", "D-STAR", "C4FM", "DMR"):
+            return False
+        try:                              # logged before a transmission kept its mode: the radio's mode NOW says
+            return bool(own) or float(tx.get("freq_mhz") or 0) >= 28.0     # little about then, the frequency does
+        except (TypeError, ValueError):
+            return False
+
+    def voices_refresh(self, rid: str) -> dict:
+        """Group the radio's nets and conversations into voices again and tell the dashboard what changed."""
+        from . import voices
+        with self.lock:
+            rows = [dict(t) for t in self.tx if t.get("radio") == rid and not t.get("past")]
+        out: dict[str, dict] = {}
+        cache = {}
+        for g in voices.groups(rows, rid):
+            if len(g) < 2 or not self._voices_fm(g[0]):
+                continue
+            items = []
+            for t in g:
+                call, how = speaker.best(t)
+                kind = None
+                if how == "operator":
+                    kind = "operator"
+                elif how in ("stated", "ncs"):
+                    src = t.get("corrected") or t.get("accurate") or t
+                    kind = "strong" if how == "stated" and voices.strong(src.get("text") or "", call) else "weak"
+                else:
+                    call = None
+                items.append({"id": t["id"], "start": t["start"], "dur": t.get("duration_s") or 0.0,
+                              "emb": self.voice.ready(t), "call": call, "how": kind})
+            sig = tuple((i["id"], i["call"], i["how"], i["emb"] is not None) for i in items)
+            res = (self._voices_cache.get(rid) or {}).get(sig)
+            if res is None:
+                res = voices.assign(items)
+            cache[sig] = res
+            out.update(res)
+        self._voices_cache[rid] = cache                           # one result per conversation, while it is unchanged
+        before = self.voice_by_radio.get(rid) or {}
+        self.voice_by_radio = {**self.voice_by_radio, rid: out}
+        by = {t["id"]: t for t in rows}
+        changed = {i: {"voice": out.get(i), "who": voices.who(by[i], out.get(i))}
+                   for i in set(before) | set(out) if before.get(i) != out.get(i) and i in by}
+        if changed:
+            self.bus.publish("voices", {"radio": rid, "tx": changed})
+        return out
+
+    def voice_of(self, tx: dict) -> dict | None:
+        return (self.voice_by_radio.get(tx.get("radio")) or {}).get(tx.get("id"))
+
     def voice_suggest(self, tid: str) -> dict:
         """Who?'s "sounds like K7ABC" (station/voicehint.py): the closest voice earlier in the same net."""
         with self.lock:
@@ -1907,7 +1994,7 @@ class Station:
             self.radios[rid]["live_tx"] = tid
             r = self.radios[rid]
             start = datetime.fromtimestamp(t0)
-            tx = {"id": tid, "radio": rid, "radio_name": r["name"], "freq_mhz": r["freq_mhz"],
+            tx = {"id": tid, "radio": rid, "radio_name": r["name"], "freq_mhz": r["freq_mhz"], "mode": r.get("mode"),
                   "start": start.isoformat(timespec="seconds"), "status": "live",
                   "partial": "", "text": "", "callsigns": [], "speaker": None, "terms": []}
             try:

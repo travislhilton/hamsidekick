@@ -150,6 +150,23 @@ you chose is remembered. Each column shows:
   ("K7ABC, do I have it right?") or net control's welcome is never taken as the first station's own; two stations
   checking in together ("K7ABC and K7ABD") are the first one's. An answer closed with a call in a sentence of its own ("K7ABC. Welcome, great
   signal. K7NET.") is that station's (net control signing), and a check-in said twice still counts.
+  **Who said what, by voice** (FM and digital voice; not HF sideband): people give their call when they start,
+  every ten minutes and when they leave, and in between they just talk. The station groups the transmissions of
+  one net or conversation into **voices** by how they sound, and a voice takes the callsign it stated. A
+  transmission that names nobody then shows **≈ K7ABC (voice)** in grey: the same voice said that call elsewhere
+  in this conversation (hover: when, and how alike). Each voice has a colour: a bar on its transmissions, a dot
+  before the call, and a chip in the net's header (**Voices** K7ABC 17 · W9XYZ 20); click a chip to see only what
+  that station said, again (or **Show everyone**) for all. A voice that never said a call the station caught is
+  **Voice A**, **Voice B**: click it (or **Who?** on any of its transmissions) and say who it is once, and all
+  its transmissions follow. When the words name two calls without "this is" ("K7ABC, W9XYZ") the voice decides
+  which one was talking. A call that was said in the transmission itself, and your Who?, always stand. Voice
+  calls are on the screen only: the day's log file, the minutes and the ICS-309 keep what was stated or what you
+  set. Shown only when it is clear (alike to the rest of that voice, well ahead of the next voice, and at least
+  10 s of that voice to compare with; stricter in a net of more than 6 calls); otherwise nothing rather than a
+  guess. Measured on three weeks of FM (203 transmissions saying "this is …", each hidden in turn): conversations
+  36 of 39 right (92 %), nets 25 of 28 (89 %); on one day of a repeater the speaker went from known on 30 of 241
+  transmissions to 184. Not across days (a station sounds different from another radio or place), not for a
+  recording with two people in it, and a transmission under 2 s has no voiceprint.
   **Who? suggests a voice** for a transmission that names nobody: "Sounds like K7ABC, the voice that said it at
   19:42 in this net", pre-filled, with ▶ buttons to compare the two recordings. Only voices of stations that stated
   their call (or that you set with Who?) earlier in the **same net** count, and only when the closest voice clearly

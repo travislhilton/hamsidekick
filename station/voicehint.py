@@ -92,6 +92,7 @@ class VoiceHints:
         self._lock = threading.Lock()
         self._mem: dict[str, np.ndarray | None] = {}
         self._q: queue.Queue = queue.Queue()
+        self.on_ready = None            # called with the transmission when its voiceprint was just made (worker thread)
         if self.on:
             threading.Thread(target=self._worker, daemon=True, name="voiceprints").start()
 
@@ -103,7 +104,8 @@ class VoiceHints:
         while True:
             tx = self._q.get()
             try:
-                self.vec(tx)
+                if self.vec(tx) is not None and self.on_ready:
+                    self.on_ready(tx)
             except Exception:  # noqa: BLE001 — a voiceprint is a nicety; never stop the station
                 pass
 
