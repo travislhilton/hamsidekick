@@ -417,7 +417,7 @@ def make_handler(station):
             routes = {"/api/radio-list", "/api/settings", "/api/position/lookup", "/api/winlink/preview", "/api/winlink/send",
                       "/api/winlink/helper/poll", "/api/winlink/helper/done", "/api/accurate", "/api/test",
                       "/api/history/minutes", "/api/history/summary", "/api/learned", "/api/local-names", "/api/local-names/import",
-                      "/api/pc/measure", "/api/pc/seen", "/api/settings-pack/preview", "/api/settings-pack/apply",
+                      "/api/pc/measure", "/api/pc/seen", "/api/pc/saver", "/api/settings-pack/preview", "/api/settings-pack/apply",
                       "/api/nets/assign", "/api/netfind/settings", "/api/netfind/search", "/api/netfind/add",
                       "/api/aicost", "/api/aicost/refresh", "/api/localplans/settings", "/api/localplans/search",
                       "/api/localplans/keep", "/api/localplans/drop", "/api/localplans/file", "/api/localplans/net",
@@ -620,6 +620,8 @@ def make_handler(station):
                     return self._json(station.position_lookup(body))
                 if u.path == "/api/pc/measure":                   # Settings → This PC → Measure this PC again
                     return self._json(station.pc_measure())
+                if u.path == "/api/pc/saver":                     # header: Performance mode off to save the battery
+                    return self._json({"awake": station.set_awake_saver(bool(body.get("on")))})
                 if u.path == "/api/pc/seen":                      # the one-time notice: what the station changes
                     return self._json(station.pc_seen())
                 if u.path == "/api/radio-list":                   # Radios…: save the list (the station restarts)

@@ -567,7 +567,7 @@ a.btn,label.btn{display:inline-block;padding:4px 10px;border:1px solid var(--lin
 .wlwhere{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}.wlw{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .wlw.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}.wlw input{margin-top:3px;width:auto!important;flex:none;min-height:0}
 .bpopen td.f{width:11em}.vuse{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0}.vuse label.chk{display:flex;gap:6px;align-items:flex-start;margin:4px 0}.vuse input{width:auto!important;min-height:0;margin-top:3px;flex:none}.vdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted,#999);vertical-align:middle}.vdot.connected,.vdot.ready,.vdot.listening{background:var(--ok,#2a7)}.vdot.down{background:var(--bad,#c33)}.vdot.express,.vdot.connecting{background:var(--warn,#c80)}.pldocs li{margin:6px 0;line-height:1.6}.pldocs select.bpas{width:auto!important;min-height:0;padding:1px 4px;font-size:inherit;display:inline-block}.pldocs .bpin input{width:auto!important;min-height:0;margin:0 4px 0 0}
-.st{white-space:nowrap;color:var(--muted)}button.st.perf{background:none;border:0;padding:0;margin:0;font:inherit;cursor:pointer;opacity:.75}button.st.perf.on{opacity:1;font-weight:600}.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
+.st{white-space:nowrap;color:var(--muted)}button.st.perf{background:none;border:0;padding:0;margin:0;font:inherit;cursor:pointer;opacity:.75}button.st.perf.on{opacity:1;font-weight:600}button.st.perf.saver{opacity:1;color:var(--warn);font-weight:600}header button.st.perf.saver{color:var(--hdr-warn)}.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
 /* Settings (owner 2026-11-15: "redesign the settings view to be well designed, understandable for a human and easy to
    use"): tabs, one row per setting (name | control, one plain line under it, the long story behind "Why?"), each
    section says how it saves, and one Save bar for the fields that need it. */
@@ -831,6 +831,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
 <dialog id="packDlg" class="big" aria-labelledby="packTitle"><div id="packBody"></div></dialog>
 <dialog id="askDlg" aria-labelledby="askTitle"><div id="askBody"></div></dialog>
 <dialog id="varaDlg" aria-label="VARA keyboard chat and files"><div id="varaBody"></div></dialog>
+<dialog id="perfDlg" aria-labelledby="perfTitle"><div class="dhead"><h3 id="perfTitle">Performance mode</h3><button class="x" aria-label="Close" onclick="$('perfDlg').close()">✕</button></div><div id="perfBody" class="dbody"></div></dialog>
 <dialog id="remDlg" aria-labelledby="remTitle"><div class="dhead"><h3 id="remTitle">My other stations</h3><button class="x" aria-label="Close" onclick="$('remDlg').close()">✕</button></div><div id="remBody" class="dbody"></div></dialog>
 <dialog id="testDlg"><div id="testBody"></div></dialog>
 <dialog id="levelDlg"><div id="levelBody"></div></dialog>
@@ -1980,6 +1981,7 @@ function renderPC(d){
   const m=d.measured||{},f=m.final||{},a=m.accurate||{};
   const rt=x=>x==null?"?":Number(x).toFixed(2)+" s";
   let h=howIt(`<ul>${(d.explain||[]).map(x=>`<li>${esc(x.replace(/^\s*-\s*/,""))}</li>`).join("")}</ul>`,"What the station changes on this PC");
+  if(d.saver)h+=`<div><b>🔋 Saving battery</b>: performance mode is off until you turn it back on (click 🔋 Saving battery at the top).</div>`;
   h+=`<div>Right now: ${d.holding?"<b>holding the screen on and full speed</b> ("+esc(d.why)+")":"your own power settings"+(d.why?" ("+esc(d.why)+")":"")}.</div>`;
   h+=m.measured_at?`<div>Measured ${esc(m.measured_at.replace("T"," "))}: live text ${rt(f.rtf)} per second of audio (${esc(f.device||"")}${f.model?" "+esc(f.model):""}); accurate pass ${esc({both:"during and after each net",final_only:"after each net",none:"not on this PC"}[a.mode||"none"]||a.mode)}${a.model&&a.mode!=="none"?" ("+esc(a.model)+", "+rt(a.rtf)+")":""}. Processor ${m.perf_held??"?"}% of its speed while measuring${m.slowed?" — <b>slowed: measure again</b>":""}.</div>`
     :`<div>Not measured with the screen held on yet.</div>`;
@@ -2125,12 +2127,28 @@ function renderEngine(e){if(e)ENG=e;e=ENG;if(!e)return;
   $("engine").innerHTML=live+(acc?" "+acc:"")+perfMode()}
 const PERFWHY={"every radio paused":"every radio is paused","no radio listening":"no radio is listening","listening, no traffic":"no net or traffic right now",
   "keep_awake: off":"Settings: Never","keep_awake: always":"Settings: Always","receiving / transcribing":"a transmission is being received or transcribed",
-  "dashboard open":"a dashboard is open","accurate pass running":"the accurate pass has work","accurate pass running (every radio paused)":"the accurate pass is finishing (every radio paused)"};
+  "battery saver":"you turned it off to save the battery","dashboard open":"a dashboard is open","accurate pass running":"the accurate pass has work","accurate pass running (every radio paused)":"the accurate pass is finishing (every radio paused)"};
 function perfWhy(w){return PERFWHY[w]||w||""}
 function perfMode(){const a=(S.pc||{}).awake;if(!a||!a.can)return"";   // Windows only (station/awake.py)
   const why=perfWhy(a.why);
-  return a.on?` <button type="button" class="st perf on" onclick="openPC()" title="Performance mode: full speed, screen held on, the HAM Sidekick Station power plan at Best performance${why?" — because "+esc(why):""}. Your own power settings come back when it ends. Click for This PC.">⚡ Performance mode</button>`
-    :` <button type="button" class="st perf" onclick="openPC()" title="Performance mode is off: your own power plan, screen and sleep settings apply${why?" — "+esc(why):""}. Click for This PC.">○ Performance off</button>`}
+  if(a.saver)return` <button type="button" class="st perf saver" onclick="openPerf()" title="Performance mode is off to save the battery: the radios keep listening on your own power settings. Click to turn it back on.">🔋 Saving battery</button>`;
+  return a.on?` <button type="button" class="st perf on" onclick="openPerf()" title="Performance mode: full speed, screen held on, the HAM Sidekick Station power plan at Best performance${why?" — because "+esc(why):""}. Your own power settings come back when it ends. Click to turn it off and save the battery.">⚡ Performance mode</button>`
+    :` <button type="button" class="st perf" onclick="openPerf()" title="Performance mode is off: your own power plan, screen and sleep settings apply${why?" — "+esc(why):""}. Click for the battery saver.">○ Performance off</button>`}
+// Battery saver (owner 2026-12-06): performance mode off by hand while a radio runs; the radios keep listening
+function renderPerf(){const a=(S.pc||{}).awake||{},why=perfWhy(a.why);let h;
+  if(a.saver)h=`<p><b>🔋 Saving battery.</b> Performance mode stays off until you turn it back on, also during nets and after a restart. The radios keep listening on your own power settings.</p>
+    <p class="small muted">With the screen dark a laptop can transcribe several times slower, so the live text may come late. Turning it back on follows Settings → This PC: ${esc(perfModeName(a.mode))}.</p>
+    <div class="row"><button type="button" class="primary" id="perfGo">⚡ Turn performance mode back on</button></div>`;
+  else h=`<p>${a.on?`<b>⚡ On</b>: full speed, screen held on${why?" — because "+esc(why):""}.`:`<b>Off right now</b>${why?" — "+esc(why):""}. It comes on by itself: ${esc(perfModeName(a.mode))}.`}</p>
+    <p class="small muted">Running on battery? Turn it off: the radios keep listening and your own power plan, screen and sleep settings apply until you turn it back on. Transcription can be several times slower with the screen dark.</p>
+    <div class="row"><button type="button" class="primary" id="perfGo">🔋 Turn off to save battery</button></div>`;
+  h+=`<div class="row"><button type="button" onclick="$('perfDlg').close();openPC()">This PC settings…</button> <span class="muted small" id="perfMsg"></span></div>`;
+  $("perfBody").innerHTML=h;
+  $("perfGo").onclick=async()=>{const b=$("perfGo");b.disabled=true;
+    try{const d=await post("/api/pc/saver",{on:!a.saver});S.pc=Object.assign(S.pc||{},{awake:d.awake});renderEngine();renderPerf()}
+    catch(e){$("perfMsg").textContent=e.message;b.disabled=false}}}
+function perfModeName(m){return{traffic:"during nets and traffic",listening:"the whole time a radio listens",always:"always",off:"never (Settings: Never)"}[m]||m||""}
+function openPerf(){renderPerf();if(!$("perfDlg").open)$("perfDlg").showModal()}
 function openPC(){openSettings("pc")}
 function all(){renderRadios();renderNet();renderHints();renderHeard();renderFeed();renderAlerts();renderUrgent()}
 async function lookup(call){
@@ -2310,7 +2328,7 @@ function connect(){
     if(d.modem&&VA.d){const i=VA.d.modems.findIndex(m=>m.radio===d.radio);if(i>=0)VA.d.modems[i]=Object.assign(d.modem,{transcript:VA.d.modems[i].transcript,inbox:VA.d.modems[i].inbox,channel:VA.d.modems[i].channel})}
     const full=["chat","chat_sent","file_received","file_sent","file_failed","connected","disconnected","abort","cq_heard","listen_off","removed","channel","test_started","test_done","test_failed","test_received","file_sending","file_receiving","file_rejected","handshake","test_receiving","peer_working","einstein"].includes(d.event)||(d.event==="buffer"&&d.modem&&d.modem.state&&!d.modem.state.buffer);
     (full||!VA.d?varaLoad():Promise.resolve()).then(()=>{const m=vModem(d.radio);if(d.event==="listen_off"&&m&&m.last&&VA.rid===d.radio)VA.msg={bad:true,text:"Stopped listening: "+(m.last.why||"")};if($("varaDlg").open)renderVara();renderRadios()})});
-  es.addEventListener("pc",e=>{const d=JSON.parse(e.data);S.pc=Object.assign(S.pc||{},"slow" in d?{slow:d.slow}:{},d.awake?{awake:d.awake}:{});renderPCNote();renderEngine();if($("settings").open&&d.checks)renderPC(d)});
+  es.addEventListener("pc",e=>{const d=JSON.parse(e.data);S.pc=Object.assign(S.pc||{},"slow" in d?{slow:d.slow}:{},d.awake?{awake:d.awake}:{});renderPCNote();renderEngine();if($("perfDlg").open&&d.awake)renderPerf();if($("settings").open&&d.checks)renderPC(d)});
   es.addEventListener("schedule",e=>{const d=JSON.parse(e.data);S.schedule=d.schedule;S.net=d.net;if(d.unheard)S.unheard=d.unheard;renderRadios();renderNet();if($("netsDlg").open&&NV.tab==="schedule")renderSchedule(false)});
   es.addEventListener("alerts",e=>{S.alerts=JSON.parse(e.data).alerts;renderAlerts()});
   es.addEventListener("urgent",e=>{S.urgent=JSON.parse(e.data).urgent;renderUrgent()});

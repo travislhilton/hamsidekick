@@ -253,6 +253,7 @@ class Station:
         if self.awake_mode not in AWAKE_MODES:
             self.awake_mode = AWAKE_DEFAULT
         self.awake_mode = (self._saved().get("operator") or {}).get("keep_awake") or self.awake_mode
+        self.awake_saver = bool((self._saved().get("operator") or {}).get("awake_saver"))   # Performance off, by hand
         self.awake_why = ""
         from .pccheck import SlowWatch          # a live transcription several times slower than this PC measured
         self.slowwatch = SlowWatch(self._measured_rtf())
@@ -450,7 +451,21 @@ class Station:
         whether this PC can do it at all (Windows only)."""
         a = getattr(self, "awake", None)
         return {"on": bool(getattr(a, "held", False)), "why": self.awake_why, "mode": self.awake_mode,
-                "can": bool(getattr(a, "ok", False))}
+                "can": bool(getattr(a, "ok", False)), "saver": bool(getattr(self, "awake_saver", False))}
+
+    def set_awake_saver(self, on: bool) -> dict:
+        """Battery saver: performance mode off by hand while the radios keep listening (owner 2026-12-06), or back on.
+        Kept in operator.json across restarts; the Settings mode (keep_awake) is not changed."""
+        with self.lock:
+            saved = self._saved()
+            op = saved.get("operator") or {}
+            op["awake_saver"] = bool(on)
+            saved["operator"] = op
+            self._save(saved)
+            self.awake_saver = bool(on)
+        print(f"{datetime.now():%H:%M:%S} keep awake: battery saver {'on' if on else 'off'} (operator)", flush=True)
+        self._keep_awake_tick()                          # let go (or hold) now, and tell the dashboards
+        return self.awake_view()
 
     def _keep_awake_tick(self):
         from .awake import wanted
@@ -472,7 +487,8 @@ class Station:
                 net = None
             want, why = wanted(self.awake_mode, radios, acc.status() if acc else [], busy=busy,
                                quiet_s=None if self.last_traffic is None else time.time() - self.last_traffic,
-                               net_on=net, quiet_min=self.awake_quiet_min, viewer=self.dashboard_open())
+                               net_on=net, quiet_min=self.awake_quiet_min, viewer=self.dashboard_open(),
+                               saver=getattr(self, "awake_saver", False))
             was = self.awake_view()
             self.awake_why = why
             if self.awake.set(want):
@@ -2471,6 +2487,7 @@ class Station:
                 "facts": {k: (d.get("facts") or {}).get(k) for k in ("maker", "model", "modern_standby", "on_battery")},
                 "mode": self.awake_mode, "modes": pccheck.MODES, "explain": pccheck.explain(self.awake_mode),
                 "holding": bool(getattr(self.awake, "held", False)), "why": self.awake_why,
+                "saver": bool(getattr(self, "awake_saver", False)),
                 "slow": self.slowwatch.state(), "measuring": self.pc_measuring,
                 "notice_seen": bool((op.get("pc") or {}).get("notice_seen")),
                 "storage": self._storage()}

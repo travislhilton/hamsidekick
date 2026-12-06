@@ -22,6 +22,11 @@ whole time a radio listens: with no net schedule that is around the clock), "alw
 On "traffic", a dashboard open in a browser (and for 2 minutes after the last one closes) holds too while a radio
 listens (owner, 2026-11-07): an operator watching the log wants every transmission at full speed, and a laptop that
 dropped into Modern Standby between transmissions broke its live GPU engine (every transmission read "The.").
+
+Battery saver (owner 2026-12-06: "When a radio is running I need the ability to turn off performance mode to conserve
+battery"): one click on the dashboard header's Performance badge turns performance mode off while the radios keep
+listening, whatever the mode and whatever is on the air, until the operator turns it back on (kept across a restart;
+operator.json `awake_saver`). The mode chosen in Settings is kept for when it comes back on.
 """
 import json
 import sys
@@ -39,10 +44,13 @@ QUIET_MIN = 10
 
 def wanted(mode: str, radios: list[dict], accurate_jobs: list[dict], busy: bool = False,
            quiet_s: float | None = None, net_on: str | None = None, quiet_min: float = QUIET_MIN,
-           viewer: bool = False) -> tuple[bool, str]:
+           viewer: bool = False, saver: bool = False) -> tuple[bool, str]:
     """(hold the power request?, why). Pure: the station's ticker and the tests call it.
     busy = a transmission is being received or a live final is queued/transcribing; quiet_s = seconds since the
-    last transmission ended (None: none yet); net_on = the name of a scheduled net on the air now."""
+    last transmission ended (None: none yet); net_on = the name of a scheduled net on the air now; saver = the
+    operator turned performance mode off to save the battery (beats everything, the accurate pass included)."""
+    if saver:
+        return False, "battery saver"
     if mode == "off":
         return False, "keep_awake: off"
     live = [r.get("name") or r.get("id") or "?" for r in radios if not r.get("paused")]
