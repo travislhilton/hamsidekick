@@ -21,7 +21,9 @@ param(
   [string]$AreaPack = '',
   [ValidateSet('', 'traffic', 'listening', 'always', 'off')][string]$KeepAwake = '',
   [switch]$Remeasure,
-  [string]$ModelsFrom = ''
+  [string]$ModelsFrom = '',
+  [switch]$Qgis,
+  [string]$QgisFrom = ''
 )
 $ErrorActionPreference = 'Stop'
 # A PC installed before the 2026-11 rename (as ham-net-speech-to-text) keeps its folder: moving a 4 GB environment, the models and
@@ -333,6 +335,26 @@ $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailab
 Register-ScheduledTask -TaskName 'HAM Sidekick Callbook Update' -Action $act, $act2 -Trigger $trg -Settings $set `
   -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 Write-Host '  registered (runs when online; catches up after a missed day)'
+
+Step "Maps: QGIS (optional; README: Maps)"
+# The station builds the offline area map with QGIS's own tools and shows maps received over the air in it; its add-on is
+# copied into the QGIS profile by the station itself. -Qgis installs QGIS when no version is here (winget checks the
+# download's hash); -QgisFrom installs a QGIS .msi already on this PC or a share (the same version on every station).
+$haveQgis = Get-ChildItem 'C:\Program Files' -Directory -Filter 'QGIS *' -ErrorAction SilentlyContinue |
+  Where-Object { Test-Path "$($_.FullName)\bin\qgis-bin.exe" } | Select-Object -First 1
+if ($haveQgis) { Write-Host "  $($haveQgis.Name) is installed: Settings -> Maps builds the area map." }
+elseif ($QgisFrom) {
+  if (-not (Test-Path $QgisFrom)) { throw "QgisFrom: $QgisFrom not found" }
+  Write-Host "  installing $QgisFrom (several minutes)..."
+  $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$QgisFrom`"", '/qn', '/norestart') -Wait -PassThru
+  if ($p.ExitCode -notin 0, 3010) { throw "QGIS install failed (msiexec exit $($p.ExitCode))" }
+}
+elseif ($Qgis) {
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget is not on this PC: download QGIS from qgis.org and use -QgisFrom' }
+  Write-Host '  installing QGIS with winget (about 1 GB, several minutes)...'
+  Run { winget install --id OSGeo.QGIS -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity }
+}
+else { Write-Host '  not installed (optional): run the installer with -Qgis, or install QGIS from qgis.org, for maps.' }
 
 Step "Station service (dashboard http://localhost:8091/)"
 # Port 8091 from this PC's home network and Tailscale only (the dashboard shows callbook addresses)

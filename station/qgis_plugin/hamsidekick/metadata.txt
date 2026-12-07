@@ -1,0 +1,16 @@
+[general]
+name=HAM Sidekick Station
+qgisMinimumVersion=3.34
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Shows maps received over amateur radio by HAM Sidekick Station, and the station's offline area map.
+about=Installed and switched on by HAM Sidekick Station (station/maps.py). A map that arrives over VARA (GeoJSON, GPX or KML) is added to the open map by itself, styled, labelled and zoomed to. The toolbar button opens the offline area map the station built from OpenStreetMap (map data (c) OpenStreetMap contributors, ODbL) and US Census county lines. Nothing here transmits or goes on the internet.
+version=1.0
+author=HAM Sidekick Station
+email=noreply@example.invalid
+homepage=https://github.com/travislhilton/hamsidekick
+repository=https://github.com/travislhilton/hamsidekick
+tracker=https://github.com/travislhilton/hamsidekick/issues
+category=Plugins
+icon=icon.svg
+experimental=False

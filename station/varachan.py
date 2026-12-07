@@ -711,6 +711,10 @@ class Channel:
                 if it.get("at"):
                     it["took_s"] = round(self.clock() - it["at"], 1)
                 self.activity_at = self.clock()
+                mp = getattr(self.m.st, "maps", None)
+                if data.get("path") and mp is not None and mp.is_map(it["name"]):   # a map: shown in QGIS (maps.py)
+                    it["map"] = True
+                    threading.Thread(target=mp.intake, args=(data["path"], peer), daemon=True, name="map-in").start()
             elif name == "file_rejected" and peer:               # a file that was arriving and did not: say so in the log
                 self._heard(d, peer, "link")
                 it = self._rx_line(d, peer, data,

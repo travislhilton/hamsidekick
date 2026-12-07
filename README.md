@@ -136,6 +136,10 @@ The same ZIP is on this page under the green **Code** button → **Download ZIP*
 7. **Choose when the station may change your power settings** (it asks once; press **Enter** for the recommended choice). While it transcribes, the station keeps the screen on and switches to its own **HAM Sidekick Station** power plan at Best performance, then puts your own plan back. Settings → *Full speed and screen on* changes it later.
 8. **Wait for `== Done`.** The first install downloads about 4 GB (Python packages, Whisper speech models, the FCC license database) and takes 10–30 minutes. It ends with **This PC**: anything in your power settings that would slow the station (on battery, power-saving mode, hibernate, an old graphics driver, a quiet fan profile), each with its fix. Then it lists the sound inputs this PC can record from: note your radio's.
 
+**Maps (optional):** run `install.cmd -Qgis` to install QGIS as well (or `-QgisFrom <QGIS .msi>` for one version on
+every station). The station then builds an offline map of the counties around your grid square by itself and shows
+maps sent over the radio in QGIS: [docs/MAPS.md](docs/MAPS.md).
+
 **Internet is needed for the first install only.** The station itself works with none.
 
 **To update:** download the ZIP again and run `install.cmd` again. Everything you set is kept: radios, net schedule,
@@ -474,7 +478,8 @@ fixes, keys and the callbook. Settings → This PC shows the disk used, the olde
 ## The full manual
 
 [docs/MANUAL.md](docs/MANUAL.md): every feature (the log, Who?, corrections, local names, search, the nets window,
-minutes, Winlink, the end of a net, HF scan, Einstein, the urgent board…). [docs/TECHNICAL.md](docs/TECHNICAL.md):
+minutes, Winlink, the end of a net, HF scan, Einstein, the urgent board…). [docs/MAPS.md](docs/MAPS.md): the offline
+area map and maps sent over the radio, in QGIS. [docs/TECHNICAL.md](docs/TECHNICAL.md):
 segmenting, the accurate pass, the home server.
 
 ## Support, feedback and bug reports
@@ -574,6 +579,7 @@ server addresses, keys and logins go only in those files (`config/station.yaml`,
 | **Review the check-ins** after a net (✓ / ✎ right call / ✗, ▶ where it was heard): fixes the attendance, the minutes, the ICS-309 and Winlink messages; calls heard once show as **(?)** until reviewed; each mark is logged to `data/review_log.jsonl` as the human truth for call accuracy | built 2026-11-12 |
 | Phones: the radio column scrolls as a whole when the notices and Einstein's card are taller than the screen (the tabs under them were out of reach) | fixed 2026-11-12 |
 | Read-out end to end with the forms project's real EOC server (`tests/test_forms_e2e.py`, `EMCOMM_FORMS_REPO=…`); the two copies of the contract checked identical | tested 2026-11-12 against forms 2026-11-12.3 |
+| **Maps in QGIS** (2026-12-06, [docs/MAPS.md](docs/MAPS.md)): the offline area map (counties around the grid square and their neighbours, plus any typed; OpenStreetMap roads, tracks, trails, facilities, towers, peaks, gates; built by itself with QGIS's GDAL, rebuilt when the grid moves); the QGIS add-on (copied and switched on by the station) shows every .geojson / .gpx / .kml received over VARA by itself, magenta over the area map, approximate dashed; Einstein's **find_on_map** / **make_map** send road lines from the map, never guessed coordinates | built + unit-tested; area map built and the add-on driven in QGIS 4.4 on a station PC |
 
 ## License
 

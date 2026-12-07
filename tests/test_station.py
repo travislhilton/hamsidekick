@@ -618,12 +618,12 @@ def test_settings_has_a_panel_per_tab_and_links_open_their_tab():
     idx = (STATIC / "index.html").read_text(encoding="utf-8")
     dlg = idx.split('<dialog id="settings"', 1)[1].split("</dialog>", 1)[0]
     tabs, panels = re.findall(r'data-stab="(\w+)"', dlg), re.findall(r'data-spanel="(\w+)"', dlg)
-    assert tabs == panels and len(tabs) == 7
+    assert tabs == panels and len(tabs) == 8
     for name in ("callsign", "name", "grid", "winlink_dir", "winlink_account", "reach_km", "ai_summary", "keep_awake",
                  "keep_weeks"):
         assert f'name="{name}"' in dlg and f"{name}:[" in idx            # in the form, and in SETF (its tab, dirty)
     for el in ("costSet", "pcSet", "keySet", "agentSet", "voiceSet", "grokSet", "lnSet", "learnSet", "alertSet",
-               "shareSet", "mgmtKeySet", "setSave", "setErr", "wlNone", "keepNote", "dispTheme", "dispClock"):
+               "shareSet", "mapsSet", "mgmtKeySet", "setSave", "setErr", "wlNone", "keepNote", "dispTheme", "dispClock"):
         assert f'id="{el}"' in dlg
     assert 'function openCosts(){openSettings("costs")}' in idx and 'function openPC(){openSettings("pc")}' in idx
     assert 'openSettings("ai")' in idx

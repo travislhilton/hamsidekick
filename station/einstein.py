@@ -83,7 +83,7 @@ _BUSINESS = re.compile(r"\b(for sale by me|i (will|can|'ll) (sell|buy|order) (it
                        re.I)
 _THIRD = re.compile(r"\b(i('ll| will| can) (relay|pass|forward|deliver|e-?mail|text|phone) (your|the|this|a) "
                     r"(message|traffic|note)|i('ll| will) (e-?mail|text|call|phone) (him|her|them|your \w+))\b", re.I)
-SAFE_EXT = {".txt", ".csv", ".html", ".xml", ".md", ".json", ".hsadhoc", ".hsnets", ".ics"}
+SAFE_EXT = {".txt", ".csv", ".html", ".xml", ".md", ".json", ".hsadhoc", ".hsnets", ".ics", ".geojson"}
 
 
 def base(call: str) -> str:
@@ -135,7 +135,8 @@ HELP = ("I can: answer questions (radio, emergency comms, technical, anything); 
         "simplex channels for a Baofeng\"); give the band plan here for your license class; "
         "weather or HF conditions as an ICS-213 report (\"weather for Springfield, IL as an ICS-213\"); make an "
         "ICS-205 radio plan or an ICS-309 log of our session; list this station's nets or send them as a calendar file (and a HAM Sidekick net file to add them to your schedule); look up a callsign; take a "
-        "note for the control operator (\"leave a message for the operator: ...\"). Files arrive after my reply; "
+        "note for the control operator (\"leave a message for the operator: ...\"); find roads and places on this area's map "
+        "and send them as a map file that opens in QGIS (\"map the closed roads: Old Mill, Ridgeline\"). Files arrive after my reply; "
         "on HAM Sidekick Station open them with View. Send PACK for this station's band plan and nets to install on yours \
 (PACK works with no internet too). Ask me anything: I can search the internet (news, events, facts, a web page).")
 OWNER_HELP = " As the station's operator you can also send STATUS, MESSAGES, PAUSE or RESUME."
@@ -177,6 +178,7 @@ own tools know only if it is the same area. Say which area you answered for. For
 their grid square as the place.
 - Lay it out for a person reading a chat window: the answer itself on the first line; then one point per line, each \
 starting with "- "; a blank line between parts. Never one long paragraph.
+- Where things are (roads, closures, towns, hospitals, shelters, trailheads, peaks, "GPS coordinates", "a map"): find each one with find_on_map, then make_map with what it found, and list each place's latitude, longitude in the reply (5 decimals, one per line) for stations without a map program. Coordinates come ONLY from find_on_map or from the asker: never estimate or work them out yourself. Something not on the map may go in make_map only with coordinates the asker or a source you name gave, and is marked approximate. A road shown whole when only a stretch is closed: say so in its note.
 - Say plainly when a tool found nothing or you are unsure.
 Now: {now}. Return JSON: reply (the text to send), attach (ids of files your tools made to send with it), \
 note_for_operator ("" unless they ask to leave {op_call} a message or something needs {op_call}'s attention; \
@@ -268,7 +270,8 @@ TOOL_STEP = {"local_news": "searching the local news", "band_plan": "reading the
              "looking up HF conditions", "make_chirp": "making a CHIRP file", "make_ics213": "writing an ICS-213",
              "make_ics205": "making an ICS-205 radio plan", "make_ics309": "making an ICS-309 log",
              "nets": "looking at the nets", "make_net_schedule": "making the net schedule files", "lookup_call": "looking up a call", "leave_message": "taking a note for you",
-             "search_library": "searching the library", "search_web": "searching the web"}
+             "search_library": "searching the library", "search_web": "searching the web",
+             "find_on_map": "looking it up on the map", "make_map": "making a map file"}
 
 
 class Tools:
@@ -324,6 +327,28 @@ class Tools:
               "local, amateur radio), events, sports, schedules, products and specs, places, public figures, how-to, "
               "or a page whose address the asker gives. Returns a short answer with the sources' names. query: the "
               "question, in words (include any address given).", {"query": {"type": "string"}}, ["query"]),
+            S("find_on_map", "Look places up on this station's offline map of its area (OpenStreetMap: named roads, "
+              "forest roads and trails; towns; hospitals, fire and police stations, schools, churches, civic buildings; "
+              "airports and helipads; radio towers; peaks; trailheads). names: what to find, one per item, as people "
+              "say them ('Old Mill Road', 'Memorial Hospital', '3200 West'). kind: road, place (a town), "
+              "facility, peak, trailhead, aviation, tower or any. near: a town to prefer when a name is in several. "
+              "Returns for each name the matches with an id (m1, m2 ...), where (lat, lon), county, nearest town and "
+              "for a road its length. Use the ids in make_map. The map covers only: " + self._coverage() + ".",
+              {"names": {"type": "array", "items": {"type": "string"}},
+               "kind": {"type": "string", "enum": ["any", "road", "place", "facility", "peak", "trailhead",
+                                                   "aviation", "tower"]},
+               "near": {"type": "string"}}, ["names", "kind", "near"]),
+            S("make_map", "Make a map file (GeoJSON) of things found with find_on_map, to attach: HAM Sidekick "
+              "stations show it in QGIS by themselves, any GIS or map site opens it. items: each a found id (ref, "
+              "e.g. 'm3') with an optional note and status ('closed', 'open', 'staging' ...), OR, only for something "
+              "not on the map, name + lat + lon the asker or a named source gave (marked approximate). title: what "
+              "the map shows, with the date for anything that changes.",
+              {"title": {"type": "string"},
+               "items": {"type": "array", "items": {"type": "object", "properties": {
+                   "ref": {"type": "string"}, "name": {"type": "string"}, "lat": {"type": "number"},
+                   "lon": {"type": "number"}, "note": {"type": "string"}, "status": {"type": "string"}},
+                   "required": ["ref", "name", "lat", "lon", "note", "status"], "additionalProperties": False}}},
+              ["title", "items"]),
             S("leave_message", "Take a note for the station's control operator (the only message you may take).",
               {"text": {"type": "string"}}, ["text"]),
         ]
@@ -682,6 +707,92 @@ class Tools:
         a = self._file(f"{call}-nets.ics", netshare.ics(self.e.st, call).encode(), "net calendar")
         b = self._file(f"{call}-nets{netshare.SUFFIX}", json.dumps(nets, indent=1).encode(), "HAM Sidekick net file")
         return f"{len(nets['nets'])} nets. " + a + " " + b
+
+    # ----- maps (station/maps.py; owner 2026-12-06: closures asked for "GPS coords" got guesses) -----
+    def _coverage(self) -> str:
+        try:
+            a = self.e.st.maps.area() or {}
+        except Exception:  # noqa: BLE001
+            a = {}
+        cs = a.get("counties") or []
+        return "; ".join(f"{c[0]} County, {c[1]}" for c in cs) if cs else "nothing yet (no area map built here)"
+
+    def _gaz(self):
+        m = getattr(self.e.st, "maps", None)
+        return m.gaz if m is not None and m.gaz.ok() else None
+
+    def t_find_on_map(self, names=None, kind: str = "any", near: str = "") -> str:
+        g = self._gaz()
+        if g is None:
+            return ("this station has no offline area map (its operator builds it in Settings -> Maps): say you cannot "
+                    "look places up on a map here; never guess coordinates")
+        found = getattr(self, "found", None)
+        if found is None:
+            found = self.found = {}
+        out = []
+        for name in [str(n)[:80] for n in (names or []) if str(n).strip()][:20]:
+            hits = g.find(name, kind=kind if kind in ("road", "place", "facility", "peak", "trailhead", "aviation",
+                                                       "tower") else "any", near=near)
+            if not hits:
+                out.append(f"{name}: not on this station's map")
+                continue
+            lines = []
+            for e_ in hits[:4]:
+                ref = f"m{len(found) + 1}"
+                found[ref] = e_
+                c = e_["center"]
+                bits = [f"{e_['kind']}" + (f" ({e_['type']})" if e_.get("type") else "")
+                        + (f" ({e_['class']})" if e_.get("class") else "")]
+                if e_.get("len_km"):
+                    bits.append(f"{e_['len_km']} km long")
+                if e_.get("surface"):
+                    bits.append(e_["surface"])
+                if e_.get("county"):
+                    bits.append(e_["county"])
+                if e_.get("near"):
+                    bits.append(f"near {e_['near']}")
+                lines.append(f"  {ref}: {e_['name']}{' / ' + e_['ref'] if e_.get('ref') else ''} at {c[1]:.5f}, "
+                             f"{c[0]:.5f} ({'; '.join(bits)})")
+            out.append(f"{name}:\n" + "\n".join(lines))
+        return "\n".join(out) or "say what to find"
+
+    def t_make_map(self, title: str = "", items=None) -> str:
+        from . import maps as M
+        found = getattr(self, "found", {}) or {}
+        its = []
+        for it in items or []:
+            ref = str(it.get("ref") or "").strip()
+            note, status = str(it.get("note") or "")[:200], str(it.get("status") or "")[:30]
+            if ref and ref in found:
+                e_ = found[ref]
+                x = {"name": e_["name"], "kind": e_["kind"], "note": note, "status": status, "source": "map",
+                     "county": e_.get("county", ""), "near": e_.get("near", "")}
+                if e_.get("lines"):
+                    x["lines"] = e_["lines"]
+                else:
+                    x["point"] = e_["center"]
+                its.append(x)
+            elif ref:
+                return f"{ref} is not something find_on_map found in this question: look it up first"
+            else:
+                try:
+                    lat, lon = float(it.get("lat")), float(it.get("lon"))
+                except (TypeError, ValueError):
+                    return "an item without a ref needs lat and lon (from the asker or a named source)"
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+                    return f"{it.get('name')}: {lat}, {lon} is not a place"
+                its.append({"name": str(it.get("name") or "place")[:80], "kind": "place", "note": note,
+                            "status": status, "source": "approximate", "point": [lon, lat]})
+        if not its:
+            return "nothing to put on the map: find the places with find_on_map first"
+        t = " ".join(str(title or "Map").split())[:100]
+        data, info = M.feature_collection(its, t, self.e.call(self.rid), area=self.e.area(),
+                                          budget=self.e.cfg.get("map_budget", M.SEND_BUDGET))
+        res = self._file(f"{M.slug(t)}.geojson", data, "map (GeoJSON)")
+        simpl = f" Lines simplified to about {info['tolerance_m']} m to keep it small." if info["tolerance_m"] else ""
+        approx = sum(1 for x in its if x["source"] == "approximate")
+        return (f"{info['features']} feature(s){', ' + str(approx) + ' approximate' if approx else ''}.{simpl} " + res
+                + " Also list each place's lat, lon in the reply.")
 
     def t_lookup_call(self, call: str = "") -> str:
         cb = getattr(self.e.st, "callbook", None)

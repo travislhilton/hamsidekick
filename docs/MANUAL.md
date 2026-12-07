@@ -438,6 +438,15 @@ you chose is remembered. Each column shows:
   Keep-alives, listening and waiting messages pause when you leave the PC. The old controls (Connect, Call CQ, Answer
   calls, the log) are under **Direct link**. Details: `docs/VARA.md`.
 
+**Maps in QGIS** (owner 2026-12-06; [MAPS.md](MAPS.md)). With QGIS installed (`install.cmd -Qgis`), the station
+builds by itself an offline map of the counties around your grid square (Settings → Station) and every county
+bordering them, from OpenStreetMap and the US Census. **Settings → Maps** lists the counties, adds any you type,
+rebuilds it (**Update the area map**) and opens it (**Open in QGIS**). A map file that arrives over VARA (.geojson,
+.gpx, .kml) is kept, announced (*🗺 Map from …* with **Show on map**) and shown in QGIS by itself: QGIS starts or
+comes to the front, the map is drawn in magenta over the area map and QGIS zooms to it. Ask an Einstein station "send
+me a map of the closed roads": it finds each road on its own map (never a guessed coordinate) and sends one small
+GeoJSON file. Dashed or hollow places are *approximate*: the sender typed them, its map did not have them.
+
   Several modems run at once, each with its own log and received files (`data/vara/radios/<radio>/`); each data radio's
   column has its own chat, and the Modem setup window has a tab per data radio. **One radio, taking turns:** one VARA at 8300/8301 (Winlink Express's default) → Shared.
   **Separate radios:** radio A's VARA FM at 8300/8301 → Winlink Express only; a **second copy of VARA in its own

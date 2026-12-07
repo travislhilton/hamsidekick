@@ -719,6 +719,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
     <button type="button" role="tab" data-stab="ai">Einstein &amp; AI</button>
     <button type="button" role="tab" data-stab="costs">AI costs</button>
     <button type="button" role="tab" data-stab="pc">This PC</button>
+    <button type="button" role="tab" data-stab="maps">Maps</button>
     <button type="button" role="tab" data-stab="share">Share</button>
   </nav>
   <div class="dbody" id="setBody">
@@ -816,6 +817,11 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
       <div class="sh" id="keepNote">Older recordings, day logs, net history, minutes and voiceprints are deleted (checked every 6 hours). Settings, radios, the net schedule and local names are always kept.</div></div></div>
     <h4 class="sec">This PC <span class="stag">status</span></h4>
     <div id="pcSet" class="small"></div>
+  </section>
+
+  <section class="spanel" data-spanel="maps" role="tabpanel" aria-label="Maps" hidden>
+    <h4 class="sec">Maps in QGIS <span class="stag">offline</span></h4>
+    <div id="mapsSet" class="small"></div>
   </section>
 
   <section class="spanel" data-spanel="share" role="tabpanel" aria-label="Share" hidden>
@@ -1878,7 +1884,7 @@ async function openSettings(tab){
   $("wlNone").textContent=(op.installs||[]).length?"":"No Winlink Express found on this PC (looked in C:\\RMS Express and the installed-programs list).";
   fillAccounts(f);setClearErrs();SETWAS={};Object.keys(SETF).forEach(k=>SETWAS[k]=setVal(f,k));setDirty();
   let t=tab;if(!t)try{t=localStorage.getItem("hamsidekick.setTab")}catch(e){}setTab(t||"station");
-  loadPC();renderAlertSettings();renderLearned();renderKeys();renderEinSet();loadCost();loadAgent().then(renderAgentSet);loadLocalNames();renderShare();loadVoice();loadGrok();renderWlListSet();
+  loadPC();renderAlertSettings();renderLearned();renderKeys();renderEinSet();loadCost();loadAgent().then(renderAgentSet);loadLocalNames();renderShare();loadMaps();loadVoice();loadGrok();renderWlListSet();
   if(!$("settings").open)$("settings").showModal();
 }
 $("openSettings").onclick=()=>openSettings();
@@ -2328,6 +2334,9 @@ function connect(){
     if(d.modem&&VA.d){const i=VA.d.modems.findIndex(m=>m.radio===d.radio);if(i>=0)VA.d.modems[i]=Object.assign(d.modem,{transcript:VA.d.modems[i].transcript,inbox:VA.d.modems[i].inbox,channel:VA.d.modems[i].channel})}
     const full=["chat","chat_sent","file_received","file_sent","file_failed","connected","disconnected","abort","cq_heard","listen_off","removed","channel","test_started","test_done","test_failed","test_received","file_sending","file_receiving","file_rejected","handshake","test_receiving","peer_working","einstein"].includes(d.event)||(d.event==="buffer"&&d.modem&&d.modem.state&&!d.modem.state.buffer);
     (full||!VA.d?varaLoad():Promise.resolve()).then(()=>{const m=vModem(d.radio);if(d.event==="listen_off"&&m&&m.last&&VA.rid===d.radio)VA.msg={bad:true,text:"Stopped listening: "+(m.last.why||"")};if($("varaDlg").open)renderVara();renderRadios()})});
+  es.addEventListener("maps",e=>{MP=JSON.parse(e.data);if($("settings").open)renderMaps()});
+  es.addEventListener("map",e=>{const d=JSON.parse(e.data);   // a map file arrived over the air
+    toast(`🗺 Map from <b>${esc(d.peer||"?")}</b>: ${esc(d.title||d.name)} (${d.count||0} place(s))${d.error?` <span class="bad">${esc(d.error)}</span>`:""}`,d.error?[]:[["Show on map",()=>mapShow(d.name)]])});
   es.addEventListener("pc",e=>{const d=JSON.parse(e.data);S.pc=Object.assign(S.pc||{},"slow" in d?{slow:d.slow}:{},d.awake?{awake:d.awake}:{});renderPCNote();renderEngine();if($("perfDlg").open&&d.awake)renderPerf();if($("settings").open&&d.checks)renderPC(d)});
   es.addEventListener("schedule",e=>{const d=JSON.parse(e.data);S.schedule=d.schedule;S.net=d.net;if(d.unheard)S.unheard=d.unheard;renderRadios();renderNet();if($("netsDlg").open&&NV.tab==="schedule")renderSchedule(false)});
   es.addEventListener("alerts",e=>{S.alerts=JSON.parse(e.data).alerts;renderAlerts()});
@@ -2460,8 +2469,9 @@ function vSharePanel(one,r){const a=VA.share.avail;if(!a)return`<div class="vsha
     ${box("ics","Also the nets as a calendar file (.ics)",a.nets,"for a phone, Outlook or Google, or a station without HAM Sidekick")}
     <div><button class="small primary" data-vsharego${["plans","kept","adhoc","nets"].some(k=>c[k])?"":" disabled"}>Send</button> <button class="small quiet" data-vshare="${esc(one)}">Cancel</button>${r&&r.speed?` <span class="muted">a 10 KB pack takes about ${vDur(vEst(r.speed,10000))} at the tested speed</span>`:""}</div></div>`}
 function vFileActs(name){const prog=/\.blocked$/i.test(name||"");
+  const map=/\.(geojson|gpx|kml)$/i.test(name||"")?` <button class="small" data-mpshow="${esc(name)}" title="Show it in QGIS on the station PC, over the offline area map (Settings → Maps)">🗺 Show on map</button>`:"";
   const view=V_VIEW.test(name||"")?` <a class="btn small" href="/api/vara/view/${enc(name)}" target="_blank" rel="noopener noreferrer" title="Show it in the browser: forms (ICS-213, ICS-205, ICS-309, Winlink form data) as the form, a CHIRP file as a table. It came over the air: shown without any script or outside link.">View</a>`:"";
-  return view+(V_LOCAL?` ${prog?'<span class="muted small">a program file: kept, never opened from here</span>':`<button class="small" data-vopen="file" data-vname="${esc(name)}" title="Open it on this PC with its usual program. It came over the air from another station: open it only if you expected it.">Open</button>`} <button class="small" data-vopen="folder" data-vname="${esc(name)}" title="Open the folder it was saved in, with the file selected">Show in folder</button>`
+  return view+map+(V_LOCAL?` ${prog?'<span class="muted small">a program file: kept, never opened from here</span>':`<button class="small" data-vopen="file" data-vname="${esc(name)}" title="Open it on this PC with its usual program. It came over the air from another station: open it only if you expected it.">Open</button>`} <button class="small" data-vopen="folder" data-vname="${esc(name)}" title="Open the folder it was saved in, with the file selected">Show in folder</button>`
     :' <span class="muted small" title="Click the file\'s name to download it. Open and Show in folder work in the browser on the station PC itself.">ⓘ</span>')}
 function vTestBubble(it,call,ch){const r=it.result||{};
   if(it.dir==="in")return `📶 <b>${esc(call)} tested the link to you:</b> ${vKb(r.bytes||0)} in ${vDur(r.s||0)} (${vBps(r.bps)}). Nothing was kept.`;
@@ -2746,7 +2756,7 @@ remPoll();setInterval(()=>{remPoll()},30000);
 // ----- Settings sections fold (owner 2026-11-18: "sections are collapsed by default so that users don't have to scroll
 // through long lists"). Each tab with several sections is a short list of rows: the first is open, the rest closed,
 // each with a line saying what is inside; what you open stays open in this browser. -----
-const SSEC_HINT={"You and your station":"callsign, name, grid square","Display":"colours, clock","Net alerts":"reminders before each net",
+const SSEC_HINT={"You and your station":"callsign, name, grid square","Maps in QGIS":"area map around your grid square, maps received","Display":"colours, clock","Net alerts":"reminders before each net",
   "Logging nets":"VHF/UHF reach, AI net summary","Learned fixes":"corrections the station has learned","Local names":"names and places for the transcription",
   "Winlink Express on this PC":"folder, Send as","Winlink gateway lists":"gateways from Winlink Express","xAI key":"the key for Einstein, net summaries and Find nets",
   "Station agent (Einstein)":"enable it, on-air name, check-in line, license class","Einstein on the air (VARA)":"owner key, share the library, your other stations","Einstein's voice":"how Einstein sounds on the air",
@@ -3003,6 +3013,7 @@ document.addEventListener("click",async e=>{const t=e.target;if(!t.closest)retur
   if(t.closest("[data-vpsave]")){const v=(vI("vPresets")||{}).value||"";VA.pedit=false;await varaAct("channel",{presets:v.split("\n")});return}
   const rt=t.closest("[data-vretry]");if(rt){await varaAct("retry",{id:rt.dataset.vretry});return}
   const cn=t.closest("[data-vcancel]");if(cn){if(cn.dataset.vconfirm&&!confirm(cn.dataset.vconfirm))return;await varaAct("cancel",{id:cn.dataset.vcancel});return}
+  const ms=t.closest("[data-mpshow]");if(ms){await mapShow(ms.dataset.mpshow,ms);return}
   const vo=t.closest("[data-vopen]");if(vo){if(vo.dataset.vopen==="file"&&!confirm("Open "+vo.dataset.vname+"?\n\nIt came over the air from another station. Open it only if you expected it."))return;
     try{await post("/api/vara/open",{name:vo.dataset.vname,how:vo.dataset.vopen})}catch(e){alert(e.message)}return}
   if(t.closest("[data-vstoprx]")){if(confirm("Stop receiving this file? The link is dropped and nothing is kept. Afterwards your station calls the other one for a moment to say you cancelled it."))await varaAct("stoprx",{});return}
@@ -4381,6 +4392,52 @@ function renderGrok(msg){
 }
 // ----- Settings -> Share settings (station/portable.py): export this station's schedule + Einstein choices + local names, import another's -----
 let SH={doc:null,prev:null,map:{},msg:null};
+// ----- Maps (station/maps.py): the offline area map around the grid square, maps received over the air in QGIS
+let MP=null;
+async function loadMaps(){try{MP=await api("/api/maps")}catch(e){MP={error:e.message}}renderMaps()}
+const mpAgo=t=>{const s=Date.now()/1000-t;return s<3600?Math.max(1,Math.round(s/60))+" min ago":s<172800?Math.round(s/3600)+" h ago":Math.round(s/86400)+" days ago"};
+function renderMaps(){
+  const box=$("mapsSet");if(!box||!MP)return;
+  if(MP.error){box.innerHTML=`<p class="bad">${esc(MP.error)}</p>`;return}
+  const m=MP,q=m.qgis,a=m.area,j=m.job,run=j&&j.state==="running";
+  const focus=document.activeElement&&box.contains(document.activeElement)?document.activeElement.id:"";
+  const keep=$("mpExtra")?$("mpExtra").value:null,dirty=$("mpExtra")&&$("mpExtra").dataset.dirty==="1";
+  const qg=q?`<span class="ok">✓ QGIS ${esc(q.version)}</span> on this PC · its add-on: <b>${esc(m.plugin||"not set up yet")}</b>${m.plugin==="waiting for QGIS to close"?' <span class="muted">(switched on the next time QGIS is closed and opened)</span>':""}`
+    :`<span class="warnc">QGIS is not installed on this PC.</span> ${m.windows?'Install it (README: Maps, or the installer’s <code>-Qgis</code> switch), then come back here.':"Maps are built and shown on the Windows station PCs."}`;
+  const where=m.where?`around <b>${esc(m.where)}</b>`:'around your grid square <span class="warnc">(none set yet: Settings → Station)</span>';
+  const autoList=m.auto&&m.auto_counties?`<div class="muted" style="margin:4px 0 0 24px">${esc(m.auto_counties.split("\n").join(" · "))}${m.auto_core?` <span title="the counties the grid square itself touches come first; the rest border them">(${m.auto_core} under the grid square, the rest around it)</span>`:""}${m.stale?' <b class="warnc">· out of date: the station moved</b>':""}${m.auto_note?" · "+esc(m.auto_note):""}</div>`:"";
+  const area=a?`<b>Area map</b> built ${esc((a.built||"").slice(0,16).replace("T"," "))}: ${(a.counties||[]).length} counties, ${(a.names||0).toLocaleString()} names to look up, ${Math.round((a.bytes||0)/1048576)} MB.`
+    :'<b>No area map yet.</b>';
+  const prog=run?`<div class="row"><progress max="100" value="${j.pct||0}" style="flex:1"></progress> <span>${esc(j.step||"")} ${j.pct||0}%</span></div>`
+    :j&&j.state==="failed"?`<p class="bad">The last build failed: ${esc(j.say||"")}</p>`:"";
+  const rec=(m.received||[]).length?`<details data-vkeep="mprec"${vKeep("mprec")}><summary>Maps received (${m.received.length})</summary><ul>${m.received.map(r=>`<li><b>${esc(r.title||r.name)}</b> <span class="muted">from ${esc(r.peer||"?")} · ${mpAgo(r.at||0)} · ${r.count||0} place(s)${r.approximate?`, ${r.approximate} approximate`:""}</span> ${q?`<button type="button" class="small" data-mpshow="${esc(r.name)}">🗺 Show on map</button>`:""}</li>`).join("")}</ul></details>`:"";
+  box.innerHTML=`<p class="muted" style="margin:0">An offline street and trail map of the area for QGIS, and every map another station sends you (a GeoJSON, GPX or KML file over VARA) shown on it by itself. Einstein looks places up on this map, so the coordinates it sends are the map's, never a guess.</p>
+   ${howIt(`<p>The area is the county your grid square (or the coordinates in Settings → Station) is in, and every county around it, plus any you type below. The station builds it by itself once QGIS is installed and again when the grid square changes: county lines from the US Census, roads, tracks, trails, towns, hospitals, fire and police stations, schools, airports, peaks and trailheads from OpenStreetMap (a few hundred MB to download once; the map itself is kept on this PC and works with no internet). Nothing about where you are is sent anywhere: whole state files are downloaded and cut here.</p>
+   <p>A map file that arrives over the air is kept in <code>data/maps/received</code> and drawn in magenta over the area map; QGIS is started if it is closed (untick below to only show it when QGIS is already open). Places the sender only gave coordinates for (not found on its map) are dashed or hollow: treat them as approximate.</p><p>Map data © OpenStreetMap contributors (ODbL).</p>`)}
+   <p>${qg}</p>
+   <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="mpAuto" style="width:auto"${m.auto?" checked":""}> the counties ${where}</label>${autoList}
+   <label for="mpExtra" style="margin-top:8px">Also these counties <span class="muted">(one per line, e.g. <i>Sangamon, IL</i>)</span></label>
+   <textarea id="mpExtra" rows="3" spellcheck="false" placeholder="Sangamon, IL"></textarea>
+   <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="mpOpen" style="width:auto"${m.auto_open?" checked":""}> start QGIS when a map arrives</label>
+   <div class="row"><button type="button" id="mpSave">Save</button> <button type="button" id="mpPreview" title="Work out the counties around the grid square now (downloads the Census county file once)"${q&&m.auto?"":" disabled"}>Which counties?</button>
+     <button type="button" class="primary" id="mpBuild"${q&&!run?"":" disabled"}>${a?"Update the area map":"Build the area map"}</button>
+     <button type="button" id="mpShow"${q&&a?"":" disabled"}>Open in QGIS</button> <span id="mpMsg"></span></div>
+   <p>${area}${m.needs&&!run?` <span class="warnc">${esc(m.needs)}: ${q?"it builds by itself within a few minutes":"waiting for QGIS"}.</span>`:""}${m.finder?` Einstein's place finder: ${m.finder.toLocaleString()} names.`:""}</p>
+   ${prog}${rec}`;
+  $("mpExtra").value=dirty&&keep!=null?keep:(m.extra||"");if(dirty)$("mpExtra").dataset.dirty="1";
+  if(focus&&$(focus))$(focus).focus();
+  $("mpExtra").oninput=()=>{$("mpExtra").dataset.dirty="1"};
+  const say=(t,c="muted")=>{const x=$("mpMsg");x.className="small "+c;x.textContent=t};
+  const act=async(f,busy)=>{say(busy);try{MP=await f();if($("mpExtra"))$("mpExtra").dataset.dirty="";renderMaps();say("✓ done","ok")}catch(e){say(e.message,"bad")}};
+  $("mpSave").onclick=()=>act(()=>post("/api/maps/settings",{auto:$("mpAuto").checked,extra:$("mpExtra").value,auto_open:$("mpOpen").checked}),"Saving…");
+  $("mpPreview").onclick=()=>act(()=>post("/api/maps/area",{}),"Looking up the counties (the first time downloads the Census file, ~12 MB)…");
+  $("mpBuild").onclick=()=>act(async()=>{await post("/api/maps/settings",{auto:$("mpAuto").checked,extra:$("mpExtra").value,auto_open:$("mpOpen").checked});return post("/api/maps/build",{})},"Starting…");
+  $("mpShow").onclick=()=>act(async()=>{await post("/api/maps/show",{});return api("/api/maps")},"Opening QGIS…");
+  box.querySelectorAll("[data-mpshow]").forEach(b=>b.onclick=()=>mapShow(b.dataset.mpshow,b));
+}
+async function mapShow(name,b){if(b)b.disabled=true;
+  try{const r=await post("/api/maps/show",{name});toast(`🗺 ${esc(name)}: ${r.opened?"starting QGIS…":"shown in QGIS"}`)}catch(e){toast(`<span class="bad">${esc(e.message)}</span>`)}
+  if(b)b.disabled=false}
 function renderShare(){
   const box=$("shareSet");if(!box)return;
   if(!$("shExport")){                                   // the static part: built once, so the chosen file survives redraws
