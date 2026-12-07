@@ -156,6 +156,7 @@ class Channel:
         self.connect_at = None
         self.activity_at = 0.0
         self.refused = {}                                # calls VARA dropped at once, per station
+        self.swept = False                               # items a restart left mid-send: put back once
         self.orphan_at = None          # when a link nobody here saw start was first noticed
         self.seq_map: dict[tuple, str] = {}      # (peer, "chat"|"file", seq) -> message id
         self.backoff: dict[str, float] = {}
@@ -847,6 +848,13 @@ class Channel:
         now = self.clock()
         with self.lock:
             d = self.load()
+            if not self.swept and s.get("session") == "idle":
+                self.swept = True                                # the first idle look after this program started:
+                for th in d["threads"].values():                 # what a restart cut off mid-send goes again
+                    for it in th:                                # (2026-12-07: a map file stayed "sending" for good)
+                        if it["dir"] == "out" and it["status"] in ("sending", "sent") and it.get("kind") in ("chat", "note", "file"):
+                            it["status"] = "held" if it.get("by") == "einstein" else "queued"
+                self.save(d)
             if d["on"] and ok and not s.get("listening") and s.get("session") == "idle":
                 try:
                     v.listen(True)                               # you are back: answer calls again

@@ -856,3 +856,21 @@ def test_an_ai_answer_is_awaited_from_when_the_question_went_out(tmp_path):
         clk.t += 10
         m.chan.tick()
     assert ("disconnect",) not in v.calls
+
+
+def test_what_a_restart_cut_off_mid_send_goes_again(tmp_path):
+    """On the air 2026-12-07: the station restarted while its Einstein's map file was going out; the file stayed
+    "sending" for good and was never sent again."""
+    st, m, v, clk = _chan(tmp_path)
+    with m.chan.lock:
+        d = m.chan.load()
+        th = m.chan._thread(d, "K7ABC")
+        th.append({"id": "f1", "dir": "out", "kind": "file", "name": "roads.geojson", "status": "sending", "at": clk.t,
+                   "by": "einstein", "tries": 0})
+        th.append({"id": "c1", "dir": "out", "kind": "chat", "text": "hello", "status": "sent", "at": clk.t, "tries": 0})
+        m.chan.save(d)
+    m.chan.swept = False                                                  # as after a restart
+    v.st.update(session="idle")
+    m.chan.tick()
+    got = {it["id"]: it["status"] for it in m.chan.view()["threads"]["K7ABC"]}
+    assert got["f1"] == "held" and got["c1"] == "queued"
