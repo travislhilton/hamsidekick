@@ -757,7 +757,11 @@ class Channel:
                 self.activity_at = self.clock()
             elif name in ("file_sent", "file_failed") and peer:
                 it = self._find(d, peer, "file", data.get("seq"))
-                if it and it["status"] != "cancelled":
+                if it and it["status"] != "cancelled" and name == "file_failed" and it.get("by") == "einstein" \
+                        and "link closed" in str(data.get("why") or ""):
+                    it["status"] = "held"                        # Einstein's map file: kept for that station's next
+                    #                                              link like its answers (2026-12-07: two were lost)
+                elif it and it["status"] != "cancelled":
                     it.update(status="delivered" if name == "file_sent" else "failed", why=data.get("why"))
                     if name == "file_sent" and it.get("link_at"):
                         it["took_s"] = round(self.clock() - it["link_at"], 1)

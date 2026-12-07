@@ -327,6 +327,34 @@ def test_an_answer_not_ready_before_the_link_closes_waits_for_the_next_link(tmp_
     assert any(c[0] == "chat" and "The answer." in c[1] for c in v.calls)
 
 
+def test_a_map_file_cut_off_by_the_link_closing_waits_for_the_next_link(tmp_path):
+    """On the air 2026-12-07: twice the asker let the link go while Einstein's map file was in the modem's buffer;
+    the answer was kept for the next link but the file was marked failed and never sent."""
+    model = _model("Here is your CHIRP file: two channels.",
+                   ("make_chirp", {"source": "custom", "band": "", "radio": "ht", "title": "my plan",
+                                   "channels": [{"freq_mhz": 446.0, "offset_mhz": 0, "tone_hz": 0, "mode": "FM",
+                                                 "alias": "SIMPLX1", "name": "70 cm calling"}]}), attach=["f1"])
+    st, rid, m, clk, e = _setup(tmp_path, model=model)
+    e.settings({"radio": rid, "on": True})
+    st.agent.sender.here = False
+    m.check()
+    v = m.vara
+    _link_e(m, v, "K7ABC")
+    m._event("chat", {"peer": "K7ABC", "text": "Can you make me a CHIRP file?"})
+    assert _wait(lambda: any(c[0] == "file" for c in v.calls))
+    f = next(it for it in m.chan.load()["threads"]["K7ABC"] if it.get("kind") == "file")
+    seq = next(k[2] for k, mid in m.chan.seq_map.items() if mid == f["id"] and k[1] == "file")
+    _drop(m, v)
+    m._event("file_failed", {"peer": "K7ABC", "seq": seq, "name": f["name"],
+                             "why": "the link closed before the receipt: the other operator cancelled it (a note "
+                                    "follows if so), or the link failed"})
+    assert next(it for it in m.chan.load()["threads"]["K7ABC"] if it["id"] == f["id"])["status"] == "held"
+    v.calls.clear()
+    _link_e(m, v, "K7ABC")                                      # it links again: the file goes
+    m.chan.tick()
+    assert any(c[0] == "file" and c[1] == f["name"] for c in v.calls)
+
+
 def test_part_97_in_code(tmp_path):
     st, rid, m, clk, e = _setup(tmp_path, model=_model("I will relay your message to your wife."))
     e.settings({"radio": rid, "on": True})
