@@ -281,6 +281,7 @@ class Tools:
         self.e, self.rid, self.peer, self.sess = e, rid, peer, sess
         self.files: dict[str, dict] = {}
         self.calls: list[str] = []
+        self.problems: list[str] = []      # what a tool said instead of doing it (kept in the log: owner 2026-12-07)
         self.alerted = False
         S = _spec
         self.specs = [
@@ -341,8 +342,10 @@ class Tools:
             S("make_map", "Make a map file (GeoJSON) of things found with find_on_map, to attach: HAM Sidekick "
               "stations put it on their map by themselves, any GIS or map site opens it. items: each a found id (ref, "
               "e.g. 'm3') with an optional note and status ('closed', 'open', 'staging' ...), OR, only for something "
-              "not on the map, name + lat + lon the asker or a named source gave (marked approximate). title: what "
-              "the map shows, with the date for anything that changes.",
+              "not on the map, ref '' with name + lat + lon the asker or a named source gave (marked approximate). "
+              "note: what the asker wants to see when they click it, e.g. for a repeater its output frequency, "
+              "offset and tone ('146.720 MHz, -0.600 offset, tone 103.5 Hz') and the source. title: what the map "
+              "shows, with the date for anything that changes.",
               {"title": {"type": "string"},
                "items": {"type": "array", "items": {"type": "object", "properties": {
                    "ref": {"type": "string"}, "name": {"type": "string"}, "lat": {"type": "number"},
@@ -364,8 +367,12 @@ class Tools:
             fn = getattr(self, "t_" + str(name), None)
             if not fn or name not in {s["function"]["name"] for s in self.specs}:
                 return f"unknown tool {name!r}"
-            return str(fn(**args))[:6000]
+            out = str(fn(**args))[:6000]
+            if (str(name).startswith("make_") or args.get("as_file")) and "made file" not in out:
+                self.problems.append(f"{name}: {out[:200]}")
+            return out
         except Exception as e:  # noqa: BLE001 - said to the model, never raised
+            self.problems.append(f"{name}: {type(e).__name__}: {str(e)[:160]}")
             return f"tool failed ({type(e).__name__}: {str(e)[:160]}): say it could not be done"
 
     # ----- files -----
@@ -759,7 +766,7 @@ class Tools:
     def t_make_map(self, title: str = "", items=None) -> str:
         from . import maps as M
         found = getattr(self, "found", {}) or {}
-        its = []
+        its, skipped = [], []
         for it in items or []:
             ref = str(it.get("ref") or "").strip()
             note, status = str(it.get("note") or "")[:200], str(it.get("status") or "")[:30]
@@ -772,27 +779,32 @@ class Tools:
                 else:
                     x["point"] = e_["center"]
                 its.append(x)
-            elif ref:
-                return f"{ref} is not something find_on_map found in this question: look it up first"
             else:
+                # not a find_on_map id: its own coordinates (from the asker or a named source), marked approximate.
+                # Owner 2026-12-07: asked twice for a repeater map, got "file attached" and no file: the model had
+                # put a call sign in ref, and one such item refused the whole map. Now it is left out, not the map.
+                nm = str(it.get("name") or ref or "place")[:80]
                 try:
                     lat, lon = float(it.get("lat")), float(it.get("lon"))
                 except (TypeError, ValueError):
-                    return "an item without a ref needs lat and lon (from the asker or a named source)"
-                if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
-                    return f"{it.get('name')}: {lat}, {lon} is not a place"
-                its.append({"name": str(it.get("name") or "place")[:80], "kind": "place", "note": note,
-                            "status": status, "source": "approximate", "point": [lon, lat]})
+                    lat = lon = None
+                if lat is None or not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+                    skipped.append(nm + (f" ({ref} is not a find_on_map id)" if ref else " (no lat, lon)"))
+                    continue
+                its.append({"name": nm, "kind": "place", "note": note, "status": status, "source": "approximate",
+                            "point": [lon, lat]})
         if not its:
-            return "nothing to put on the map: find the places with find_on_map first"
+            return ("nothing to put on the map: " + ("; ".join(skipped) + ". " if skipped else "")
+                    + "use the ids find_on_map gave, or ref '' with lat and lon from the asker or a named source")
         t = " ".join(str(title or "Map").split())[:100]
         data, info = M.feature_collection(its, t, self.e.call(self.rid), area=self.e.area(),
                                           budget=self.e.cfg.get("map_budget", M.SEND_BUDGET))
         res = self._file(f"{M.slug(t)}.geojson", data, "map (GeoJSON)")
         simpl = f" Lines simplified to about {info['tolerance_m']} m to keep it small." if info["tolerance_m"] else ""
         approx = sum(1 for x in its if x["source"] == "approximate")
-        return (f"{info['features']} feature(s){', ' + str(approx) + ' approximate' if approx else ''}.{simpl} " + res
-                + " Also list each place's lat, lon in the reply.")
+        left = f" Left out (no usable place): {'; '.join(skipped)}." if skipped else ""
+        return (f"{info['features']} feature(s){', ' + str(approx) + ' approximate' if approx else ''}.{simpl}{left} "
+                + res + " Also list each place's lat, lon in the reply.")
 
     def t_lookup_call(self, call: str = "") -> str:
         cb = getattr(self.e.st, "callbook", None)
@@ -1809,7 +1821,8 @@ class Einstein:
             reply = self._wrap(rid, peer, s, reply or "(no answer)")
             s["log"].append({"role": "einstein", "text": reply, "at": self.clock()})
             self._log(rid, {"kind": "out", "peer": peer, "text": reply, "tools": tools.calls,
-                            "files": [f["name"] for f in files]})
+                            "files": [f["name"] for f in files], **({"tool_problems": tools.problems[:6]}
+                                                                    if getattr(tools, "problems", None) else {})})
             self._step(rid, peer, "sending the answer" + (f" and {len(files)} file{'s' if len(files) != 1 else ''}"
                                                           if files else ""))
             send(text=reply)

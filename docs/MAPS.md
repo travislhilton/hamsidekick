@@ -85,7 +85,8 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
      show**, **Preview** and **Decline**, and the 🗺 Map button shows how many wait. Preview draws it in blue
      without keeping it.
 3. **On the map** a received map is drawn thick in magenta with a white edge (points red with a white ring), so it
-   reads on relief or streets alike. Opening one fades the area map and zooms to it.
+   reads on relief or streets alike. Opening one fades the area map and zooms to it. Zoomed in, each place's note is written under its
+   name (a repeater's frequency, offset and tone, for example); click it for the rest.
 
 The Map window's side panel lists what is on your map (**Zoom to it**, **Hide**, **Remove**) and what waits for you
 (**Accept and show**, **Preview**, **Decline**). The file's bubble in the VARA chat has **🗺 Show on map** too. The
@@ -112,7 +113,10 @@ Two tools, used only when the station has an area map:
 
   A road name used in two places is two matches; the one nearer the asker comes first. A name outside the chosen
   counties is marked as such.
-* **make_map** sends those matches (and any coordinates the asker gave, marked approximate) as one GeoJSON file:
+* **make_map** sends those matches (and coordinates the asker or a named source gave, such as a repeater's site from
+  a repeater directory, marked approximate) as one GeoJSON file. One place it cannot use (no find_on_map id and no
+  coordinates) is left out and named; it never stops the rest of the map (2026-12-07: two repeater maps were promised
+  and not sent because one item did that):
   * 5 decimals, simplified until it is at most 16 KB, about a minute on VARA FM;
   * the status (`closed`, `open`, …) and a note on each;
   * who made it and the OpenStreetMap credit.

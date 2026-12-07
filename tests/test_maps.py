@@ -287,10 +287,25 @@ def test_einstein_finds_on_the_map_and_sends_a_map_file(tmp_path):
     d = json.loads(t.files["f1"]["data"])
     assert [f["properties"]["source"] for f in d["features"]] == ["map", "approximate"]
     assert d["features"][0]["properties"]["status"] == "closed" and d["hamsidekick"]["from"] == e.call(rid)
-    assert "not something find_on_map found" in t.t_make_map("x", [{"ref": "m77", "name": "", "lat": 0, "lon": 0,
-                                                                     "note": "", "status": ""}])
-    assert "not a place" in t.t_make_map("x", [{"ref": "", "name": "Null Island", "lat": 0, "lon": 0, "note": "",
+    bad = t.run("make_map", json.dumps({"title": "x", "items": [{"ref": "m77", "name": "", "lat": 0, "lon": 0,
+                                                                  "note": "", "status": ""}]}))
+    assert "nothing to put on the map" in bad and "m77 is not a find_on_map id" in bad
+    assert "no lat, lon" in t.t_make_map("x", [{"ref": "", "name": "Null Island", "lat": 0, "lon": 0, "note": "",
                                                 "status": ""}])
+    # owner 2026-12-07: "failed to produce the file on the last two inquiries": the model put call signs in ref for
+    # repeaters (not on the area map) with coordinates from a named source; one such item refused the whole map
+    r = t.t_make_map("Repeaters 12-07", [
+        {"ref": "K7ABC", "name": "Hilltop repeater", "lat": 39.85, "lon": -89.70,
+         "note": "146.940 MHz, -0.600 offset, tone 103.5 Hz (RepeaterBook)", "status": ""},
+        {"ref": "m1", "name": "", "lat": 0, "lon": 0, "note": "", "status": "closed"},
+        {"ref": "W9XYZ", "name": "Lost repeater", "lat": 0, "lon": 0, "note": "", "status": ""}])
+    assert "made file f2" in r and "Left out (no usable place): Lost repeater (W9XYZ is not a find_on_map id)" in r
+    d = json.loads(t.files["f2"]["data"])
+    hill = next(f for f in d["features"] if f["properties"]["name"] == "Hilltop repeater")
+    assert hill["properties"]["source"] == "approximate" and hill["geometry"]["coordinates"] == [-89.7, 39.85]
+    assert "-0.600 offset" in hill["properties"]["note"] and len(d["features"]) == 2
+    assert "offset and tone" in next(s_ for s_ in t.specs if s_["function"]["name"] == "make_map")["function"]["description"]
+    assert t.problems and t.problems[0].startswith("make_map: nothing to put on the map")
     assert ".geojson" in E.SAFE_EXT
     assert "Sangamon County, IL" in spec["function"]["description"] or "Sangamon" in t._coverage()
     assert "never estimate" in E.SYSTEM
