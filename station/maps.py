@@ -1,7 +1,8 @@
-"""Maps: an offline map of the operator's area for QGIS, maps received over VARA shown in QGIS by themselves, and the
-place finder Einstein uses to answer "where" with a map (owner 2026-12-06: "when one computer asks for information
-with GPS coordinates I would [like] that information to be sent in a way that it can be installed (automatically if
-possible) and presented in QGIS on the asking computer").
+"""Maps: an offline map of the operator's area shown on the dashboard, maps received over VARA put on it (by themselves
+when they answer a question this station asked, after the operator accepts them otherwise), and the place finder
+Einstein uses to answer "where" with a map (owner 2026-12-06: "when one computer asks for information with GPS
+coordinates I would [like] that information to be sent in a way that it can be installed (automatically if possible)";
+then: "integrate a mapping capability into sidekick ... clean and easy to use", QGIS removed).
 
 Why it is built this way (docs/MAPS.md has the whole design):
 
@@ -11,17 +12,14 @@ Why it is built this way (docs/MAPS.md has the whole design):
   the station's own offline OpenStreetMap extract (named roads, tracks and trails, towns, facilities, peaks), or from
   the person who asked. Anything else is marked "approximate" in the file, and the map shows it differently.
 * ONE FORMAT ON THE AIR: GeoJSON (RFC 7946). Plain text (Part 97: no encoding to obscure), small once simplified, and
-  every GIS reads it, QGIS included; a station without HAM Sidekick can still open it. Received GPX and KML files (from
-  a GPS, Google Earth, CalTopo, another operator) are treated as maps too. Coordinates are WGS 84, 5 decimals (~1 m).
-* OFFLINE FIRST. The area map is built once while there is internet (Settings -> Maps -> Build), then never needs it:
-  OpenStreetMap from Geofabrik's state extracts (ODbL: "(c) OpenStreetMap contributors" is shown on the map) and the US
-  Census county boundaries (public domain), cut to the chosen counties with the GDAL that ships inside QGIS. No tile
-  server is scraped (OpenStreetMap's tile policy forbids bulk downloads, and tiles would not work for finding a road).
-* QGIS SHOWS IT BY ITSELF. A small QGIS plugin (station/qgis_plugin/hamsidekick, copied into the QGIS profile and
-  switched on by the station) watches data/maps: a received map is added to the open map, styled, labelled and zoomed
-  to, with a message bar line saying who sent it. When QGIS is not running and "Open QGIS by itself" is on, the station
-  starts it (on this PC's screen only: the station runs in the desktop session). The station asks the plugin through
-  a small request file (data/maps/request.json), so nothing listens on a port.
+  every GIS reads it; a station without HAM Sidekick can still open it. Received GPX and KML files (from a GPS, Google
+  Earth, CalTopo, another operator) are maps too. Coordinates are WGS 84, 5 decimals (~1 m).
+* OFFLINE FIRST. The area map is built once while there is internet, then never needs it: OpenStreetMap from
+  Geofabrik's state extracts (ODbL: "(c) OpenStreetMap contributors" is shown on the map), the US Census county
+  boundaries (public domain) and USGS elevation (public domain), cut to the counties around the station with GDAL
+  (the gdal package in the station's own Python: its programs ship inside it). It becomes two MBTiles files the
+  station serves to its own dashboard map (MapLibre, in the page): streets and places as vector tiles, terrain as
+  image tiles. No tile server is scraped (OpenStreetMap's tile policy forbids bulk downloads).
 * NOTHING HERE TRANSMITS. Maps go out only as the files of a VARA link the operator, or the assistant under its own
   rules, already sends (docs/PART97.md).
 """
@@ -48,7 +46,9 @@ UA = "HAM-Sidekick-Station (offline area map)"
 PBF_FRESH_DAYS = 30                  # an extract downloaded this recently is used again for a rebuild
 MARGIN_DEG = 0.05                    # around the counties (~5 km), so a road crossing the line is whole near it
 MAP_EXT = (".geojson", ".gpx", ".kml")
-WINDOWS = os.name == "nt"     # QGIS's profile and add-on are set up on the station's Windows PC
+ASK_WINDOW_S = 3600           # a map from a station this one wrote to within the hour answers its question: shown
+MIN_FREE_GB = 6               # a build needs room for its downloads (~1 GB) and work files; less: it does not start
+KEEP_CACHE_FREE_GB = 25       # downloads are kept for the next rebuild only with this much room to spare
 MAX_COUNTIES = 40
 # Terrain (owner 2026-12-06: "a higher quality map with some terrain relief"): USGS 3D Elevation Program, 1 arc-second
 # (about 30 m), one GeoTIFF per 1 x 1 degree square named by its north-west corner; public domain.
@@ -71,7 +71,6 @@ TINT = """nv 255 255 255 0
 AUTO_RETRY_S = 6 * 3600       # an automatic build that failed (no internet) is tried again after this
 MAX_MAP_BYTES = 2 * 1024 * 1024      # a received map larger than this is not shown (VARA sends far less)
 KEEP_RECEIVED = 200
-PLUGIN = "hamsidekick"
 SEND_BUDGET = 16 * 1024              # a map Einstein makes is simplified until it is no larger than this
 ATTRIBUTION = "Map data (c) OpenStreetMap contributors (ODbL); county lines US Census Bureau; elevation USGS 3DEP"
 
@@ -139,6 +138,34 @@ LAYERS = {
 # poi_areas / aviation_areas are merged into poi / aviation once built (a building and its node are one place)
 MERGE = {"poi_areas": "poi", "aviation_areas": "aviation"}
 GEOM = {"roads": "LINESTRING", "rail": "LINESTRING", "waterways": "LINESTRING", "water": "MULTIPOLYGON"}   # else POINT
+# The dashboard map's vector tiles: (tile layer, SQL on the area GeoPackage, first zoom, last zoom). Small things start
+# at closer zooms so each tile stays small and the map stays readable (owner 2026-12-06: "clean and easy to use").
+_HW = lambda *h: "highway IN (" + ",".join(f"'{x}'" for x in h) + ")"
+TILE_LAYERS = [
+    ("water", "SELECT name, geom FROM water", 7, 14),
+    ("rivers", "SELECT name, waterway, geom FROM waterways WHERE waterway IN ('river','canal')", 8, 14),
+    ("streams", "SELECT name, waterway, geom FROM waterways WHERE waterway NOT IN ('river','canal')", 12, 14),
+    ("contours_index", "SELECT elev_ft, geom FROM contours WHERE idx = 1", 10, 14),
+    ("contours", "SELECT elev_ft, geom FROM contours WHERE idx = 0", 12, 14),
+    ("counties", "SELECT NAME AS name, STUSPS AS state, geom FROM counties", 5, 14),
+    ("county_labels", "SELECT NAME AS name, STUSPS AS state, ST_PointOnSurface(geom) AS geom FROM counties", 5, 10),
+    ("rail", "SELECT railway, geom FROM rail", 10, 14),
+    ("roads_main", "SELECT name, ref, highway, geom FROM roads WHERE " + _HW("motorway", "motorway_link", "trunk",
+                                                                             "trunk_link", "primary", "primary_link",
+                                                                             "secondary", "secondary_link"), 6, 14),
+    ("roads_local", "SELECT name, ref, highway, geom FROM roads WHERE " + _HW("tertiary", "tertiary_link", "unclassified"), 9, 14),
+    ("roads_minor", "SELECT name, highway, geom FROM roads WHERE " + _HW("residential", "living_street", "road", "service"), 12, 14),
+    ("tracks", "SELECT name, highway, surface, geom FROM roads WHERE highway = 'track'", 11, 14),
+    ("trails", "SELECT name, highway, geom FROM roads WHERE " + _HW("path", "bridleway", "footway", "cycleway", "steps"), 12, 14),
+    ("places", "SELECT name, place, geom FROM places", 6, 14),
+    ("aviation", "SELECT name, aeroway, geom FROM aviation", 9, 14),
+    ("poi", "SELECT name, kind, geom FROM poi", 12, 14),
+    ("towers", "SELECT name, geom FROM towers", 11, 14),
+    ("peaks", "SELECT name, ele, geom FROM peaks", 11, 14),
+    ("trailheads", "SELECT name, geom FROM trailheads", 12, 14),
+    ("gates", "SELECT barrier, geom FROM gates", 13, 14),
+]
+TERRAIN_SHADE = 0.42      # how strongly the shaded relief darkens the elevation tint
 
 
 # ----------------------------------------------------------------------------------------------- the area (counties)
@@ -255,90 +282,46 @@ def geofabrik_urls(index: dict, states: list[str]) -> dict[str, str]:
     return out
 
 
-# ------------------------------------------------------------------------------------------------------------- QGIS
-def find_qgis(roots=None) -> dict | None:
-    """The newest QGIS on this PC: {exe, bin, root, version}. Looks in Program Files (the QGIS installers' place)."""
-    if roots is None:
-        roots = [os.environ.get(k) for k in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)")]
-        roots = [r for r in dict.fromkeys(roots) if r]
-    best = None
-    for r in roots:
-        try:
-            kids = list(Path(r).glob("QGIS*"))
-        except OSError:
-            continue
-        for d in kids:
-            for exe in ("qgis-bin.exe", "qgis-ltr-bin.exe"):
-                p = d / "bin" / exe
-                if p.exists():
-                    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", d.name)
-                    ver = tuple(int(x or 0) for x in m.groups()) if m else (0, 0, 0)
-                    if best is None or ver > best["v"]:
-                        best = {"exe": str(p), "bin": str(d / "bin"), "root": str(d), "v": ver,
-                                "version": ".".join(map(str, ver)) if m else d.name}
-    if best:
-        best.pop("v")
-    return best
+# ------------------------------------------------------------------------------------------------------------- GDAL
+def find_gdal() -> dict | None:
+    """The GDAL programs the station builds its maps with: the gdal package in the station's own Python (the installer
+    puts it there; ogr2ogr.exe, gdaldem.exe ... and their data ship inside osgeo/), else GDAL on PATH (a developer's
+    PC). {bin, version, data} or None."""
+    import importlib.util
+    try:
+        spec = importlib.util.find_spec("osgeo")
+    except (ImportError, ValueError):
+        spec = None
+    exe = "ogr2ogr.exe" if os.name == "nt" else "ogr2ogr"
+    if spec and spec.submodule_search_locations:
+        d = Path(list(spec.submodule_search_locations)[0])
+        if (d / exe).exists():
+            ver = next((f.name[5:-10] for f in d.parent.glob("gdal-*.dist-info")), "?")
+            return {"bin": str(d), "version": ver, "data": str(d / "data")}
+    w = shutil.which("ogr2ogr")
+    if w:
+        return {"bin": str(Path(w).parent), "version": "on PATH", "data": ""}
+    return None
 
 
 def gdal_env(q: dict) -> dict:
-    """The environment QGIS's own GDAL tools need (its PROJ and GDAL data), for ogr2ogr / ogrinfo run from here."""
+    """The environment GDAL's programs need: their own GDAL and PROJ data."""
     env = dict(os.environ)
-    root = Path(q["root"])
     env["PATH"] = q["bin"] + os.pathsep + env.get("PATH", "")
-    for var, rel in (("PROJ_DATA", "share/proj"), ("PROJ_LIB", "share/proj"), ("GDAL_DATA", "apps/gdal/share/gdal")):
-        if (root / rel).exists():
-            env[var] = str(root / rel)
+    data = Path(q.get("data") or "")
+    if q.get("data"):
+        for var, rel in (("GDAL_DATA", "gdal"), ("PROJ_DATA", "proj"), ("PROJ_LIB", "proj")):
+            if (data / rel).exists():
+                env[var] = str(data / rel)
     env["OSM_MAX_TMPFILE_SIZE"] = "1024"            # MB of RAM for the OSM reader's index before it uses a temp file
     return env
 
 
-def qgis_running() -> bool:
-    if os.name != "nt":
-        return False
+def free_gb(path: Path) -> float:
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq qgis-bin.exe", "/NH"], capture_output=True, text=True,
-                             timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        out2 = subprocess.run(["tasklist", "/FI", "IMAGENAME eq qgis-ltr-bin.exe", "/NH"], capture_output=True,
-                              text=True, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        return "qgis" in (out + out2).lower()
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
-def profile_dir(q: dict | None, appdata: str | None = None) -> Path | None:
-    """The default QGIS profile for this QGIS (QGIS 4 keeps its own folder beside QGIS 3's)."""
-    appdata = appdata or os.environ.get("APPDATA")
-    if not appdata:
-        return None
-    major = (q or {}).get("version", "4").split(".")[0]
-    return Path(appdata) / "QGIS" / f"QGIS{major if major in ('3', '4') else '4'}" / "profiles" / "default"
-
-
-def enable_in_ini(text: str, name: str = PLUGIN) -> str:
-    """The profile's QGIS4.ini / QGIS3.ini text with the plugin switched on ([PythonPlugins] name=true)."""
-    lines = text.splitlines()
-    out, in_sec, done, have_sec = [], False, False, False
-    for ln in lines:
-        if ln.startswith("["):
-            if in_sec and not done:
-                out.append(f"{name}=true")
-                done = True
-            in_sec = ln.strip() == "[PythonPlugins]"
-            have_sec = have_sec or in_sec
-        elif in_sec and ln.split("=", 1)[0].strip() == name:
-            out.append(f"{name}=true")
-            done = True
-            continue
-        out.append(ln)
-    if in_sec and not done:
-        out.append(f"{name}=true")
-        done = True
-    if not have_sec:
-        if out and out[-1].strip():
-            out.append("")
-        out += ["[PythonPlugins]", f"{name}=true"]
-    return "\n".join(out) + "\n"
+        return shutil.disk_usage(path).free / 1e9
+    except OSError:
+        return 1e9
 
 
 # ------------------------------------------------------------------------------------------------ received map files
@@ -405,6 +388,63 @@ def read_map(path: Path) -> dict:
     bb = [min(x for x, _ in pts), min(y for _, y in pts), max(x for x, _ in pts), max(y for _, y in pts)] if pts else None
     return {"format": ext[1:].upper(), "title": str(name or p.stem)[:120], "count": count, "kinds": kinds, "bbox": bb,
             "approximate": 0}
+
+
+def to_geojson(path: Path) -> dict:
+    """A received map as a GeoJSON FeatureCollection, for the dashboard map (GPX waypoints / tracks / routes and KML
+    placemarks become features; their name and description are kept). read_map has checked it first."""
+    p = Path(path)
+    ext = p.suffix.lower()
+    raw = p.read_bytes()
+    if ext == ".geojson":
+        d = json.loads(raw.decode("utf-8"))
+        return d if d.get("type") == "FeatureCollection" else {"type": "FeatureCollection", "features": [d]}
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(raw)
+    tag = lambda el: el.tag.rsplit("}", 1)[-1]
+    kid = lambda el, n: next((c.text for c in el if tag(c) == n and c.text), None)
+    feats = []
+    if ext == ".gpx":
+        for e in root.iter():
+            t = tag(e)
+            if t == "wpt" and e.get("lat") and e.get("lon"):
+                feats.append({"type": "Feature", "properties": {"name": kid(e, "name"), "note": kid(e, "desc") or kid(e, "cmt")},
+                              "geometry": {"type": "Point", "coordinates": [float(e.get("lon")), float(e.get("lat"))]}})
+            elif t in ("trk", "rte"):
+                segs = [[[float(x.get("lon")), float(x.get("lat"))] for x in s_ if tag(x) in ("trkpt", "rtept")]
+                        for s_ in ([e] if t == "rte" else [c for c in e if tag(c) == "trkseg"])]
+                segs = [g for g in segs if len(g) > 1]
+                if segs:
+                    feats.append({"type": "Feature", "properties": {"name": kid(e, "name"), "note": kid(e, "desc")},
+                                  "geometry": {"type": "MultiLineString", "coordinates": segs}})
+        return {"type": "FeatureCollection", "features": feats}
+
+    def coords(el):
+        txt = next((c.text for c in el.iter() if tag(c) == "coordinates" and c.text), "")
+        out = []
+        for c in txt.split():
+            a = c.split(",")
+            if len(a) >= 2:
+                out.append([float(a[0]), float(a[1])])
+        return out
+    for pm in (e for e in root.iter() if tag(e) == "Placemark"):
+        props = {"name": kid(pm, "name"), "note": kid(pm, "description")}
+        for g in pm.iter():
+            t = tag(g)
+            if t == "Point" and coords(g):
+                geom = {"type": "Point", "coordinates": coords(g)[0]}
+            elif t == "LineString" and len(coords(g)) > 1:
+                geom = {"type": "LineString", "coordinates": coords(g)}
+            elif t == "Polygon":
+                outer = next((b for b in g.iter() if tag(b) == "outerBoundaryIs"), g)
+                if len(coords(outer)) > 3:
+                    geom = {"type": "Polygon", "coordinates": [coords(outer)]}
+                else:
+                    continue
+            else:
+                continue
+            feats.append({"type": "Feature", "properties": props, "geometry": geom})
+    return {"type": "FeatureCollection", "features": feats}
 
 
 # --------------------------------------------------------------------------------------- making a map to send (GeoJSON)
@@ -656,7 +696,7 @@ def build_names(parts: dict[str, list[dict]], counties: dict, near_km: float = 2
 
 # ------------------------------------------------------------------------------------------------------ the subsystem
 class Maps:
-    """The station's maps: settings (operator.json "maps"), the area map build, received maps, QGIS."""
+    """The station's maps: settings (operator.json "maps"), the area map build, received maps, the map's tiles."""
 
     def __init__(self, station, runner=None, fetch=None, clock=time.time):
         self.st = station
@@ -666,7 +706,7 @@ class Maps:
         self.lock = threading.RLock()
         self.job = None                   # the build: {state, step, steps, done_steps, say, started, ended}
         self.gaz = Gazetteer(self.dir() / "names.json")
-        self._plugin_said = None
+        self._tile_db = {}
         self._auto_at = -AUTO_RETRY_S
 
     # ----- places
@@ -686,7 +726,6 @@ class Maps:
         base.setdefault("extra", [])
         base.setdefault("auto", True)                         # the counties around the station's grid square
         base.setdefault("auto_counties", [])
-        base.setdefault("auto_open", True)
         return base
 
     def where(self) -> dict | None:
@@ -716,7 +755,7 @@ class Maps:
 
     def counties_around(self, q: dict) -> dict:
         """Every county the station's grid square (or point) touches, and every county bordering those, from the
-        Census county file and QGIS's GDAL. More than MAX_COUNTIES: the touching ones only."""
+        Census county file and GDAL. More than MAX_COUNTIES: the touching ones only."""
         w = self.where()
         if not w:
             raise ValueError("set the grid square (or coordinates) in Settings → Station first, or type the counties")
@@ -767,8 +806,6 @@ class Maps:
                 m.pop("counties", None)
             if "auto" in body:
                 m["auto"] = bool(body["auto"])
-            if "auto_open" in body:
-                m["auto_open"] = bool(body["auto_open"])
             saved["maps"] = m
             self.st._save(saved)
         return self.view()
@@ -776,9 +813,9 @@ class Maps:
     # ----- the build
     def area_preview(self) -> dict:
         """Settings → Maps → "Which counties?": work out the counties around the grid square now."""
-        q = find_qgis()
+        q = find_gdal()
         if not q:
-            raise ValueError("QGIS is not installed on this PC: the counties are worked out with its tools")
+            raise ValueError("GDAL is not installed in the station's Python: run the installer again (README: Maps)")
         self.counties_around(q)
         return self.view()
 
@@ -789,9 +826,11 @@ class Maps:
                              "around your grid square")
         if c["auto"] and not self.where() and not c["extra"]:
             raise ValueError("set the grid square (or coordinates) in Settings → Station first, or type the counties")
-        q = find_qgis()
+        q = find_gdal()
         if not q:
-            raise ValueError("QGIS is not installed on this PC: the map is built with its tools (README: Maps)")
+            raise ValueError("GDAL is not installed in the station's Python: run the installer again (README: Maps)")
+        if free_gb(self.st.data) < MIN_FREE_GB:
+            raise ValueError(f"only {free_gb(self.st.data):.1f} GB free on this PC: the map needs {MIN_FREE_GB} GB to build")
         with self.lock:
             if self.job and self.job.get("state") == "running":
                 raise ValueError("the map is being built already")
@@ -907,16 +946,17 @@ class Maps:
         except Exception as e:  # noqa: BLE001 - the street map is still worth having
             terrain_err = f"{type(e).__name__}: {e}"[:300]
             print(f"maps: terrain: {terrain_err}", flush=True)
+        tiles = self._tiles(work, out, terrain, env, q)
 
         self._step("putting the new map in place", 97)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         final = d / f"area-{stamp}.gpkg"
         shutil.move(str(out), final)
-        for k, f in list(terrain.items()):
-            if isinstance(f, Path):
-                dest = d / f"{k}-{stamp}{f.suffix}"
-                shutil.move(str(f), dest)
-                terrain[k] = dest.name
+        for k, f in list(tiles.items()):
+            dest = d / f"{k}-{stamp}.mbtiles"
+            shutil.move(str(f), dest)
+            tiles[k] = dest.name
+        terrain = {k: v for k, v in terrain.items() if not isinstance(v, Path)}
         (d / "names.json").write_text(json.dumps(names, separators=(",", ":")), encoding="utf-8")
         counts = {k: len(v) for k, v in parts.items()}
         meta = {"gpkg": final.name, "built": datetime.now().isoformat(timespec="seconds"),
@@ -924,21 +964,62 @@ class Maps:
                 "names": len(names["entries"]), "bytes": final.stat().st_size, "attribution": ATTRIBUTION,
                 "sources": {"osm": list(urls.values()), "counties": CENSUS_URL,
                             **({"elevation": "USGS 3D Elevation Program, 1 arc-second"} if terrain else {})},
-                "terrain": terrain or None, "terrain_error": terrain_err or None}
+                "terrain": terrain or None, "terrain_error": terrain_err or None, "tiles": tiles,
+                "zoom": [min(z for _, _, z, _ in TILE_LAYERS), max(z for _, _, _, z in TILE_LAYERS)]}
         (d / "area.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-        keep = {final.name, *[v for v in terrain.values() if isinstance(v, str)]}
-        for old in [*d.glob("area-*.gpkg"), *d.glob("hillshade-*.tif"), *d.glob("tint-*.tif")]:
-            if old.name not in keep:                     # older maps; one QGIS still has open stays until next time
+        keep = {final.name, *tiles.values()}
+        with self.lock:                                  # tiles served from the old files: closed before they go
+            for c in self._tile_db.values():
+                c.close()
+            self._tile_db.clear()
+        for old in [*d.glob("area-*.gpkg"), *d.glob("hillshade-*.tif"), *d.glob("tint-*.tif"), *d.glob("*-*.mbtiles")]:
+            if old.name not in keep:
                 try:
                     old.unlink()
                 except OSError:
                     pass
         shutil.rmtree(work, ignore_errors=True)
-        self.request("area")                             # QGIS, if open, swaps in the new map
+        if free_gb(d) < KEEP_CACHE_FREE_GB:              # a small disk: the downloads go (the next rebuild fetches them)
+            for f in [*cache.glob("*.osm.pbf"), *(cache / "dem").glob("*.tif")]:
+                f.unlink(missing_ok=True)
+        self._publish()
 
     @staticmethod
     def _exe(q, name: str) -> str:
         return str(Path(q["bin"]) / f"{name}.exe") if os.name == "nt" else name
+
+    def _tiles(self, work: Path, gpkg: Path, terrain: dict, env, q) -> dict:
+        """The dashboard map's two MBTiles files: streets (vector tiles: roads by class, water, contours, places,
+        facilities) and terrain (image tiles: the elevation tint shaded by the relief)."""
+        og = self._exe(q, "ogr2ogr")
+        self._step("map tiles: streets and places", 95)
+        tg, conf = work / "tiles.gpkg", {}
+        for name, sql, z0, z1 in TILE_LAYERS:
+            src = re.search(r"FROM (\w+)", sql).group(1)
+            if not self._has_layer(gpkg, src, env, q):
+                continue
+            self.run([og, "-update" if tg.exists() else "-overwrite", "-f", "GPKG", str(tg), str(gpkg), "-dialect",
+                      "SQLite", "-sql", sql, "-nln", name, "-t_srs", "EPSG:3857"], env)
+            conf[name] = {"target_name": name, "minzoom": z0, "maxzoom": z1}
+        cf = work / "tiles.json"
+        cf.write_text(json.dumps(conf), encoding="utf-8")
+        out = {"streets": work / "streets.mbtiles"}
+        self.run([og, "-f", "MBTiles", str(out["streets"]), str(tg), "-dsco", f"CONF={cf}",
+                  "-dsco", f"MINZOOM={min(c['minzoom'] for c in conf.values())}", "-dsco", "MAXZOOM=14",
+                  "-dsco", "NAME=HAM Sidekick area map", "-dsco", "MAX_SIZE=1500000", "-dsco", "MAX_FEATURES=600000"], env)
+        tg.unlink(missing_ok=True)
+        if isinstance(terrain.get("hillshade"), Path) and isinstance(terrain.get("tint"), Path):
+            self._step("map tiles: terrain", 96)
+            blend = work / "terrain.tif"
+            self.run(["python-module", "station.mapblend", str(terrain["tint"]), str(terrain["hillshade"]), str(blend),
+                      str(TERRAIN_SHADE)], env)
+            out["terrain"] = work / "terrain.mbtiles"
+            self.run([self._exe(q, "gdal_translate"), "-of", "MBTILES", "-co", "TILE_FORMAT=JPEG", "-co", "QUALITY=80",
+                      "-co", "NAME=HAM Sidekick terrain", str(blend), str(out["terrain"])], env)
+            self.run([self._exe(q, "gdaladdo"), "-r", "average", str(out["terrain"]), "2", "4", "8", "16", "32", "64", "128"], env)
+            for f in (blend, terrain["tint"], terrain["hillshade"]):
+                f.unlink(missing_ok=True)
+        return out
 
     def _terrain(self, work: Path, cache: Path, bb, gpkg: Path, env, q) -> dict:
         """Shaded relief, an elevation tint and contours from the USGS 3D Elevation Program: two GeoTIFFs beside the
@@ -1000,6 +1081,8 @@ class Maps:
 
     @staticmethod
     def _run(args, env, check=True):
+        if args and args[0] == "python-module":          # a helper of ours run with the station's own Python
+            args = [sys.executable.replace("pythonw.exe", "python.exe"), "-m", *args[1:]]
         r = subprocess.run(args, env=env, capture_output=True, text=True, timeout=3600,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if check and r.returncode != 0:
@@ -1020,38 +1103,92 @@ class Maps:
         except (OSError, ValueError):
             return None
 
-    # ----- received maps
+    # ----- received maps (owner 2026-12-06: "auto installation of GPS coord identified features and activities received
+    # from an Einstein station ... for auto install on that station if the user accepts it")
     def is_map(self, name: str) -> bool:
         return Path(str(name or "")).suffix.lower() in MAP_EXT
 
-    def intake(self, path, peer: str = "", show: bool | None = None) -> dict | None:
-        """A file that arrived over VARA: when it is a map, keep a copy for QGIS (data/maps/received) with what it
-        holds, tell the dashboards, and have QGIS show it (opening QGIS when it is closed and auto_open is on)."""
+    def intake(self, path, peer: str = "", asked: bool = False) -> dict | None:
+        """A file that arrived over VARA: when it is a map, keep a copy (data/maps/received) with what it holds and
+        tell the dashboards. One that answers a question this station asked (`asked`: it wrote to that station within
+        the hour) goes on the map by itself; any other waits for the operator to accept it."""
         p = Path(path)
         if not self.is_map(p.name):
             return None
         try:
             info = read_map(p)
-        except (OSError, ValueError) as e:
+            to_geojson(p)
+        except (OSError, ValueError, SyntaxError) as e:
             print(f"maps: {p.name} from {peer}: not shown ({e})", flush=True)
-            return {"name": p.name, "error": str(e)}
+            return {"name": p.name, "error": str(e), "peer": peer}
         rd = self.received_dir()
         rd.mkdir(parents=True, exist_ok=True)
         dest = rd / p.name
         if not dest.exists():
             shutil.copyfile(p, dest)
-        meta = dict(info, name=dest.name, inbox=p.name, peer=peer, at=self.clock())
-        dest.with_suffix(dest.suffix + ".json").write_text(json.dumps(meta), encoding="utf-8")
+        meta = dict(info, name=dest.name, inbox=p.name, peer=peer, at=self.clock(),
+                    state="shown" if asked else "pending", asked=bool(asked), hidden=False)
+        self._save_meta(meta)
         self._trim()
-        print(f"maps: received {dest.name} from {peer}: {info['title']} ({info['count']} places)", flush=True)
+        print(f"maps: received {dest.name} from {peer}: {info['title']} ({info['count']} places, {meta['state']})",
+              flush=True)
         self.st.bus.publish("map", {"map": meta})
-        if show is not False and find_qgis():          # an open QGIS shows it; a closed one is started only when
-            try:                                        # "Open QGIS by itself" is on
-                r = self.show(dest.name, launch=self.cfg().get("auto_open", True) if show is None else True)
-                meta["opened"] = r.get("opened")
-            except Exception as e:  # noqa: BLE001 - a map arriving never fails over QGIS
-                print(f"maps: could not show {dest.name}: {e}", flush=True)
+        self._publish()
         return meta
+
+    def _meta_path(self, name: str) -> Path:
+        n = Path(str(name or "")).name
+        if not n or not self.is_map(n):
+            raise ValueError("not a map on this station")
+        return self.received_dir() / (n + ".json")
+
+    def _load_meta(self, name: str) -> dict:
+        try:
+            return json.loads(self._meta_path(name).read_text(encoding="utf-8"))
+        except OSError:
+            raise ValueError("that map is not on this station") from None
+
+    def _save_meta(self, meta: dict):
+        mp = self._meta_path(meta["name"])
+        tmp = mp.with_suffix(".tmp")
+        tmp.write_text(json.dumps(meta), encoding="utf-8")
+        tmp.replace(mp)
+
+    def act(self, name: str, action: str) -> dict:
+        """The operator on a received map: accept (put it on the map), decline (gone), hide / show (on the map or not),
+        remove (gone)."""
+        with self.lock:
+            if action in ("decline", "remove"):
+                mp = self._meta_path(name)
+                for f in (mp, self.received_dir() / Path(name).name):
+                    f.unlink(missing_ok=True)
+            elif action in ("accept", "show", "hide"):
+                m = self._load_meta(name)
+                m.update(state="shown", hidden=action == "hide")
+                self._save_meta(m)
+            else:
+                raise ValueError("action: accept, decline, show, hide or remove")
+        self._publish()
+        return self.view()
+
+    def features(self, name: str = "") -> dict:
+        """GeoJSON for the dashboard map: one received map (a preview, any state), or every one accepted and not
+        hidden. Each feature says which map it came from, who sent it and when."""
+        out = []
+        metas = [self._load_meta(name)] if name else [m for m in self.received() if m.get("state", "shown") == "shown"
+                                                      and not m.get("hidden")]
+        for m in metas:
+            try:
+                fc = to_geojson(self.received_dir() / m["name"])
+            except (OSError, ValueError, SyntaxError):
+                continue
+            for f in fc.get("features") or []:
+                if not isinstance(f, dict) or not f.get("geometry"):
+                    continue
+                pr = dict(f.get("properties") or {})
+                pr.update(_map=m["name"], _title=m.get("title"), _peer=m.get("peer"), _at=m.get("at"))
+                out.append({"type": "Feature", "properties": pr, "geometry": f["geometry"]})
+        return {"type": "FeatureCollection", "features": out}
 
     def _trim(self):
         fs = sorted((f for f in self.received_dir().glob("*") if f.suffix.lower() in MAP_EXT), key=lambda f: f.stat().st_mtime)
@@ -1064,95 +1201,63 @@ class Maps:
         rd = self.received_dir()
         for j in sorted(rd.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)[:50] if rd.exists() else []:
             try:
-                out.append(json.loads(j.read_text(encoding="utf-8")))
+                m = json.loads(j.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                pass
+                continue
+            m.setdefault("state", "shown")                   # maps kept before the dashboard map: they were shown
+            out.append(m)
+        return sorted(out, key=lambda m: -(m.get("at") or 0))
+
+    # ----- the dashboard map's tiles, served by the station itself
+    def tile(self, kind: str, z: int, x: int, y: int) -> bytes | None:
+        """One tile of the area map (MBTiles rows count from the south), or None."""
+        import sqlite3
+        f = ((self.area() or {}).get("tiles") or {}).get(kind)
+        if not f:
+            return None
+        path = self.dir() / f
+        with self.lock:
+            con = self._tile_db.get(f)
+            if con is None:
+                if not path.exists():
+                    return None
+                con = self._tile_db[f] = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True,
+                                                         check_same_thread=False)
+            row = con.execute("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",
+                              (z, x, (1 << z) - 1 - y)).fetchone()
+        return row[0] if row else None
+
+    def tile_zoom(self, kind: str) -> list[int] | None:
+        """[first, last] zoom level held in that MBTiles file (its metadata; else the tiles themselves)."""
+        if not self.tile(kind, 0, 0, 0) and not ((self.area() or {}).get("tiles") or {}).get(kind):
+            return None
+        f = ((self.area() or {}).get("tiles") or {}).get(kind)
+        with self.lock:
+            con = self._tile_db.get(f)
+            if con is None:
+                return None
+            meta = dict(con.execute("SELECT name, value FROM metadata").fetchall())
+            try:
+                return [int(meta["minzoom"]), int(meta["maxzoom"])]
+            except (KeyError, ValueError):
+                r = con.execute("SELECT MIN(zoom_level), MAX(zoom_level) FROM tiles").fetchone()
+                return [int(r[0]), int(r[1])] if r and r[0] is not None else None
+
+    def find(self, q: str, near: str = "") -> list[dict]:
+        """The map's search box: names as people say them, nearest the station first."""
+        if not self.gaz.ok():
+            return []
+        out = []
+        for h in self.gaz.find(q, kind="any", near=near, limit=8):
+            pts = [pt for ln in h.get("lines") or [] for pt in ln] or [h["center"]]
+            out.append({"name": h["name"], "kind": h["kind"], "class": h.get("class"), "county": h.get("county"),
+                        "near": h.get("near"), "center": h["center"],
+                        "bbox": [min(p_[0] for p_ in pts), min(p_[1] for p_ in pts), max(p_[0] for p_ in pts),
+                                 max(p_[1] for p_ in pts)], "lines": h.get("lines") or []})
         return out
 
-    def request(self, action: str, name: str = ""):
-        """Ask the QGIS plugin to do something (it reads data/maps/request.json every 2 s and when QGIS starts)."""
-        d = self.dir()
-        d.mkdir(parents=True, exist_ok=True)
-        tmp = d / "request.tmp"
-        tmp.write_text(json.dumps({"id": uuid.uuid4().hex[:12], "action": action, "name": name, "at": self.clock()}),
-                       encoding="utf-8")
-        tmp.replace(d / "request.json")
-
-    def show(self, name: str = "", launch: bool = True) -> dict:
-        """Show a received map (or the area map) in QGIS on this PC: the plugin adds and zooms to it; QGIS is started
-        when it is not running."""
-        if name:
-            src = self.received_dir() / Path(name).name
-            if not src.exists():
-                inbox = self.st.vara.inbox_file(name) if getattr(self.st, "vara", None) else None
-                if inbox is None or not self.is_map(name):
-                    raise ValueError("that map is not on this station")
-                meta = self.intake(inbox, "", show=False)
-                if not meta or meta.get("error"):
-                    raise ValueError((meta or {}).get("error") or "not a map")
-                name = meta["name"]
-        q = find_qgis()
-        if not q:
-            raise ValueError("QGIS is not installed on this PC")
-        self.ensure_plugin(q)
-        self.request("show" if name else "area", Path(name).name if name else "")
-        opened = False
-        if launch and not qgis_running():
-            if os.name != "nt":
-                raise ValueError("QGIS opens only on the station's Windows PC")
-            subprocess.Popen([q["exe"], "--nologo"], cwd=q["bin"], close_fds=True,
-                             creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) |
-                             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-            opened = True
-        return {"ok": True, "opened": opened, "name": name}
-
-    # ----- the QGIS plugin
-    def plugin_src(self) -> Path:
-        return Path(__file__).resolve().parent / "qgis_plugin" / PLUGIN
-
-    def ensure_plugin(self, q: dict | None = None) -> dict:
-        """Copy the HAM Sidekick plugin into this user's QGIS profile and switch it on. The switch is written only
-        while QGIS is closed (QGIS writes its settings back when it exits, over anything changed meanwhile)."""
-        q = q or find_qgis()
-        if not q:
-            return {"state": "no QGIS"}
-        prof = profile_dir(q)
-        if prof is None:
-            return {"state": "no profile folder"}
-        dest = prof / "python" / "plugins" / PLUGIN
-        src = self.plugin_src()
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if dest.exists():
-            shutil.rmtree(dest, ignore_errors=True)
-        shutil.copytree(src, dest, ignore=shutil.ignore_patterns("__pycache__"))
-        port = int((getattr(self.st, "cfg", {}) or {}).get("port", 8091))
-        (dest / "station.json").write_text(json.dumps({"maps": str(self.dir()), "dashboard": f"http://127.0.0.1:{port}/",
-                                                       "call": getattr(self.st, "me", "")}), encoding="utf-8")
-        major = q["version"].split(".")[0]
-        ini = prof / "QGIS" / f"QGIS{major if major in ('3', '4') else '4'}.ini"
-        on = ini.exists() and re.search(rf"(?m)^{PLUGIN}=true\s*$", ini.read_text(encoding="utf-8", errors="replace"))
-        state = "on"
-        if not on:
-            # Written even with QGIS open (owner restarted QGIS in seconds on 12-06 and a once-a-minute wait for it to be
-            # closed missed it): Qt's settings file merges what others wrote when QGIS saves its own changes.
-            ini.parent.mkdir(parents=True, exist_ok=True)
-            old = ini.read_text(encoding="utf-8", errors="replace") if ini.exists() else ""
-            ini.write_text(enable_in_ini(old), encoding="utf-8")
-            if qgis_running():
-                state = "on the next time QGIS starts"
-        if state != self._plugin_said:
-            print(f"maps: QGIS {q['version']} plugin {state} ({dest})", flush=True)
-            self._plugin_said = state
-        return {"state": state, "path": str(dest)}
-
     def tick(self):
-        """Every minute: the add-on put in QGIS's profile when QGIS first appears, and switched on once a QGIS that was
-        open has closed; then the area map built if it is due."""
-        if WINDOWS and self._plugin_said is None and find_qgis():
-            try:
-                self.ensure_plugin()
-            except Exception as e:  # noqa: BLE001
-                print(f"maps: plugin: {e}", flush=True)
+        """Every minute: the area map built if it is due."""
         try:
             self.auto_build()
         except Exception as e:  # noqa: BLE001 - shown in Settings → Maps
@@ -1174,11 +1279,13 @@ class Maps:
         return ""
 
     def auto_build(self) -> bool:
-        """Build by itself when needed, QGIS is here and no build ran in the last AUTO_RETRY_S (a failed download is
-        tried again later, not every minute)."""
+        """Build by itself when needed, GDAL is here, there is room, and no build ran in the last AUTO_RETRY_S (a
+        failed download is tried again later, not every minute)."""
         why = self.needs_build()
-        if not why or not find_qgis() or self.clock() - self._auto_at < AUTO_RETRY_S:
+        if not why or not find_gdal() or self.clock() - self._auto_at < AUTO_RETRY_S:
             return False
+        if free_gb(self.st.data) < MIN_FREE_GB:
+            return False                                      # said in Settings → Maps
         if hasattr(self.st, "busy_for_maps") and self.st.busy_for_maps():
             return False                                      # tried again after the net
         with self.lock:
@@ -1191,19 +1298,34 @@ class Maps:
 
     # ----- the view
     def view(self) -> dict:
-        q = find_qgis()
+        q = find_gdal()
         with self.lock:
             job = dict(self.job) if self.job else None
         c = self.cfg()
         w = self.where()
-        return {"qgis": q, "counties": county_text(self.counties()), "extra": county_text([tuple(x) for x in c["extra"]]),
+        a = self.area() or {}
+        rec = self.received()
+        return {"gdal": q, "counties": county_text(self.counties()), "extra": county_text([tuple(x) for x in c["extra"]]),
                 "auto": c["auto"], "auto_counties": county_text([tuple(x) for x in c["auto_counties"]]),
                 "auto_core": len(c.get("auto_core") or []), "auto_from": c.get("auto_from"), "auto_note": c.get("auto_note"),
                 "where": (w or {}).get("how"), "stale": bool(c["auto"] and w and c.get("auto_key") != w["key"]),
-                "built_for": ((self.area() or {}).get("counties")), "auto_open": c["auto_open"],
-                "area": self.area(), "job": job, "plugin": self._plugin_said,
-                "received": self.received()[:20], "windows": os.name == "nt", "needs": self.needs_build(),
+                "built_for": a.get("counties"), "area": a or None, "job": job,
+                "map": bool((a.get("tiles") or {}).get("streets")), "terrain": bool((a.get("tiles") or {}).get("terrain")),
+                "zoom": {k: self.tile_zoom(k) for k in (a.get("tiles") or {})},
+                "received": rec[:30], "pending": sum(1 for m in rec if m.get("state") == "pending"),
+                "free_gb": round(free_gb(self.st.data), 1) if hasattr(self.st, "data") else None, "min_free_gb": MIN_FREE_GB,
+                "where_at": self._where_at(), "needs": self.needs_build(),
                 "finder": len(self.gaz.data()["entries"]) if self.gaz.ok() else 0}
+
+    def _where_at(self):
+        """[lon, lat] of the station for the map's "you are here": the coordinates in Settings, else the grid
+        square's centre (marked as such)."""
+        w = self.where()
+        if not w:
+            return None
+        b = w["bounds"]
+        return {"lon": round((b[0] + b[2]) / 2, 5), "lat": round((b[1] + b[3]) / 2, 5), "how": w["how"],
+                "exact": w["how"].startswith("your coordinates")}
 
     def _publish(self):
         try:

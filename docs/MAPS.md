@@ -1,8 +1,9 @@
-# Maps: an offline area map in QGIS, and maps sent over the radio
+# Maps: an offline map of your area on the dashboard, and maps sent over the radio
 
-When a station asks "which roads are closed, with GPS coordinates?", it is answered with a **map file**. The asker's
-station shows that file **in QGIS** by itself, over an offline map of the area. Nobody copies coordinates off a chat
-screen.
+The dashboard's **🗺 Map** button opens a map of the station's area: roads, tracks and trails, towns, hospitals,
+fire and police, airports, terrain. It runs on the station PC with no internet. When a station asks "which roads
+are closed?", the answer can come back as a **map file**. The asker's map shows it by itself, over the area map.
+Nobody copies coordinates off a chat screen.
 
 ```
   asking station (W9XYZ-8)                       answering station (Einstein, W9XYZ-14)
@@ -10,59 +11,63 @@ screen.
    Send me a map."                ── VARA ──▶    offline map (never a guessed coordinate)
                                                  make_map: one small GeoJSON file (a few KB)
   🗺 Map from W9XYZ-14: Closed roads (4)  ◀── VARA ──  "Closed roads 12-06.geojson"
-  QGIS opens (or comes to the front): the closed roads in magenta over the area map, zoomed to them
+  on the Map: the closed roads in magenta over the area map, which fades so they stand out
 ```
+
+(Until 2026-12-06 maps were shown in QGIS. The owner found QGIS too much for an operator who has not been trained
+on it, so the map is now part of the dashboard and QGIS is no longer installed.)
 
 ## Setting it up (each station PC)
 
-1. **Install QGIS.** Run the installer with `-Qgis` (winget installs the current QGIS), or with
-   `-QgisFrom D:\QGIS-OSGeo4W-x.y.z-1.msi` to put the same version on every station. Or install QGIS from qgis.org.
-   QGIS 3.34 or newer works, including QGIS 4.
-2. **Set the grid square** (or the station's coordinates) in **Settings → Station**.
-
-The station does the rest by itself:
+**Set the grid square** (or the station's coordinates) in **Settings → Station**. The installer puts GDAL, the
+program that builds the map, in the station's own Python. The station does the rest by itself:
 
 * **The area** is the county the grid square is in (every county a 4-character square touches), plus **every county
   that borders them**. If that would be more than 40 counties, only the touching ones are kept. **Settings → Maps**
   lists the counties. *Also these counties* adds any you type (`Sangamon, IL`, one per line). Untick *the counties
   around your grid square* to use only the typed ones.
-* **The area map is built by itself** once QGIS is installed. It is built again when the grid square or the counties
-  change. **Update the area map** rebuilds it now, with this week's roads.
-  * It downloads a few hundred MB once: the Census county file and each state's OpenStreetMap extract from Geofabrik.
-  * It is cut to the counties on this PC with QGIS's own GDAL. It takes 2–10 minutes.
+* **The area map is built by itself**, and again when the grid square or the counties change. It is never built
+  in the 40 minutes before a scheduled net or while a net is on. **Update the area map** rebuilds it now, with this
+  week's roads.
+  * It downloads about 1–2 GB once: the Census county file, each state's OpenStreetMap extract from Geofabrik,
+    and the USGS elevation squares.
+  * It is cut to the counties on this PC. It takes 5–15 minutes.
   * After that it needs no internet.
   * A build that fails (no internet) is tried again 6 hours later.
-* **The HAM Sidekick add-on for QGIS** is copied into the QGIS profile and switched on. A QGIS that was already open
-  loads it the next time it starts.
+  * It needs 6 GB free on the disk. With less, it is not built (Settings → Maps says so). When less than 25 GB is
+    free after a build, the downloads are deleted; the next update fetches them again.
 
-Nothing about where the station is goes to anyone: whole state files are downloaded and the county is worked out
+Nothing about where the station is goes to anyone: whole state files are downloaded and the counties are worked out
 here.
 
-## What the area map holds
+## The Map window
 
-One GeoPackage (`data\maps\area-*.gpkg`), in layers drawn for reading at a glance:
+* **Find a road, town or place**: type part of a name the way people say it (*Mt Olive Rd* finds *Mount Olive
+  Road*). Pick a match: the map goes there and draws the road in cyan.
+* **Terrain**: shaded relief over an elevation tint (valleys green, benches tan, high ground brown, summits near
+  white). Untick it for a plain street map.
+* **Fade map**: dims the area map so the maps you received stand out.
+* **The green dot** is this station (the coordinates in Settings, else the middle of the grid square).
+* Click any place for what it is; a received place also says who sent it, when, and its notes.
+* Zoom with the wheel, a pinch or the + and − buttons. Town streets, trails, contours and the smaller places
+  appear as you zoom in. North stays up.
+
+The map is drawn in the browser with MapLibre GL JS; the station serves it, its fonts and the map tiles itself, so
+a dashboard opened on a phone over the station's Wi-Fi works with no internet too.
+
+### What the area map holds
 
 * County lines.
 * **Roads by class**: highways, rural roads, town streets, dirt and forest tracks (brown dashes) and trails (green
   dots).
-* Railways, rivers, lakes.
+* Railways, rivers, streams, lakes.
 * Towns.
-* Hospitals and clinics, fire, police, schools (possible shelters), churches, town halls, fuel, shelters.
-* Airports and helipads.
-* Radio towers, peaks, trailheads and gates.
-
-* **Terrain** (2026-12-06), from the USGS 3D Elevation Program (about 30 m, public domain):
-  * shaded relief, lit from several directions;
-  * a quiet elevation tint: valleys green, benches tan, high ground brown, summits near white;
-  * contours every 200 ft, with every 1000 ft heavier and labelled.
-
-  The elevation squares (about 50 MB each, 1 x 1 degree) are downloaded once and kept for a year. If they cannot be
-  downloaded, the street map is still built, without terrain.
-* **Online maps (need internet)**: USGS Topo and USGS aerial photos, unticked at the bottom of the layer list. Tick
-  one when the station has internet.
-
-Town streets, trails, contours and the smaller points appear as you zoom in. The toolbar button **HAM Sidekick map** adds the
-area map to any project and zooms to the area.
+* Hospitals and clinics (red), fire (orange), police (blue), schools (purple; possible shelters), shelters.
+* Airports and helipads, radio towers, peaks, trailheads and gates.
+* **Terrain**, from the USGS 3D Elevation Program (about 30 m, public domain): shaded relief lit from several
+  directions, the elevation tint, and contours every 200 ft, with every 1000 ft heavier and labelled. The elevation
+  squares (about 50 MB each, 1 x 1 degree) are kept for a year. If they cannot be downloaded, the street map is
+  still built, without terrain.
 
 Map data © OpenStreetMap contributors, under the ODbL. County lines: US Census Bureau (public domain).
 
@@ -73,22 +78,18 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
 1. **It is kept and checked**, in `data\maps\received`:
    * It must be well formed, at most 2 MB, with coordinates on the earth.
    * A KML or GPX file that declares a DOCTYPE or entities is refused.
-2. **The dashboard shows a notice**: *🗺 Map from W9XYZ-14: Closed roads (4)*, with **Show on map**. The file's
-   bubble in the VARA chat has **🗺 Show on map** too.
-3. **QGIS opens it.** If QGIS is closed it is started, unless you untick *start QGIS when a map arrives* in
-   Settings → Maps; an open QGIS always shows it. The map goes into the group **Received maps** in magenta:
-   * Each part gets its own layer: places, roads and routes, areas; or a GPX file's waypoints and tracks.
-   * QGIS zooms to the map and comes to the front.
-   * The message bar says who sent it.
-   * Hover a feature for its notes (turn on Map Tips).
-   * An empty project gets the area map underneath, so the map makes sense on its own.
-4. **It stands out.** The area map fades to a third, and the received places flash. They are
-   drawn thick in magenta with a white edge (points red with a white ring), so they read on relief, streets or
-   aerial photos alike. **Fade the area map** on the toolbar (or **Full area map** in the message) brings the area map
-   back.
+2. **The receiving rule** (owner, 2026-12-06):
+   * **You asked for it**: you wrote to that station in the last hour. The map goes on your map by itself. The
+     dashboard says *🗺 Map from W9XYZ-14: Closed roads (4), on your map*, with **Show on map**.
+   * **You did not ask**: it waits. The dashboard asks *W9XYZ-14 sent you a map. Accept it?* with **Accept and
+     show**, **Preview** and **Decline**, and the 🗺 Map button shows how many wait. Preview draws it in blue
+     without keeping it.
+3. **On the map** a received map is drawn thick in magenta with a white edge (points red with a white ring), so it
+   reads on relief or streets alike. Opening one fades the area map and zooms to it.
 
-Every received map is listed in **Settings → Maps → Maps received**. A request the add-on did not act on within
-15 minutes is dropped, so QGIS opened the next day does not jump to an old map.
+The Map window's side panel lists what is on your map (**Zoom to it**, **Hide**, **Remove**) and what waits for you
+(**Accept and show**, **Preview**, **Decline**). The file's bubble in the VARA chat has **🗺 Show on map** too. The
+last 200 received maps are kept.
 
 ### Solid or dashed: how far to trust a place
 
@@ -116,9 +117,7 @@ Two tools, used only when the station has an area map:
   * the status (`closed`, `open`, …) and a note on each;
   * who made it and the OpenStreetMap credit.
 
-Einstein's instructions forbid estimating coordinates: a place it cannot find is said to be not on the map. Before
-this (12-2026), Einstein answered such a question with coordinates it guessed to two decimals (about a kilometre
-off, one road in the wrong valley).
+Einstein's instructions forbid estimating coordinates: a place it cannot find is said to be not on the map.
 
 Any other program's GeoJSON, GPX or KML sent as a file is shown the same way, for example a track from a GPS or a
 shelter list from an EOC.
@@ -127,17 +126,23 @@ shelter list from an EOC.
 
 A map file is a plain-text GeoJSON file sent like any other file. It goes out only as a reply to the station that
 asked, at the replying station's call, with its SHA-256 in the clear. It is not encoded to hide its meaning
-(97.113(a)(4)). Building the area map and showing received maps never transmit. See [PART97.md](PART97.md).
+(97.113(a)(4)). Building the area map, showing received maps and accepting or declining one never transmit. See
+[PART97.md](PART97.md).
 
 ## Files
 
 | Where | What |
 |---|---|
-| `data\maps\area.json`, `area-*.gpkg` | the area map and what it holds (counties, when built, how many names); contours are a layer in it |
-| `data\maps\hillshade-*.tif`, `tint-*.tif` | the shaded relief and the elevation tint |
+| `data\maps\area.json` | what the area map holds (counties, when built, how many names, its tile files) |
+| `data\maps\streets-*.mbtiles` | the map's roads, water, places and contours as vector tiles (zoom 5–14) |
+| `data\maps\terrain-*.mbtiles` | the relief and elevation tint as image tiles |
+| `data\maps\area-*.gpkg` | the same layers as a GeoPackage, for the place finder and any GIS |
 | `data\maps\names.json` | the place finder's index (named roads, places, facilities) |
-| `data\maps\cache\` | downloads kept 30 days: Census county file, OpenStreetMap state extracts |
-| `data\maps\received\` | maps received over the air, each with a `.json` note (from whom, when, what) |
-| `data\maps\request.json` | what the station last asked QGIS to show (the add-on reads it every 2 s) |
-| `station\qgis_plugin\hamsidekick\` | the QGIS add-on (copied into `%APPDATA%\QGIS\QGIS4\profiles\default\python\plugins`) |
-| `station\maps.py` | building, the place finder, receiving, asking QGIS |
+| `data\maps\cache\` | downloads: Census county file, OpenStreetMap state extracts (30 days), USGS elevation (1 year) |
+| `data\maps\received\` | maps received over the air, each with a `.json` note (from whom, when, accepted or waiting) |
+| `station\maps.py` | building, the tiles, the place finder, receiving |
+| `station\mapblend.py` | the terrain: tint shaded by the relief |
+| `station\static\vendor\` | MapLibre GL JS and the map's fonts (licences there) |
+
+Building uses the GDAL wheel for Windows by Christoph Gohlke (`cgohlke/geospatial-wheels`), pinned by its SHA-256
+in the installer.

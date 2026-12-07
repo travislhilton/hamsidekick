@@ -136,7 +136,7 @@ HELP = ("I can: answer questions (radio, emergency comms, technical, anything); 
         "weather or HF conditions as an ICS-213 report (\"weather for Springfield, IL as an ICS-213\"); make an "
         "ICS-205 radio plan or an ICS-309 log of our session; list this station's nets or send them as a calendar file (and a HAM Sidekick net file to add them to your schedule); look up a callsign; take a "
         "note for the control operator (\"leave a message for the operator: ...\"); find roads and places on this area's map "
-        "and send them as a map file that opens in QGIS (\"map the closed roads: Old Mill, Ridgeline\"). Files arrive after my reply; "
+        "and send them as a map file that goes on your station's map (\"map the closed roads: Old Mill, Ridgeline\"). Files arrive after my reply; "
         "on HAM Sidekick Station open them with View. Send PACK for this station's band plan and nets to install on yours \
 (PACK works with no internet too). Ask me anything: I can search the internet (news, events, facts, a web page).")
 OWNER_HELP = " As the station's operator you can also send STATUS, MESSAGES, PAUSE or RESUME."
@@ -339,7 +339,7 @@ class Tools:
                                                    "aviation", "tower"]},
                "near": {"type": "string"}}, ["names", "kind", "near"]),
             S("make_map", "Make a map file (GeoJSON) of things found with find_on_map, to attach: HAM Sidekick "
-              "stations show it in QGIS by themselves, any GIS or map site opens it. items: each a found id (ref, "
+              "stations put it on their map by themselves, any GIS or map site opens it. items: each a found id (ref, "
               "e.g. 'm3') with an optional note and status ('closed', 'open', 'staging' ...), OR, only for something "
               "not on the map, name + lat + lon the asker or a named source gave (marked approximate). title: what "
               "the map shows, with the date for anything that changes.",

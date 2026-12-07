@@ -558,6 +558,20 @@ a.btn,label.btn{display:inline-block;padding:4px 10px;border:1px solid var(--lin
 .vcomp{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center}.vcomp textarea{flex:1 0 100%;width:100%;box-sizing:border-box;min-height:calc(2.8em + 14px);max-height:11em;line-height:1.4;resize:vertical;font:inherit;padding:6px 8px}.vcomp>button.primary{order:3;flex:none;min-width:5em}.vcomp>label.btn{flex:none}.vcomp>.vhint{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0;width:0}   /* one row at any width: the hint has no width of its own, so it shortens and never wraps the row */
 @container (max-width:300px){.vcomp .vfl{display:none}}
 #varaDlg{width:min(720px,calc(100vw - 32px))}
+dialog.mapdlg{max-width:min(1500px,98vw);width:min(1500px,98vw);height:min(94dvh,1100px)}
+.mapwrap{flex:1;min-height:0;display:flex;gap:0;border-top:1px solid var(--line)}
+.mapbox{flex:1;min-width:0;position:relative;background:#eef0ea}
+.mapside{width:300px;flex:none;overflow-y:auto;padding:10px 12px;border-left:1px solid var(--line)}
+.mapside h4{margin:4px 0 6px}.mapside .mprow{padding:8px 0;border-bottom:1px solid var(--line)}
+.mapside .mprow.pend{background:color-mix(in srgb,#2563eb 8%,transparent);padding:8px;border-radius:6px;border:1px solid #2563eb55;margin-bottom:6px}
+.mapside .mprow .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mapside .mprow.off{opacity:.55}
+.mapfind{position:relative;flex:1;max-width:420px}.mapfind input{width:100%;margin:0}
+.maphits{position:absolute;z-index:5;left:0;right:0;top:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px #0003;max-height:50vh;overflow-y:auto}
+.maphits button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:8px 10px}.maphits button:hover,.maphits button:focus{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.mapnote{position:absolute;left:10px;bottom:28px;z-index:3;background:#fffffff0;color:#222;padding:6px 10px;border-radius:6px;font-size:13px;box-shadow:0 2px 8px #0003;max-width:70%}
+.maplibregl-popup-content{color:#222;font-size:13px;max-width:300px}
+#mapBadge:not(:empty){margin-left:4px;background:#2563eb;color:#fff;border-radius:9px;padding:0 6px;font-size:12px}
+@media (max-width:760px){.mapwrap{flex-direction:column}.mapside{width:auto;border-left:0;border-top:1px solid var(--line);max-height:34vh}.dhead .mapfind{max-width:none}}
 #askDlg{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}.aqlist{display:flex;flex-direction:column;gap:6px;margin:6px 0}.aqrow{display:flex;gap:6px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:6px}.aqord{display:flex;flex-direction:column;gap:2px}.aqord button{min-height:0;padding:0 7px}.aqf{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.aqf input:not([type=checkbox]){width:100%;min-height:0}.aqsub{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.aqsub input:not([type=checkbox]){flex:1 1 12em;width:auto;font-size:13px}.aqsub .chk{display:flex;gap:5px;align-items:center;white-space:nowrap}.aqsub .chk input{width:auto;min-height:0}.aqadd{display:flex;gap:6px;margin-top:6px}.aqadd input{flex:1;min-height:0}
 #bpDlg{width:min(1100px,calc(100vw - 32px))}
 .bpt td,.bpt th{vertical-align:top}.bpt tr.ch td:first-child{padding-left:1.4em}.bpt tr.ch td{background:var(--okbg)}
@@ -685,6 +699,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
   <div class="hrow">
   <form id="searchForm" class="hsearch" role="search"><input id="q" type="search" placeholder="Search everything" aria-label="Search every transmission, callsign, net and the minutes" autocomplete="off"> <button>Search</button></form>
   <button id="openNets" title="Schedule, history, who takes part, minutes and what is still open">Nets</button>
+  <button id="openMap" title="The map of your area: search a road or place; maps other stations sent you">🗺 Map<span id="mapBadge"></span></button>
   <button id="openBandplan" title="The band plan for your area: FCC privileges, the ARRL plan, your state coordinator's plan and the local ARES / RACES plans, in one table">Band plan</button>
   <button id="hMenu" type="button" aria-expanded="false" aria-controls="hMore" onclick="const h=this.closest('header').classList.toggle('open');this.setAttribute('aria-expanded',h)">☰ Menu</button>
   <span class="hmore" id="hMore">
@@ -820,7 +835,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
   </section>
 
   <section class="spanel" data-spanel="maps" role="tabpanel" aria-label="Maps" hidden>
-    <h4 class="sec">Maps in QGIS <span class="stag">offline</span></h4>
+    <h4 class="sec">Maps <span class="stag">offline</span></h4>
     <div id="mapsSet" class="small"></div>
   </section>
 
@@ -845,6 +860,12 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
 <dialog id="netsDlg" class="big" aria-labelledby="netsTitle"><div class="dhead"><h3 id="netsTitle">Nets</h3><label class="small">Net <select id="netPick"></select></label><button id="netsClose" class="x" aria-label="Close">✕</button></div>
 <nav id="netsTabs" class="ntabs" role="tablist" aria-label="Nets"><button role="tab" data-ntab="schedule">Schedule</button><button role="tab" data-ntab="history">History</button><button role="tab" data-ntab="analysis">Analysis</button><button role="tab" data-ntab="minutes">Minutes</button><button role="tab" data-ntab="open">Still open</button><button role="tab" data-ntab="plans" title="Band plans, the area's clubs and the ARES / RACES communications plans">Plans</button></nav>
 <div id="netsBody" class="dbody" role="tabpanel"></div></dialog>
+<dialog id="mapDlg" class="big mapdlg" aria-labelledby="mapTitle"><div class="dhead"><h3 id="mapTitle">Map</h3>
+ <div class="mapfind"><input id="mapQ" type="search" placeholder="Find a road, town or place" aria-label="Find a road, town or place on the map" autocomplete="off"><div id="mapHits" class="maphits" hidden></div></div>
+ <label class="small" title="Shaded relief and elevation colours"><input type="checkbox" id="mapTerrain" checked style="width:auto"> Terrain</label>
+ <label class="small" title="Fade the area map so the maps you received stand out"><input type="checkbox" id="mapFade" style="width:auto"> Fade map</label>
+ <button id="mapClose" class="x" aria-label="Close">✕</button></div>
+ <div class="mapwrap"><div id="mapBox" class="mapbox" role="region" aria-label="Map"></div><aside id="mapSide" class="mapside small" aria-label="Maps received"></aside></div></dialog>
 <dialog id="searchDlg" class="big" aria-labelledby="searchTitle"><div class="dhead"><h3 id="searchTitle">Search</h3><button id="searchClose" class="x" aria-label="Close">✕</button></div><div id="searchBody" class="dbody"></div></dialog>
 <dialog id="skDlg" class="big" aria-labelledby="skTitle"><div class="dhead"><h3 id="skTitle">Einstein</h3><label class="small">Radio <select id="skRadio"></select></label><button id="skClose" class="x" aria-label="Close">✕</button></div>
 <div class="tabs" id="skTabs" style="padding:0 16px" role="tablist"><button data-sktab="chat" role="tab">Chat</button><button data-sktab="prep" role="tab">Prepared</button><button data-sktab="lib" role="tab">Library</button><button data-sktab="sites" role="tab">Sites</button></div>
@@ -2334,9 +2355,11 @@ function connect(){
     if(d.modem&&VA.d){const i=VA.d.modems.findIndex(m=>m.radio===d.radio);if(i>=0)VA.d.modems[i]=Object.assign(d.modem,{transcript:VA.d.modems[i].transcript,inbox:VA.d.modems[i].inbox,channel:VA.d.modems[i].channel})}
     const full=["chat","chat_sent","file_received","file_sent","file_failed","connected","disconnected","abort","cq_heard","listen_off","removed","channel","test_started","test_done","test_failed","test_received","file_sending","file_receiving","file_rejected","handshake","test_receiving","peer_working","einstein"].includes(d.event)||(d.event==="buffer"&&d.modem&&d.modem.state&&!d.modem.state.buffer);
     (full||!VA.d?varaLoad():Promise.resolve()).then(()=>{const m=vModem(d.radio);if(d.event==="listen_off"&&m&&m.last&&VA.rid===d.radio)VA.msg={bad:true,text:"Stopped listening: "+(m.last.why||"")};if($("varaDlg").open)renderVara();renderRadios()})});
-  es.addEventListener("maps",e=>{MP=JSON.parse(e.data);if($("settings").open)renderMaps()});
-  es.addEventListener("map",e=>{const d=JSON.parse(e.data);   // a map file arrived over the air
-    toast(`🗺 Map from <b>${esc(d.peer||"?")}</b>: ${esc(d.title||d.name)} (${d.count||0} place(s))${d.error?` <span class="bad">${esc(d.error)}</span>`:""}`,d.error?[]:[["Show on map",()=>mapShow(d.name)]])});
+  es.addEventListener("maps",e=>{MP=JSON.parse(e.data).maps||MP;if($("settings").open)renderMaps();mapBadge();if($("mapDlg").open)renderMapSide()});
+  es.addEventListener("map",e=>{const d=JSON.parse(e.data).map||{};   // a map file arrived over the air (station/maps.py intake)
+    if(d.error){toast(`🗺 ${esc(d.peer||"?")} sent ${esc(d.name)}: <span class="bad">not shown (${esc(d.error)})</span>`);return}
+    if(d.state==="pending")toast(`🗺 <b>${esc(d.peer||"?")}</b> sent you a map: ${esc(d.title||d.name)} (${d.count||0} place(s)). Accept it?`,[["Accept and show",async()=>{MP=await post("/api/maps/received",{name:d.name,action:"accept"});openMap({show:d.name})}],["Preview",()=>openMap({preview:d.name})],["Decline",async()=>{MP=await post("/api/maps/received",{name:d.name,action:"decline"});mapBadge()}]]);
+    else{toast(`🗺 Map from <b>${esc(d.peer||"?")}</b>: ${esc(d.title||d.name)} (${d.count||0} place(s)), on your map`,[["Show on map",()=>openMap({show:d.name})]]);mapReload()}});
   es.addEventListener("pc",e=>{const d=JSON.parse(e.data);S.pc=Object.assign(S.pc||{},"slow" in d?{slow:d.slow}:{},d.awake?{awake:d.awake}:{});renderPCNote();renderEngine();if($("perfDlg").open&&d.awake)renderPerf();if($("settings").open&&d.checks)renderPC(d)});
   es.addEventListener("schedule",e=>{const d=JSON.parse(e.data);S.schedule=d.schedule;S.net=d.net;if(d.unheard)S.unheard=d.unheard;renderRadios();renderNet();if($("netsDlg").open&&NV.tab==="schedule")renderSchedule(false)});
   es.addEventListener("alerts",e=>{S.alerts=JSON.parse(e.data).alerts;renderAlerts()});
@@ -2469,7 +2492,7 @@ function vSharePanel(one,r){const a=VA.share.avail;if(!a)return`<div class="vsha
     ${box("ics","Also the nets as a calendar file (.ics)",a.nets,"for a phone, Outlook or Google, or a station without HAM Sidekick")}
     <div><button class="small primary" data-vsharego${["plans","kept","adhoc","nets"].some(k=>c[k])?"":" disabled"}>Send</button> <button class="small quiet" data-vshare="${esc(one)}">Cancel</button>${r&&r.speed?` <span class="muted">a 10 KB pack takes about ${vDur(vEst(r.speed,10000))} at the tested speed</span>`:""}</div></div>`}
 function vFileActs(name){const prog=/\.blocked$/i.test(name||"");
-  const map=/\.(geojson|gpx|kml)$/i.test(name||"")?` <button class="small" data-mpshow="${esc(name)}" title="Show it in QGIS on the station PC, over the offline area map (Settings → Maps)">🗺 Show on map</button>`:"";
+  const map=/\.(geojson|gpx|kml)$/i.test(name||"")?` <button class="small" data-mpshow="${esc(name)}" title="Show it on the map of your area (🗺 Map)">🗺 Show on map</button>`:"";
   const view=V_VIEW.test(name||"")?` <a class="btn small" href="/api/vara/view/${enc(name)}" target="_blank" rel="noopener noreferrer" title="Show it in the browser: forms (ICS-213, ICS-205, ICS-309, Winlink form data) as the form, a CHIRP file as a table. It came over the air: shown without any script or outside link.">View</a>`:"";
   return view+map+(V_LOCAL?` ${prog?'<span class="muted small">a program file: kept, never opened from here</span>':`<button class="small" data-vopen="file" data-vname="${esc(name)}" title="Open it on this PC with its usual program. It came over the air from another station: open it only if you expected it.">Open</button>`} <button class="small" data-vopen="folder" data-vname="${esc(name)}" title="Open the folder it was saved in, with the file selected">Show in folder</button>`
     :' <span class="muted small" title="Click the file\'s name to download it. Open and Show in folder work in the browser on the station PC itself.">ⓘ</span>')}
@@ -2756,7 +2779,7 @@ remPoll();setInterval(()=>{remPoll()},30000);
 // ----- Settings sections fold (owner 2026-11-18: "sections are collapsed by default so that users don't have to scroll
 // through long lists"). Each tab with several sections is a short list of rows: the first is open, the rest closed,
 // each with a line saying what is inside; what you open stays open in this browser. -----
-const SSEC_HINT={"You and your station":"callsign, name, grid square","Maps in QGIS":"area map around your grid square, maps received","Display":"colours, clock","Net alerts":"reminders before each net",
+const SSEC_HINT={"You and your station":"callsign, name, grid square","Maps":"area map around your grid square","Display":"colours, clock","Net alerts":"reminders before each net",
   "Logging nets":"VHF/UHF reach, AI net summary","Learned fixes":"corrections the station has learned","Local names":"names and places for the transcription",
   "Winlink Express on this PC":"folder, Send as","Winlink gateway lists":"gateways from Winlink Express","xAI key":"the key for Einstein, net summaries and Find nets",
   "Station agent (Einstein)":"enable it, on-air name, check-in line, license class","Einstein on the air (VARA)":"owner key, share the library, your other stations","Einstein's voice":"how Einstein sounds on the air",
@@ -4392,52 +4415,198 @@ function renderGrok(msg){
 }
 // ----- Settings -> Share settings (station/portable.py): export this station's schedule + Einstein choices + local names, import another's -----
 let SH={doc:null,prev:null,map:{},msg:null};
-// ----- Maps (station/maps.py): the offline area map around the grid square, maps received over the air in QGIS
+// ----- Maps (station/maps.py). Owner 2026-12-06: "integrate a mapping capability into sidekick. Let the display be clean
+// and easy to use supporting maps in the QTH area and allowing for auto installation of GPS coord identified features
+// and activities received from an Einstein station" (QGIS removed). Settings → Maps builds the offline area map; the
+// Map window (MapLibre, served by this station: no internet) shows it with what other stations sent.
 let MP=null;
-async function loadMaps(){try{MP=await api("/api/maps")}catch(e){MP={error:e.message}}renderMaps()}
+async function loadMaps(){try{MP=await api("/api/maps")}catch(e){MP={error:e.message}}renderMaps();mapBadge()}
 const mpAgo=t=>{const s=Date.now()/1000-t;return s<3600?Math.max(1,Math.round(s/60))+" min ago":s<172800?Math.round(s/3600)+" h ago":Math.round(s/86400)+" days ago"};
+function mapBadge(){const n=(MP&&MP.pending)||0;$("mapBadge").textContent=n?String(n):"";$("openMap").title=n?`${n} map(s) sent to you wait for you to accept them`:"The map of your area: search a road or place; maps other stations sent you"}
 function renderMaps(){
   const box=$("mapsSet");if(!box||!MP)return;
   if(MP.error){box.innerHTML=`<p class="bad">${esc(MP.error)}</p>`;return}
-  const m=MP,q=m.qgis,a=m.area,j=m.job,run=j&&j.state==="running";
+  const m=MP,g=m.gdal,a=m.area,j=m.job,run=j&&j.state==="running";
   const focus=document.activeElement&&box.contains(document.activeElement)?document.activeElement.id:"";
   const keep=$("mpExtra")?$("mpExtra").value:null,dirty=$("mpExtra")&&$("mpExtra").dataset.dirty==="1";
-  const qg=q?`<span class="ok">✓ QGIS ${esc(q.version)}</span> on this PC · its add-on: <b>${esc(m.plugin||"not set up yet")}</b>${m.plugin==="on the next time QGIS starts"?' <span class="muted">(close QGIS and open it again)</span>':""}`
-    :`<span class="warnc">QGIS is not installed on this PC.</span> ${m.windows?'Install it (README: Maps, or the installer’s <code>-Qgis</code> switch), then come back here.':"Maps are built and shown on the Windows station PCs."}`;
+  const gd=g?"":`<p class="warnc">The map builder (GDAL) is not installed in this station's Python: run the installer again.</p>`;
+  const disk=m.free_gb!=null&&m.free_gb<m.min_free_gb?`<p class="warnc">Only ${m.free_gb} GB free on this PC: building the map needs ${m.min_free_gb} GB.</p>`:"";
   const where=m.where?`around <b>${esc(m.where)}</b>`:'around your grid square <span class="warnc">(none set yet: Settings → Station)</span>';
-  const autoList=m.auto&&m.auto_counties?`<div class="muted" style="margin:4px 0 0 24px">${esc(m.auto_counties.split("\n").join(" · "))}${m.auto_core?` <span title="the counties the grid square itself touches come first; the rest border them">(${m.auto_core} under the grid square, the rest around it)</span>`:""}${m.stale?' <b class="warnc">· out of date: the station moved</b>':""}${m.auto_note?" · "+esc(m.auto_note):""}</div>`:"";
-  const area=a?`<b>Area map</b> built ${esc((a.built||"").slice(0,16).replace("T"," "))}: ${(a.counties||[]).length} counties, ${(a.names||0).toLocaleString()} names to look up, ${Math.round((a.bytes||0)/1048576)} MB.`
-    :'<b>No area map yet.</b>';
+  const autoList=m.auto&&m.auto_counties?`<div class="muted" style="margin:4px 0 0 24px">${esc(m.auto_counties.split("\n").join(" · "))}${m.stale?' <b class="warnc">· out of date: the station moved</b>':""}${m.auto_note?" · "+esc(m.auto_note):""}</div>`:"";
+  const area=a?`<b>Area map</b> built ${esc((a.built||"").slice(0,16).replace("T"," "))}: ${(a.counties||[]).length} counties${m.terrain?", with terrain":""}, ${(a.names||0).toLocaleString()} names to search.`:'<b>No area map yet.</b>';
   const prog=run?`<div class="row"><progress max="100" value="${j.pct||0}" style="flex:1"></progress> <span>${esc(j.step||"")} ${j.pct||0}%</span></div>`
     :j&&j.state==="failed"?`<p class="bad">The last build failed: ${esc(j.say||"")}</p>`:"";
-  const rec=(m.received||[]).length?`<details data-vkeep="mprec"${vKeep("mprec")}><summary>Maps received (${m.received.length})</summary><ul>${m.received.map(r=>`<li><b>${esc(r.title||r.name)}</b> <span class="muted">from ${esc(r.peer||"?")} · ${mpAgo(r.at||0)} · ${r.count||0} place(s)${r.approximate?`, ${r.approximate} approximate`:""}</span> ${q?`<button type="button" class="small" data-mpshow="${esc(r.name)}">🗺 Show on map</button>`:""}</li>`).join("")}</ul></details>`:"";
-  box.innerHTML=`<p class="muted" style="margin:0">An offline street and trail map of the area for QGIS, and every map another station sends you (a GeoJSON, GPX or KML file over VARA) shown on it by itself. Einstein looks places up on this map, so the coordinates it sends are the map's, never a guess.</p>
-   ${howIt(`<p>The area is the county your grid square (or the coordinates in Settings → Station) is in, and every county around it, plus any you type below. The station builds it by itself once QGIS is installed and again when the grid square changes: county lines from the US Census, roads, tracks, trails, towns, hospitals, fire and police stations, schools, airports, peaks and trailheads from OpenStreetMap (a few hundred MB to download once; the map itself is kept on this PC and works with no internet). Nothing about where you are is sent anywhere: whole state files are downloaded and cut here.</p>
-   <p>A map file that arrives over the air is kept in <code>data/maps/received</code> and drawn in magenta over the area map; QGIS is started if it is closed (untick below to only show it when QGIS is already open). Places the sender only gave coordinates for (not found on its map) are dashed or hollow: treat them as approximate.</p><p>Map data © OpenStreetMap contributors (ODbL).</p>`)}
-   <p>${qg}</p>
+  box.innerHTML=`<p class="muted" style="margin:0">The <b>🗺 Map</b> button shows an offline map of your area: roads, tracks, trails, towns, hospitals, fire and police, terrain. Maps other stations send you over VARA go on it, and Einstein finds places on it, so the coordinates it sends are the map's, never a guess.</p>
+   ${howIt(`<p>The area is the county your grid square (or the coordinates in Settings → Station) is in, and every county around it, plus any you type below. The station builds it by itself, and again when the grid square changes: county lines from the US Census, streets and places from OpenStreetMap, terrain from the USGS (about 1–2 GB to download once; the map itself is kept on this PC and works with no internet). Nothing about where you are is sent anywhere: whole state files are downloaded and cut here.</p>
+   <p>A map that answers something you asked a station (you wrote to it within the hour) goes on the map by itself. Any other map waits in the Map window for you to <b>Accept</b> it. Places the sender only gave coordinates for (not found on its map) are dashed or hollow: treat them as approximate.</p><p>Map data © OpenStreetMap contributors (ODbL); elevation USGS 3DEP; county lines US Census Bureau.</p>`)}
+   ${gd}${disk}
    <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="mpAuto" style="width:auto"${m.auto?" checked":""}> the counties ${where}</label>${autoList}
    <label for="mpExtra" style="margin-top:8px">Also these counties <span class="muted">(one per line, e.g. <i>Sangamon, IL</i>)</span></label>
    <textarea id="mpExtra" rows="3" spellcheck="false" placeholder="Sangamon, IL"></textarea>
-   <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="mpOpen" style="width:auto"${m.auto_open?" checked":""}> start QGIS when a map arrives</label>
-   <div class="row"><button type="button" id="mpSave">Save</button> <button type="button" id="mpPreview" title="Work out the counties around the grid square now (downloads the Census county file once)"${q&&m.auto?"":" disabled"}>Which counties?</button>
-     <button type="button" class="primary" id="mpBuild"${q&&!run?"":" disabled"}>${a?"Update the area map":"Build the area map"}</button>
-     <button type="button" id="mpShow"${q&&a?"":" disabled"}>Open in QGIS</button> <span id="mpMsg"></span></div>
-   <p>${area}${m.needs&&!run?` <span class="warnc">${esc(m.needs)}: ${q?"it builds by itself within a few minutes":"waiting for QGIS"}.</span>`:""}${m.finder?` Einstein's place finder: ${m.finder.toLocaleString()} names.`:""}</p>
-   ${prog}${rec}`;
+   <div class="row"><button type="button" id="mpSave">Save</button> <button type="button" id="mpPreview" title="Work out the counties around the grid square now (downloads the Census county file once)"${g&&m.auto?"":" disabled"}>Which counties?</button>
+     <button type="button" class="primary" id="mpBuild"${g&&!run?"":" disabled"}>${a?"Update the area map":"Build the area map"}</button>
+     <button type="button" id="mpShow"${m.map?"":" disabled"}>🗺 Open the map</button> <span id="mpMsg"></span></div>
+   <p>${area}${m.needs&&!run?` <span class="warnc">${esc(m.needs)}: ${g?"it builds by itself within a few minutes":"waiting for GDAL"}.</span>`:""}</p>${prog}`;
   $("mpExtra").value=dirty&&keep!=null?keep:(m.extra||"");if(dirty)$("mpExtra").dataset.dirty="1";
   if(focus&&$(focus))$(focus).focus();
   $("mpExtra").oninput=()=>{$("mpExtra").dataset.dirty="1"};
   const say=(t,c="muted")=>{const x=$("mpMsg");x.className="small "+c;x.textContent=t};
   const act=async(f,busy)=>{say(busy);try{MP=await f();if($("mpExtra"))$("mpExtra").dataset.dirty="";renderMaps();say("✓ done","ok")}catch(e){say(e.message,"bad")}};
-  $("mpSave").onclick=()=>act(()=>post("/api/maps/settings",{auto:$("mpAuto").checked,extra:$("mpExtra").value,auto_open:$("mpOpen").checked}),"Saving…");
+  $("mpSave").onclick=()=>act(()=>post("/api/maps/settings",{auto:$("mpAuto").checked,extra:$("mpExtra").value}),"Saving…");
   $("mpPreview").onclick=()=>act(()=>post("/api/maps/area",{}),"Looking up the counties (the first time downloads the Census file, ~12 MB)…");
-  $("mpBuild").onclick=()=>act(async()=>{await post("/api/maps/settings",{auto:$("mpAuto").checked,extra:$("mpExtra").value,auto_open:$("mpOpen").checked});return post("/api/maps/build",{})},"Starting…");
-  $("mpShow").onclick=()=>act(async()=>{await post("/api/maps/show",{});return api("/api/maps")},"Opening QGIS…");
-  box.querySelectorAll("[data-mpshow]").forEach(b=>b.onclick=()=>mapShow(b.dataset.mpshow,b));
+  $("mpBuild").onclick=()=>act(async()=>{await post("/api/maps/settings",{auto:$("mpAuto").checked,extra:$("mpExtra").value});return post("/api/maps/build",{})},"Starting…");
+  $("mpShow").onclick=()=>{$("settings").close();openMap()};
 }
-async function mapShow(name,b){if(b)b.disabled=true;
-  try{const r=await post("/api/maps/show",{name});toast(`🗺 ${esc(name)}: ${r.opened?"starting QGIS…":"shown in QGIS"}`)}catch(e){toast(`<span class="bad">${esc(e.message)}</span>`)}
-  if(b)b.disabled=false}
+
+// ----- the Map window
+const MV={map:null,ml:null,ready:false,want:null,popup:null,hl:null};
+const MC={rec:"#d6007e",prev:"#2563eb",pt:"#e11d48"};
+function mapStyle(m){
+  const o=location.origin,z=m.zoom||{},sz=z.streets||[5,14],tz=z.terrain||[5,12];
+  const F=["Noto Sans Regular"],FB=["Noto Sans Bold"],FI=["Noto Sans Italic"];
+  const halo={"text-halo-color":"#ffffff","text-halo-width":1.4};
+  const L=(id,type,src,extra)=>Object.assign({id,type,source:"streets","source-layer":src},extra);
+  const lw=(a,b)=>["interpolate",["exponential",1.6],["zoom"],8,a,16,b];
+  const layers=[{id:"bg",type:"background",paint:{"background-color":"#eef0e6"}}];
+  if(m.terrain)layers.push({id:"terrain",type:"raster",source:"terrain",paint:{"raster-opacity":1,"raster-resampling":"linear"}});
+  layers.push(
+    L("water","fill","water",{paint:{"fill-color":"#a8d4f0"}}),
+    L("streams","line","streams",{paint:{"line-color":"#8cc4ea","line-width":0.8}}),
+    L("rivers","line","rivers",{paint:{"line-color":"#5aa7dc","line-width":lw(0.8,3)}}),
+    L("contours","line","contours",{paint:{"line-color":"#a8876a","line-width":0.4,"line-opacity":0.55}}),
+    L("contours_index","line","contours_index",{paint:{"line-color":"#8c6a4c","line-width":0.8,"line-opacity":0.7}}),
+    L("counties","line","counties",{paint:{"line-color":"#555","line-width":1.4,"line-dasharray":[4,2]}}),
+    L("rail","line","rail",{paint:{"line-color":"#666","line-width":1,"line-dasharray":[3,2]}}),
+    L("trails","line","trails",{paint:{"line-color":"#2f6f2a","line-width":1.2,"line-dasharray":[1,1.5]}}),
+    L("tracks","line","tracks",{paint:{"line-color":"#8a6d3b","line-width":lw(1,2.4),"line-dasharray":[3,1.5]}}),
+    L("minor-case","line","roads_minor",{paint:{"line-color":"#b9b9b9","line-width":lw(1.6,9)}}),
+    L("minor","line","roads_minor",{paint:{"line-color":"#ffffff","line-width":lw(0.8,7)}}),
+    L("local-case","line","roads_local",{paint:{"line-color":"#9a9a9a","line-width":lw(1.6,11)}}),
+    L("local","line","roads_local",{paint:{"line-color":"#ffffff","line-width":lw(1,9)}}),
+    L("main-case","line","roads_main",{paint:{"line-color":"#7a5a3a","line-width":lw(2.2,14),"line-opacity":0.6}}),
+    L("main","line","roads_main",{paint:{"line-width":lw(1.4,12),"line-color":["match",["get","highway"],["motorway","motorway_link","trunk","trunk_link"],"#e8583a",["primary","primary_link"],"#f29d38","#f5d04a"]}}),
+    L("aviation","circle","aviation",{paint:{"circle-color":"#0369a1","circle-radius":4,"circle-stroke-color":"#fff","circle-stroke-width":1}}),
+    L("towers","circle","towers",{paint:{"circle-color":"#111","circle-radius":2.5}}),
+    L("gates","circle","gates",{paint:{"circle-color":"#111","circle-radius":2}}),
+    L("trailheads","circle","trailheads",{paint:{"circle-color":"#2f6f2a","circle-radius":3.5,"circle-stroke-color":"#fff","circle-stroke-width":1}}),
+    L("poi","circle","poi",{paint:{"circle-radius":4,"circle-stroke-color":"#fff","circle-stroke-width":1,"circle-color":["match",["get","kind"],"medical","#d62828","fire","#e85d04","police","#1d4ed8","school","#7c3aed","shelter","#0f766e","#64748b"]}}),
+    L("peaks","symbol","peaks",{layout:{"text-field":["concat","▲ ",["get","name"]],"text-font":FI,"text-size":11,"text-anchor":"top"},paint:Object.assign({"text-color":"#6b4423"},halo)}),
+    L("contour-lbl","symbol","contours_index",{layout:{"symbol-placement":"line","text-field":["concat",["to-string",["get","elev_ft"]]," ft"],"text-font":F,"text-size":10},paint:Object.assign({"text-color":"#7c5a3c"},halo)}),
+    L("water-lbl","symbol","rivers",{minzoom:11,layout:{"symbol-placement":"line","text-field":["get","name"],"text-font":FI,"text-size":11},paint:Object.assign({"text-color":"#2b6ea3"},halo)}),
+    L("road-lbl","symbol","roads_local",{layout:{"symbol-placement":"line","text-field":["coalesce",["get","name"],["get","ref"]],"text-font":F,"text-size":11},paint:Object.assign({"text-color":"#333"},halo)}),
+    L("minor-lbl","symbol","roads_minor",{minzoom:14,layout:{"symbol-placement":"line","text-field":["get","name"],"text-font":F,"text-size":10.5},paint:Object.assign({"text-color":"#444"},halo)}),
+    L("track-lbl","symbol","tracks",{minzoom:13,layout:{"symbol-placement":"line","text-field":["get","name"],"text-font":FI,"text-size":10.5},paint:Object.assign({"text-color":"#6b4f22"},halo)}),
+    L("main-lbl","symbol","roads_main",{layout:{"symbol-placement":"line","text-field":["coalesce",["get","ref"],["get","name"]],"text-font":FB,"text-size":11},paint:Object.assign({"text-color":"#333"},halo)}),
+    L("poi-lbl","symbol","poi",{minzoom:14,layout:{"text-field":["get","name"],"text-font":F,"text-size":11,"text-offset":[0,1],"text-anchor":"top"},paint:Object.assign({"text-color":"#333"},halo)}),
+    L("air-lbl","symbol","aviation",{minzoom:11,layout:{"text-field":["get","name"],"text-font":F,"text-size":11,"text-offset":[0,1],"text-anchor":"top"},paint:Object.assign({"text-color":"#0369a1"},halo)}),
+    L("county-lbl","symbol","county_labels",{maxzoom:11,layout:{"text-field":["concat",["get","name"]," Co."],"text-font":FB,"text-size":13},paint:Object.assign({"text-color":"#666"},halo)}),
+    L("town-lbl","symbol","places",{filter:["in",["get","place"],["literal",["city","town"]]],layout:{"text-field":["get","name"],"text-font":FB,"text-size":["interpolate",["linear"],["zoom"],7,12,13,17]},paint:Object.assign({"text-color":"#111"},halo)}),
+    L("village-lbl","symbol","places",{minzoom:10,filter:["!",["in",["get","place"],["literal",["city","town"]]]],layout:{"text-field":["get","name"],"text-font":F,"text-size":12},paint:Object.assign({"text-color":"#222"},halo)}));
+  return {version:8,glyphs:o+"/maps/fonts/{fontstack}/{range}.pbf",
+    sources:Object.assign({streets:{type:"vector",tiles:[o+"/api/maps/tiles/streets/{z}/{x}/{y}.pbf"],minzoom:sz[0],maxzoom:sz[1],
+      attribution:"© OpenStreetMap contributors · USGS · US Census"}},
+      m.terrain?{terrain:{type:"raster",tiles:[o+"/api/maps/tiles/terrain/{z}/{x}/{y}.jpg"],tileSize:256,minzoom:tz[0],maxzoom:tz[1]}}:{}),
+    layers};
+}
+// what other stations sent: magenta (accepted) or blue (a preview, not yet accepted); approximate = dashed / hollow
+function recLayers(src,color){const ap=["==",["get","source"],"approximate"];
+  return [{id:src+"-fill",type:"fill",source:src,filter:["==",["geometry-type"],"Polygon"],paint:{"fill-color":color,"fill-opacity":0.18}},
+    {id:src+"-case",type:"line",source:src,filter:["!=",["geometry-type"],"Point"],layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#fff","line-width":9,"line-opacity":0.9}},
+    {id:src+"-line",type:"line",source:src,filter:["all",["!=",["geometry-type"],"Point"],["!",ap]],layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":color,"line-width":5}},
+    {id:src+"-dash",type:"line",source:src,filter:["all",["!=",["geometry-type"],"Point"],ap],paint:{"line-color":color,"line-width":4,"line-dasharray":[2,1.5]}},
+    {id:src+"-pt",type:"circle",source:src,filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":8,"circle-color":["case",ap,"rgba(255,255,255,0.85)",color===MC.rec?MC.pt:color],"circle-stroke-color":["case",ap,color,"#fff"],"circle-stroke-width":["case",ap,3,2.5]}},
+    {id:src+"-lbl",type:"symbol",source:src,layout:{"text-field":["coalesce",["get","name"],["get","title"],""],"text-font":["Noto Sans Bold"],"text-size":13,"text-offset":[0,1.3],"text-anchor":"top","symbol-placement":"point"},paint:{"text-color":color,"text-halo-color":"#fff","text-halo-width":2}}]}
+const MAP_BASE=["terrain","water","streams","rivers","contours","contours_index","counties","rail","trails","tracks","minor-case","minor","local-case","local","main-case","main","aviation","towers","gates","trailheads","poi","peaks","contour-lbl","water-lbl","road-lbl","minor-lbl","track-lbl","main-lbl","poi-lbl","air-lbl","county-lbl","town-lbl","village-lbl"];
+function mapFade(on){const m=MV.map;if(!m||!MV.ready)return;$("mapFade").checked=on;
+  for(const id of MAP_BASE){const l=m.getLayer(id);if(!l)continue;const t=l.type,k=t==="raster"?"raster-opacity":t==="fill"?"fill-opacity":t==="line"?"line-opacity":t==="circle"?"circle-opacity":"text-opacity";
+    if(!l.metadata)l.metadata={};if(l.metadata.base===undefined){const v=m.getPaintProperty(id,k);l.metadata.base=v==null?1:v}
+    m.setPaintProperty(id,k,on?(typeof l.metadata.base==="number"?l.metadata.base*0.35:0.35):l.metadata.base)}}
+async function openMap(want){
+  MV.want=want||null;
+  if(!$("mapDlg").open)$("mapDlg").showModal();
+  if(!MP||MP.error)await loadMaps();
+  renderMapSide();
+  if(!MP||!MP.map){$("mapBox").innerHTML=`<div class="mapnote" style="position:static;margin:20px">${MP&&MP.job&&MP.job.state==="running"?"The area map is being built ("+esc(MP.job.step||"")+" "+(MP.job.pct||0)+"%): it appears here when it is done.":"No area map on this station yet: Settings → Maps builds it."}</div>`;MV.map=null;return}
+  if(MV.map){MV.map.resize();mapWant();return}
+  try{
+    if(!document.querySelector('link[data-ml]')){const l=document.createElement("link");l.rel="stylesheet";l.href="/vendor/maplibre/maplibre-gl.css";l.dataset.ml="1";document.head.append(l)}
+    MV.ml=MV.ml||await import("/vendor/maplibre/maplibre-gl.mjs");
+  }catch(e){$("mapBox").innerHTML=`<p class="bad" style="margin:20px">The map could not start in this browser (${esc(e.message)}).</p>`;return}
+  const ml=MV.ml,a=MP.area||{},b=a.bbox||[-180,-85,180,85];
+  $("mapBox").innerHTML="";
+  const map=MV.map=new ml.Map({container:"mapBox",style:mapStyle(MP),bounds:[[b[0],b[1]],[b[2],b[3]]],maxBounds:[[b[0]-1.5,b[1]-1],[b[2]+1.5,b[3]+1]],
+    attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,maxZoom:17});
+  map.touchZoomRotate.disableRotation();
+  map.addControl(new ml.NavigationControl({showCompass:false}),"top-right");
+  map.addControl(new ml.ScaleControl({unit:"imperial"}),"bottom-left");
+  map.on("load",async()=>{
+    map.addSource("received",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+    map.addSource("preview",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+    map.addSource("hl",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+    map.addLayer({id:"hl-line",type:"line",source:"hl",paint:{"line-color":"#06b6d4","line-width":8,"line-opacity":0.75}});
+    map.addLayer({id:"hl-pt",type:"circle",source:"hl",filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":10,"circle-color":"#06b6d4","circle-opacity":0.5,"circle-stroke-color":"#0e7490","circle-stroke-width":2}});
+    for(const l of recLayers("received",MC.rec))map.addLayer(l);
+    for(const l of recLayers("preview",MC.prev))map.addLayer(l);
+    const w=MP.where_at;if(w){const el=document.createElement("div");el.title="This station ("+w.how+")";el.style.cssText="width:16px;height:16px;border-radius:50%;background:#16a34a;border:3px solid #fff;box-shadow:0 0 0 2px #16a34a";
+      new ml.Marker({element:el}).setLngLat([w.lon,w.lat]).addTo(map)}
+    MV.ready=true;$("mapTerrain").checked=!!MP.terrain;$("mapTerrain").disabled=!MP.terrain;
+    await mapReload();mapWant()});
+  map.on("click",e=>{
+    const ids=["received-pt","received-line","received-dash","received-fill","preview-pt","preview-line","preview-dash","preview-fill"].filter(i=>map.getLayer(i));
+    const f=map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:ids})[0]
+      ||map.queryRenderedFeatures([[e.point.x-4,e.point.y-4],[e.point.x+4,e.point.y+4]]).find(x=>x.properties&&x.properties.name);
+    if(!f)return;const p=f.properties||{};
+    const rows=[["Status",p.status],["Note",p.note],["Kind",p.kind||p.highway||p.place||p.aeroway],["County",p.county],["Near",p.near],["Elevation",p.ele?p.ele+" m":p.elev_ft?p.elev_ft+" ft":""],
+      ["Where",p.source==="approximate"?"approximate (the sender typed it; not found on its map)":p.source==="map"?"from the sender's map":""],
+      ["From",p._peer?p._peer+(p._at?" · "+mpAgo(p._at):""):""],["Map",p._title]].filter(r=>r[1]);
+    const ll=e.lngLat;
+    if(MV.popup)MV.popup.remove();
+    MV.popup=new ml.Popup({maxWidth:"320px"}).setLngLat(ll).setHTML(`<b>${esc(p.name||p.title||p.ref||"(no name)")}</b>${rows.map(r=>`<div><span class="muted">${r[0]}:</span> ${esc(String(r[1]))}</div>`).join("")}<div class="muted" style="margin-top:4px">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</div>`).addTo(map)});
+}
+async function mapReload(){if(!MV.map||!MV.ready)return;try{MV.map.getSource("received").setData(await api("/api/maps/features"))}catch(e){}}
+function mapBoundsOf(fc){let b=null;const add=c=>{if(typeof c[0]==="number"){b=b?[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])]:[c[0],c[1],c[0],c[1]]}else c.forEach(add)};
+  for(const f of fc.features||[])if(f.geometry)add(f.geometry.coordinates);return b}
+function mapFit(b,max=15){if(!b||!MV.map)return;const pad=b[0]===b[2]&&b[1]===b[3]?0.01:0;MV.map.fitBounds([[b[0]-pad,b[1]-pad],[b[2]+pad,b[3]+pad]],{padding:60,maxZoom:max,duration:700})}
+async function mapWant(){const w=MV.want;if(!w||!MV.map||!MV.ready)return;MV.want=null;
+  if(w.preview){const fc=await api("/api/maps/features?name="+enc(w.preview));MV.map.getSource("preview").setData(fc);mapFade(true);mapFit(mapBoundsOf(fc));MV.previewing=w.preview;renderMapSide();return}
+  if(w.show){const fc=await api("/api/maps/features?name="+enc(w.show));await mapReload();mapFade(true);mapFit(mapBoundsOf(fc))}}
+function renderMapSide(){
+  const box=$("mapSide"),rec=(MP&&MP.received)||[];
+  const pend=rec.filter(r=>r.state==="pending"),shown=rec.filter(r=>r.state!=="pending");
+  const row=(r,p)=>`<div class="mprow${p?" pend":""}${r.hidden?" off":""}"><b>${esc(r.title||r.name)}</b><div class="muted">from ${esc(r.peer||"?")} · ${mpAgo(r.at||0)} · ${r.count||0} place(s)${r.approximate?`, ${r.approximate} approximate`:""}</div>
+    <div class="acts">${p?`<button class="small primary" data-mpa="accept" data-mpn="${esc(r.name)}">Accept and show</button><button class="small" data-mpa="preview" data-mpn="${esc(r.name)}"${MV.previewing===r.name?' aria-pressed="true"':""}>Preview</button><button class="small" data-mpa="decline" data-mpn="${esc(r.name)}">Decline</button>`
+      :`<button class="small" data-mpa="zoom" data-mpn="${esc(r.name)}"${r.hidden?" disabled":""}>Zoom to it</button><button class="small" data-mpa="${r.hidden?"show":"hide"}" data-mpn="${esc(r.name)}">${r.hidden?"Show":"Hide"}</button><button class="small linkish" data-mpa="remove" data-mpn="${esc(r.name)}">Remove</button>`}</div></div>`;
+  box.innerHTML=(pend.length?`<h4>Sent to you: accept? (${pend.length})</h4><p class="muted" style="margin:0 0 6px">Another station sent these without being asked. Preview shows one in blue; nothing is kept on your map until you accept it.</p>${pend.map(r=>row(r,true)).join("")}`:"")
+    +`<h4>On your map${shown.length?` (${shown.length})`:""}</h4>`+(shown.length?shown.map(r=>row(r,false)).join(""):`<p class="muted">Nothing yet. Ask an Einstein station for a map ("Which roads are closed? Send me a map"); it shows here and on the map by itself.</p>`)
+    +`<p class="muted" style="margin-top:10px">Magenta: from another station. <span style="color:${MC.prev}">Blue</span>: a preview. Dashed or hollow: approximate. Green dot: this station.</p>`;
+}
+$("mapSide").addEventListener("click",async e=>{const b=e.target.closest("[data-mpa]");if(!b)return;const a=b.dataset.mpa,n=b.dataset.mpn;
+  try{
+    if(a==="preview"){MV.want={preview:n};await mapWant();return}
+    if(a==="zoom"){const fc=await api("/api/maps/features?name="+enc(n));mapFade(true);mapFit(mapBoundsOf(fc));return}
+    if(a==="remove"&&!confirm("Remove this map from this station?"))return;
+    MP=await post("/api/maps/received",{name:n,action:a});
+    if(MV.previewing===n&&MV.map){MV.map.getSource("preview").setData({type:"FeatureCollection",features:[]});MV.previewing=null}
+    await mapReload();renderMapSide();mapBadge();
+    if(a==="accept"){const fc=await api("/api/maps/features?name="+enc(n));mapFade(true);mapFit(mapBoundsOf(fc))}
+  }catch(err){toast(`<span class="bad">${esc(err.message)}</span>`)}});
+$("openMap").onclick=()=>openMap();
+$("mapClose").onclick=()=>$("mapDlg").close();
+$("mapTerrain").onchange=e=>{if(MV.map&&MV.map.getLayer("terrain"))MV.map.setLayoutProperty("terrain","visibility",e.target.checked?"visible":"none")};
+$("mapFade").onchange=e=>mapFade(e.target.checked);
+let MQT=0;
+$("mapQ").addEventListener("input",()=>{clearTimeout(MQT);MQT=setTimeout(mapFind,250)});
+$("mapQ").addEventListener("keydown",e=>{if(e.key==="Escape"){$("mapHits").hidden=true}else if(e.key==="Enter"){e.preventDefault();const f=$("mapHits").querySelector("button");if(f)f.click()}});
+async function mapFind(){const q=$("mapQ").value.trim(),box=$("mapHits");if(q.length<2){box.hidden=true;return}
+  try{const r=await api("/api/maps/find?q="+enc(q));MV.hits=r.found||[];
+    box.innerHTML=MV.hits.length?MV.hits.map((h,i)=>`<button type="button" data-mph="${i}"><b>${esc(h.name)}</b> <span class="muted">${esc(h.kind)}${h.class?" · "+esc(h.class):""}${h.near?" · near "+esc(h.near):""}${h.county?" · "+esc(h.county):""}</span></button>`).join(""):`<div class="muted" style="padding:8px 10px">Not on this map.</div>`;
+    box.hidden=false}catch(e){box.hidden=true}}
+$("mapHits").addEventListener("click",e=>{const b=e.target.closest("[data-mph]");if(!b)return;const h=MV.hits[+b.dataset.mph];$("mapHits").hidden=true;
+  if(!MV.map||!MV.ready)return;
+  const feats=(h.lines||[]).length?[{type:"Feature",properties:{},geometry:{type:"MultiLineString",coordinates:h.lines}}]:[{type:"Feature",properties:{},geometry:{type:"Point",coordinates:h.center}}];
+  MV.map.getSource("hl").setData({type:"FeatureCollection",features:feats});mapFit(h.bbox,15)});
+async function mapShow(name,b){const r=((MP&&MP.received)||[]).find(x=>x.name===name||x.inbox===name);
+  openMap(r&&r.state==="pending"?{preview:r.name}:{show:r?r.name:name})}
 function renderShare(){
   const box=$("shareSet");if(!box)return;
   if(!$("shExport")){                                   // the static part: built once, so the chosen file survives redraws
@@ -4573,7 +4742,7 @@ function renderAlertSettings(){
   const n=$("setNotif");if(n)n.onclick=async()=>{await Notification.requestPermission();renderAlertSettings()};
 }
 
-connect();learnBadge();
+connect();learnBadge();loadMaps();
 // "Open on phone": QR codes for the addresses a phone can reach (made by the station, works offline)
 $("openPhone").addEventListener("click",async()=>{
   $("phoneBody").innerHTML='<h3>Open on a phone</h3><p class="muted small">Getting this PC\'s addresses…</p>';$("phoneDlg").showModal();

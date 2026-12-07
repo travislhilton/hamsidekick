@@ -136,9 +136,10 @@ The same ZIP is on this page under the green **Code** button → **Download ZIP*
 7. **Choose when the station may change your power settings** (it asks once; press **Enter** for the recommended choice). While it transcribes, the station keeps the screen on and switches to its own **HAM Sidekick Station** power plan at Best performance, then puts your own plan back. Settings → *Full speed and screen on* changes it later.
 8. **Wait for `== Done`.** The first install downloads about 4 GB (Python packages, Whisper speech models, the FCC license database) and takes 10–30 minutes. It ends with **This PC**: anything in your power settings that would slow the station (on battery, power-saving mode, hibernate, an old graphics driver, a quiet fan profile), each with its fix. Then it lists the sound inputs this PC can record from: note your radio's.
 
-**Maps (optional):** run `install.cmd -Qgis` to install QGIS as well (or `-QgisFrom <QGIS .msi>` for one version on
-every station). The station then builds an offline map of the counties around your grid square by itself and shows
-maps sent over the radio in QGIS: [docs/MAPS.md](docs/MAPS.md).
+**Maps:** the installer also puts GDAL (the map builder, about 50 MB) in the station's Python. Once the grid square
+is set, the station builds an offline map of the counties around it by itself (needs 6 GB free) and shows it, and
+maps sent over the radio, under **🗺 Map** on the dashboard: [docs/MAPS.md](docs/MAPS.md). QGIS is no longer used;
+an older install's QGIS can be uninstalled.
 
 **Internet is needed for the first install only.** The station itself works with none.
 
@@ -479,7 +480,7 @@ fixes, keys and the callbook. Settings → This PC shows the disk used, the olde
 
 [docs/MANUAL.md](docs/MANUAL.md): every feature (the log, Who?, corrections, local names, search, the nets window,
 minutes, Winlink, the end of a net, HF scan, Einstein, the urgent board…). [docs/MAPS.md](docs/MAPS.md): the offline
-area map and maps sent over the radio, in QGIS. [docs/TECHNICAL.md](docs/TECHNICAL.md):
+area map and maps sent over the radio, on the dashboard. [docs/TECHNICAL.md](docs/TECHNICAL.md):
 segmenting, the accurate pass, the home server.
 
 ## Support, feedback and bug reports
@@ -579,7 +580,7 @@ server addresses, keys and logins go only in those files (`config/station.yaml`,
 | **Review the check-ins** after a net (✓ / ✎ right call / ✗, ▶ where it was heard): fixes the attendance, the minutes, the ICS-309 and Winlink messages; calls heard once show as **(?)** until reviewed; each mark is logged to `data/review_log.jsonl` as the human truth for call accuracy | built 2026-11-12 |
 | Phones: the radio column scrolls as a whole when the notices and Einstein's card are taller than the screen (the tabs under them were out of reach) | fixed 2026-11-12 |
 | Read-out end to end with the forms project's real EOC server (`tests/test_forms_e2e.py`, `EMCOMM_FORMS_REPO=…`); the two copies of the contract checked identical | tested 2026-11-12 against forms 2026-11-12.3 |
-| **Maps in QGIS** (2026-12-06, [docs/MAPS.md](docs/MAPS.md)): the offline area map (counties around the grid square and their neighbours, plus any typed; OpenStreetMap roads, tracks, trails, facilities, towers, peaks, gates; built by itself with QGIS's GDAL, rebuilt when the grid moves); the QGIS add-on (copied and switched on by the station) shows every .geojson / .gpx / .kml received over VARA by itself, magenta over the area map, approximate dashed; Einstein's **find_on_map** / **make_map** send road lines from the map, never guessed coordinates; terrain (USGS 3DEP shaded relief, elevation tint, 200 ft contours) and online USGS Topo / aerial layers; a received map fades the area map and flashes | built + unit-tested; area map built and the add-on driven in QGIS 4.4 on a station PC |
+| **🗺 Map on the dashboard** (2026-12-06, [docs/MAPS.md](docs/MAPS.md); replaces the QGIS add-on the same day, owner: QGIS is too much for an untrained operator): the offline area map (counties around the grid square and their neighbours, plus any typed; OpenStreetMap roads by class, tracks, trails, facilities, towers, peaks, gates; USGS 3DEP relief, elevation tint, 200 ft contours) built by itself with GDAL (pinned Windows wheel) into vector and image tiles the station serves; MapLibre GL JS and fonts vendored, no internet; find a road or place; received .geojson / .gpx / .kml in magenta, approximate dashed or hollow. **Receiving rule**: a map answering something you asked (you wrote to that station within the hour) goes on the map by itself, any other waits for **Accept and show / Preview / Decline**. Einstein's **find_on_map** / **make_map** send road lines from the map, never guessed coordinates. Not built under 6 GB free | built + unit-tested; area map built with the GDAL wheel on a station PC and the Map window checked in a browser with it |
 
 ## License
 

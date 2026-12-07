@@ -220,6 +220,14 @@ class Channel:
             if rank.get(kid["state"], 3) < rank.get(p["state"], 3):
                 p["state"], p["via_ai"] = kid["state"], kid["call"]
 
+    def _asked(self, d: dict, peer: str) -> bool:
+        """This station wrote to `peer` within the hour (a chat or a quick request): what it sends back answers that
+        (owner 2026-12-06: a map that answers your own question goes on the map by itself; any other is accepted)."""
+        from .maps import ASK_WINDOW_S
+        now = self.clock()
+        return any(x.get("dir") == "out" and x.get("kind") in ("chat", None) and now - (x.get("at") or 0) <= ASK_WINDOW_S
+                   for x in self._thread(d, peer))
+
     def _heard(self, d: dict, call: str, how: str, **kw):
         if not call:
             return
@@ -714,9 +722,11 @@ class Channel:
                     it["took_s"] = round(self.clock() - it["at"], 1)
                 self.activity_at = self.clock()
                 mp = getattr(self.m.st, "maps", None)
-                if data.get("path") and mp is not None and mp.is_map(it["name"]):   # a map: shown in QGIS (maps.py)
+                if data.get("path") and mp is not None and mp.is_map(it["name"]):   # a map: on the dashboard map (maps.py)
                     it["map"] = True
-                    threading.Thread(target=mp.intake, args=(data["path"], peer), daemon=True, name="map-in").start()
+                    asked = self._asked(d, peer)                  # it answers what we wrote: on the map by itself
+                    threading.Thread(target=mp.intake, args=(data["path"], peer, asked), daemon=True,
+                                     name="map-in").start()
             elif name == "file_rejected" and peer:               # a file that was arriving and did not: say so in the log
                 self._heard(d, peer, "link")
                 it = self._rx_line(d, peer, data,

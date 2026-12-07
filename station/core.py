@@ -291,7 +291,7 @@ class Station:
             threading.Thread(target=self.cat.run, args=(self.stop,), daemon=True, name="cat").start()
         threading.Thread(target=self._ticker, daemon=True, name="ticker").start()
         if listen:
-            threading.Thread(target=self._maps_start, daemon=True, name="maps").start()
+            self.maps                                 # received maps and the map's tiles ready (station/maps.py)
             self.pc_check_soon()                      # this PC's power settings, for Settings → This PC
             from .retention import Sweeper            # recordings + net history kept 6 weeks (station/retention.py)
             self.sweeper = Sweeper(self, self.keep_weeks)
@@ -342,7 +342,7 @@ class Station:
 
     @property
     def maps(self):
-        """Maps: the offline area map for QGIS, received maps shown in QGIS, Einstein's place finder (maps.py)."""
+        """Maps: the offline area map on the dashboard, maps received over VARA, Einstein's place finder (maps.py)."""
         m = self.__dict__.get("_maps")
         if m is None:
             from .maps import Maps
@@ -426,8 +426,7 @@ class Station:
                 self._keep_awake_tick()
             if n % 10 == 3:                    # a radio switched off / asleep / unplugged
                 self._silence_tick()
-            if n % 60 == 45 and ("_maps" in self.__dict__ or (os.name == "nt" and n % 600 == 45 and _qgis_here())):
-                # the QGIS add-on (set up when QGIS appears); the area map built by itself
+            if n % 60 == 45 and "_maps" in self.__dict__:      # the area map built by itself when it is due
                 try:
                     self.maps.tick()
                 except Exception as e:  # noqa: BLE001
@@ -462,15 +461,6 @@ class Station:
         except Exception:  # noqa: BLE001 - never blocks maps on a schedule it cannot read
             pass
         return ""
-
-    def _maps_start(self):
-        """QGIS on this PC: put the HAM Sidekick plugin in its profile (switched on once QGIS is closed)."""
-        try:
-            from .maps import find_qgis
-            if os.name == "nt" and find_qgis():
-                self.maps.ensure_plugin()
-        except Exception as e:  # noqa: BLE001 - maps never stop the station
-            print(f"maps: {type(e).__name__}: {e}", flush=True)
 
     def _silence_tick(self):
         """Warn on the radio card (and in station.log) when a radio went silent; clear it when sound comes back."""
@@ -2616,9 +2606,3 @@ class Station:
                     "pc": {"slow": self.slowwatch.state(),
                            "notice": not (self._saved().get("pc") or {}).get("notice_seen"), "mode": self.awake_mode,
                            "awake": self.awake_view()}}
-
-
-def _qgis_here() -> bool:
-    """QGIS installed on this PC (checked every 10 min until it is: installed after the station started)."""
-    from .maps import find_qgis
-    return bool(find_qgis())

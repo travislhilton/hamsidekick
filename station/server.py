@@ -85,11 +85,11 @@ def make_handler(station):
                                   {"Content-Disposition": 'attachment; filename="install-winlink-helper.cmd"'})
             return self._json({"error": "not found"}, 404)
 
-        def _send(self, code, body: bytes, ctype="application/json", extra=None):
+        def _send(self, code, body: bytes, ctype="application/json", extra=None, cache="no-store"):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -133,6 +133,32 @@ def make_handler(station):
                 return self._json(with_who("snapshot", station.snapshot(), station.voice_of))
             if u.path == "/api/maps":                              # Settings → Maps (station/maps.py)
                 return self._json(station.maps.view())
+            vm = re.fullmatch(r"/vendor/maplibre/(maplibre-gl(?:-worker)?\.mjs|maplibre-gl\.css)", u.path)
+            if vm:                                                 # the dashboard map's library, from this station
+                f = STATIC / "vendor" / "maplibre" / vm.group(1)
+                return self._send(200, f.read_bytes(), "text/css" if f.suffix == ".css" else "text/javascript",
+                                  cache="max-age=86400")
+            fm = re.fullmatch(r"/maps/fonts/([\w %]+)/(\d+-\d+)\.pbf", u.path)
+            if fm:                                                 # map label glyphs (Latin ranges; others empty)
+                from urllib.parse import unquote
+                stack = unquote(fm.group(1)).split(",")[0].strip()
+                f = STATIC / "vendor" / "fonts" / stack / f"{fm.group(2)}.pbf"
+                body = f.read_bytes() if re.fullmatch(r"Noto Sans (Regular|Bold|Italic)", stack) and f.exists() else b""
+                return self._send(200, body, "application/x-protobuf", cache="max-age=86400")
+            tm = re.fullmatch(r"/api/maps/tiles/(streets|terrain)/(\d{1,2})/(\d+)/(\d+)\.(pbf|jpg)", u.path)
+            if tm:                                                 # the area map's tiles (MBTiles on this station)
+                t = station.maps.tile(tm.group(1), int(tm.group(2)), int(tm.group(3)), int(tm.group(4)))
+                if t is None:
+                    return self._send(204, b"", "text/plain", cache="max-age=3600")
+                if tm.group(1) == "streets":
+                    return self._send(200, t, "application/x-protobuf", cache="max-age=3600",
+                                      extra={"Content-Encoding": "gzip"} if t[:2] == b"\x1f\x8b" else None)
+                return self._send(200, t, "image/jpeg", cache="max-age=3600")
+            if u.path == "/api/maps/features":                     # received maps on the map (one: ?name= preview)
+                return self._json(station.maps.features(parse_qs(u.query).get("name", [""])[0]))
+            if u.path == "/api/maps/find":                         # the map's search box
+                qs = parse_qs(u.query)
+                return self._json({"found": station.maps.find(qs.get("q", [""])[0][:80], qs.get("near", [""])[0][:80])})
             if u.path == "/api/pc":                                # Settings → This PC (station/pccheck.py)
                 return self._json(station.pc_view())
             if u.path == "/api/radio-list":                        # Radios…: the list + the sound inputs plugged in
@@ -419,7 +445,7 @@ def make_handler(station):
             routes = {"/api/radio-list", "/api/settings", "/api/position/lookup", "/api/winlink/preview", "/api/winlink/send",
                       "/api/winlink/helper/poll", "/api/winlink/helper/done", "/api/accurate", "/api/test",
                       "/api/history/minutes", "/api/history/summary", "/api/learned", "/api/local-names", "/api/local-names/import",
-                      "/api/pc/measure", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/show", "/api/maps/area", "/api/settings-pack/preview", "/api/settings-pack/apply",
+                      "/api/pc/measure", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/area", "/api/settings-pack/preview", "/api/settings-pack/apply",
                       "/api/nets/assign", "/api/netfind/settings", "/api/netfind/search", "/api/netfind/add",
                       "/api/aicost", "/api/aicost/refresh", "/api/localplans/settings", "/api/localplans/search",
                       "/api/localplans/keep", "/api/localplans/drop", "/api/localplans/file", "/api/localplans/net",
@@ -622,14 +648,14 @@ def make_handler(station):
                     return self._json(station.position_lookup(body))
                 if u.path == "/api/pc/measure":                   # Settings → This PC → Measure this PC again
                     return self._json(station.pc_measure())
-                if u.path == "/api/maps/settings":                # {extra: "Sangamon, IL\n...", auto: bool, auto_open: bool}
+                if u.path == "/api/maps/settings":                # {extra: "Sangamon, IL\n...", auto: bool}
                     return self._json(station.maps.settings(body))
                 if u.path == "/api/maps/area":                    # the counties around the grid square, now
                     return self._json(station.maps.area_preview())
                 if u.path == "/api/maps/build":                   # build / update the offline area map (minutes)
                     return self._json(station.maps.build())
-                if u.path == "/api/maps/show":                    # {name}: a received map in QGIS; no name: the area
-                    return self._json(station.maps.show(str(body.get("name") or "")))
+                if u.path == "/api/maps/received":                # {name, action}: accept / decline / show / hide / remove
+                    return self._json(station.maps.act(str(body.get("name") or ""), str(body.get("action") or "")))
                 if u.path == "/api/pc/saver":                     # header: Performance mode off to save the battery
                     return self._json({"awake": station.set_awake_saver(bool(body.get("on")))})
                 if u.path == "/api/pc/seen":                      # the one-time notice: what the station changes

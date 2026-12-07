@@ -1,6 +1,7 @@
-"""Maps (station/maps.py): the offline area map, received maps shown in QGIS, Einstein's place finder and map files.
-Owner 2026-12-06: "when one computer asks for information with GPS coordinates I would [like] that information to be
-sent in a way that it can be installed (automatically if possible) and presented in QGIS on the asking computer".
+"""Maps (station/maps.py): the offline area map on the dashboard, received maps, Einstein's place finder and map files.
+Owner 2026-12-06: "integrate a mapping capability into sidekick. Let the display be clean and easy to use ... auto
+installation of GPS coord identified features ... received from an Einstein station" (QGIS removed); receiving rule:
+a map that answers the station's own question goes on the map by itself, any other is accepted first.
 Example area only (Springfield, IL); road names are made up."""
 import json
 import threading
@@ -36,39 +37,32 @@ def test_the_openstreetmap_extract_for_each_state():
         M.geofabrik_urls(idx, ["IN"])
 
 
-# ----- QGIS
-def test_the_plugin_is_switched_on_in_the_profile_ini():
-    assert M.enable_in_ini("") == "[PythonPlugins]\nhamsidekick=true\n"
-    t = "[Cad]\na=1\n\n[PythonPlugins]\nprocessing=true\nhamsidekick=false\n[qgis]\nb=2\n"
-    out = M.enable_in_ini(t)
-    assert "hamsidekick=true" in out and "hamsidekick=false" not in out and out.count("hamsidekick") == 1
-    assert out.index("hamsidekick=true") < out.index("[qgis]") and "processing=true" in out
-    t2 = "[PythonPlugins]\nprocessing=true\n[qgis]\nb=2\n"
-    out2 = M.enable_in_ini(t2)
-    assert out2.index("hamsidekick=true") < out2.index("[qgis]")
-    assert M.enable_in_ini(out2) == out2                                                    # idempotent
+# ----- GDAL (the Windows wheel in the station's Python: osgeo\ holds the tools and their data)
+def test_gdal_is_found_in_the_station_python_with_its_data(tmp_path, monkeypatch):
+    osg = tmp_path / "site" / "osgeo"
+    (osg / "data" / "gdal").mkdir(parents=True)
+    (osg / "data" / "proj").mkdir(parents=True)
+    (osg / "ogr2ogr.exe").write_text("")                                                 # Windows
+    (osg / "ogr2ogr").write_text("")                                                     # (where the test runs)
+    (tmp_path / "site" / "gdal-3.13.3.dist-info").mkdir()
+    import importlib.util
+    spec = type("S", (), {"submodule_search_locations": [str(osg)]})()
+    monkeypatch.setattr(importlib.util, "find_spec", lambda n: spec if n == "osgeo" else None)
+    q = M.find_gdal()
+    assert q["bin"] == str(osg) and q["version"] == "3.13.3"
+    env = M.gdal_env(q)
+    assert env["PATH"].startswith(str(osg)) and env["GDAL_DATA"].endswith("gdal") and env["PROJ_DATA"].endswith("proj")
 
 
-def test_qgis_is_found_newest_first(tmp_path):
-    for d in ("QGIS 3.44.2", "QGIS 4.4.0", "QGIS 4.2.3"):
-        (tmp_path / d / "bin").mkdir(parents=True)
-        (tmp_path / d / "bin" / "qgis-bin.exe").write_text("")
-    q = M.find_qgis([str(tmp_path)])
-    assert q["version"] == "4.4.0" and q["exe"].endswith("qgis-bin.exe")
-    assert M.profile_dir(q, appdata=str(tmp_path)).parts[-4:] == ("QGIS", "QGIS4", "profiles", "default")
-    assert M.find_qgis([str(tmp_path / "none")]) is None
-
-
-def test_the_plugin_ships_and_says_it_runs_on_qgis_4():
-    meta = (ROOT / "station" / "qgis_plugin" / "hamsidekick" / "metadata.txt").read_text(encoding="utf-8")
-    assert "qgisMaximumVersion=4.99" in meta and "supportsQt6=True" in meta
-    for f in ("__init__.py", "plugin.py", "styles.py", "icon.svg", "fade.svg"):
-        assert (ROOT / "station" / "qgis_plugin" / "hamsidekick" / f).exists()
-    src = (ROOT / "station" / "qgis_plugin" / "hamsidekick" / "plugin.py").read_text(encoding="utf-8")
-    compile(src, "plugin.py", "exec")
-    assert "from qgis.PyQt" in src and "PyQt5" not in src and "PyQt6" not in src         # one source for Qt 5 and 6
+def test_no_qgis_left_and_the_installer_pins_gdal():
+    assert not (ROOT / "station" / "qgis_plugin").exists()
     inst = (ROOT / "install" / "windows" / "install.ps1").read_text(encoding="utf-8")
-    assert "'station'" in inst                                                              # the installer copies it
+    assert "qgis" not in inst.lower()
+    assert "gdal-3.13.3-cp312-cp312-win_amd64.whl#sha256=ccb27ca0dfb2a7b108299ec9eaba6768e6d86d13b4cb4eef5e7aeb76a2aefec8" in inst
+    for f in ("maplibre-gl.mjs", "maplibre-gl-worker.mjs", "maplibre-gl.css", "LICENSE.txt"):
+        assert (ROOT / "station" / "static" / "vendor" / "maplibre" / f).stat().st_size > 1000
+    for st in ("Regular", "Bold", "Italic"):
+        assert (ROOT / "station" / "static" / "vendor" / "fonts" / f"Noto Sans {st}" / "0-255.pbf").exists()
 
 
 def _fake_station(tmp_path, counties=()):
@@ -94,31 +88,6 @@ def _fake_station(tmp_path, counties=()):
         def _save(self, s):
             self.saved = s
     return St()
-
-
-def test_ensure_plugin_copies_it_and_waits_for_qgis_to_close(tmp_path, monkeypatch):
-    st = _fake_station(tmp_path)
-    m = M.Maps(st)
-    q = {"exe": "x", "bin": "x", "root": "x", "version": "4.4.0"}
-    monkeypatch.setattr(M, "profile_dir", lambda q_, appdata=None: tmp_path / "QGIS4" / "profiles" / "default")
-    monkeypatch.setattr(M, "qgis_running", lambda: True)
-    r = m.ensure_plugin(q)
-    dest = tmp_path / "QGIS4" / "profiles" / "default" / "python" / "plugins" / "hamsidekick"
-    assert r["state"] == "on the next time QGIS starts" and (dest / "plugin.py").exists()
-    cfg = json.loads((dest / "station.json").read_text())
-    assert cfg["maps"] == str(st.data / "maps") and cfg["dashboard"] == "http://127.0.0.1:8091/"
-    ini = tmp_path / "QGIS4" / "profiles" / "default" / "QGIS" / "QGIS4.ini"
-    assert "hamsidekick=true" in ini.read_text()    # written with QGIS open: Qt merges it when QGIS saves
-    monkeypatch.setattr(M, "qgis_running", lambda: False)
-    monkeypatch.setattr(M, "find_qgis", lambda roots=None: q)
-    monkeypatch.setattr(M, "WINDOWS", True)
-    monkeypatch.setattr(m, "auto_build", lambda: False)
-    m.tick()
-    assert "hamsidekick=true" in ini.read_text() and m.ensure_plugin(q)["state"] == "on"
-    fresh = M.Maps(_fake_station(tmp_path / "f"))               # QGIS installed after the station started
-    monkeypatch.setattr(fresh, "auto_build", lambda: False)
-    fresh.tick()
-    assert fresh._plugin_said == "on"
 
 
 # ----- received maps
@@ -162,45 +131,70 @@ def test_a_received_map_is_read_and_checked(tmp_path):
         M.read_map(tmp_path / "x.txt")
 
 
-def test_intake_keeps_the_map_tells_the_dashboards_and_asks_qgis(tmp_path, monkeypatch):
+def test_receiving_rule_asked_goes_on_the_map_unasked_waits(tmp_path):
     st = _fake_station(tmp_path)
     m = M.Maps(st, clock=lambda: 1_800_000_000.0)
-    shown = []
-    monkeypatch.setattr(M, "find_qgis", lambda roots=None: {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
-    monkeypatch.setattr(m, "show", lambda name, launch=True: shown.append((name, launch)) or {"opened": launch})
     src = _gj(tmp_path, "20261206-120000-K7ABC-closures.geojson", hamsidekick={"title": "Closed roads"})
-    meta = m.intake(src, "K7ABC")
-    assert meta["peer"] == "K7ABC" and meta["title"] == "Closed roads"
+    meta = m.intake(src, "K7ABC", asked=True)
+    assert meta["peer"] == "K7ABC" and meta["title"] == "Closed roads" and meta["state"] == "shown"
     assert (st.data / "maps" / "received" / src.name).exists()
     side = json.loads((st.data / "maps" / "received" / (src.name + ".json")).read_text())
     assert side["count"] == 2 and side["inbox"] == src.name
-    assert st.bus.sent[-1][0] == "map" and shown == [(src.name, True)]
-    st.saved["maps"]["auto_open"] = False                     # an open QGIS still shows it; a closed one stays closed
-    m.intake(_gj(tmp_path, "second.geojson"), "K7ABC")
-    assert shown[-1] == ("second.geojson", False)
+    assert ("map", {"map": meta}) in st.bus.sent
+    un = m.intake(_gj(tmp_path, "second.geojson"), "N0CALL")                 # not asked: waits for the operator
+    assert un["state"] == "pending" and m.view()["pending"] == 1
+    fc = m.features()                                                        # the map shows only the accepted one
+    assert {f["properties"]["_map"] for f in fc["features"]} == {src.name}
+    assert fc["features"][0]["properties"]["_peer"] == "K7ABC"
+    assert len(m.features("second.geojson")["features"]) == 2               # a preview reads any
+    m.act("second.geojson", "accept")
+    assert m.view()["pending"] == 0 and len(m.features()["features"]) == 4
+    m.act(src.name, "hide")
+    assert {f["properties"]["_map"] for f in m.features()["features"]} == {"second.geojson"}
+    m.act("second.geojson", "decline")
+    assert not (m.received_dir() / "second.geojson").exists() and [r["name"] for r in m.received()] == [src.name]
+    with pytest.raises(ValueError):
+        m.act("../../operator.json", "accept")
+    with pytest.raises(ValueError):
+        m.act(src.name, "explode")
     assert m.intake(tmp_path / "notes.txt", "K7ABC") is None
     bad = tmp_path / "bad.geojson"
     bad.write_text("{not json")
     assert "error" in m.intake(bad, "K7ABC")
-    assert [r["name"] for r in m.received()][:2] == ["second.geojson", src.name]
 
 
-def test_show_asks_the_plugin_through_a_request_file(tmp_path, monkeypatch):
+def test_received_files_become_geojson_for_the_map(tmp_path):
+    gpx = tmp_path / "t.gpx"
+    gpx.write_text('<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="39.8" lon="-89.6">'
+                   '<name>Staging</name></wpt><trk><name>Route</name><trkseg><trkpt lat="39.81" lon="-89.61"/>'
+                   '<trkpt lat="39.82" lon="-89.62"/></trkseg></trk></gpx>')
+    fc = M.to_geojson(gpx)
+    assert [f["geometry"]["type"] for f in fc["features"]] == ["Point", "MultiLineString"]
+    assert fc["features"][0]["properties"]["name"] == "Staging"
+    kml = tmp_path / "t.kml"
+    kml.write_text('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>A</name>'
+                   '<Point><coordinates>-89.6,39.8,0</coordinates></Point></Placemark></Document></kml>')
+    assert M.to_geojson(kml)["features"][0]["geometry"] == {"type": "Point", "coordinates": [-89.6, 39.8]}
+
+
+def test_tiles_are_served_from_the_mbtiles_rows_counted_from_the_south(tmp_path):
+    import sqlite3
     st = _fake_station(tmp_path)
-    m = M.Maps(st, clock=lambda: 1_800_000_000.0)
-    monkeypatch.setattr(M, "find_qgis", lambda roots=None: {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
-    monkeypatch.setattr(m, "ensure_plugin", lambda q=None: {"state": "on"})
-    monkeypatch.setattr(M, "qgis_running", lambda: True)                 # open: nothing is started
-    m.received_dir().mkdir(parents=True)
-    (m.received_dir() / "a.geojson").write_text("{}")
-    r = m.show("a.geojson")
-    req = json.loads((st.data / "maps" / "request.json").read_text())
-    assert r == {"ok": True, "opened": False, "name": "a.geojson"} and req["action"] == "show" and req["name"] == "a.geojson"
-    m.show("")
-    assert json.loads((st.data / "maps" / "request.json").read_text())["action"] == "area"
-    monkeypatch.setattr(M, "find_qgis", lambda roots=None: None)
-    with pytest.raises(ValueError, match="not installed"):
-        m.show("a.geojson")
+    m = M.Maps(st)
+    m.dir().mkdir(parents=True)
+    db = sqlite3.connect(m.dir() / "streets-1.mbtiles")
+    db.execute("CREATE TABLE tiles (zoom_level, tile_column, tile_row, tile_data)")
+    db.execute("CREATE TABLE metadata (name, value)")
+    db.executemany("INSERT INTO metadata VALUES (?,?)", [("minzoom", "5"), ("maxzoom", "14")])
+    db.execute("INSERT INTO tiles VALUES (10, 250, 1023 - 380, ?)", (b"\x1f\x8bTILE",))
+    db.commit()
+    db.close()
+    (m.dir() / "area.json").write_text(json.dumps({"counties": [], "tiles": {"streets": "streets-1.mbtiles"}}))
+    assert m.tile("streets", 10, 250, 380) == b"\x1f\x8bTILE"
+    assert m.tile("streets", 10, 250, 381) is None and m.tile("terrain", 1, 0, 0) is None
+    assert m.tile_zoom("streets") == [5, 14]
+    v = m.view()
+    assert v["map"] is True and v["terrain"] is False and v["zoom"]["streets"] == [5, 14]
 
 
 # ----- making a map for the air
@@ -306,7 +300,7 @@ def test_a_map_arriving_over_vara_goes_to_maps(tmp_path, monkeypatch):
     from tests.test_varachan import _chan, _link
     st, m, v, clk = _chan(tmp_path)
     got = []
-    monkeypatch.setattr(st.maps, "intake", lambda path, peer: got.append((Path(path).name, peer)))
+    monkeypatch.setattr(st.maps, "intake", lambda path, peer, asked=False: got.append((Path(path).name, peer, asked)))
     _link(m, v, "K7ABC")
     p = m.dir() / "inbox" / "20261206-120000-K7ABC-roads.geojson"
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -316,9 +310,19 @@ def test_a_map_arriving_over_vara_goes_to_maps(tmp_path, monkeypatch):
         if got:
             break
         threading.Event().wait(0.02)
-    assert got == [(p.name, "K7ABC")]
+    assert got == [(p.name, "K7ABC", False)]                     # nothing asked of K7ABC: it waits to be accepted
     th = m.chan.load()["threads"]["K7ABC"]
     assert th[-1]["map"] is True
+    m.chan.send("K7ABC", "Which roads are closed? Send me a map")    # we asked: its answer goes on the map by itself
+    got.clear()
+    q = p.with_name("20261206-121000-K7ABC-roads2.geojson")
+    q.write_text("{}")
+    m._event("file_received", {"peer": "K7ABC", "name": "roads2.geojson", "path": str(q), "size": 2})
+    for _ in range(50):
+        if got:
+            break
+        threading.Event().wait(0.02)
+    assert got == [(q.name, "K7ABC", True)]
 
 
 def test_build_writes_layers_into_one_geopackage_and_says_what_is_missing(tmp_path, monkeypatch):
@@ -338,17 +342,20 @@ def test_build_writes_layers_into_one_geopackage_and_says_what_is_missing(tmp_pa
         if "-nln" in args:
             made.add(args[args.index("-nln") + 1])
             Path(args[args.index("-f") + 2]).touch()
+        if "-f" in args and args[args.index("-f") + 1] == "MBTiles":
+            Path(args[args.index("-f") + 2]).touch()
+            calls.append(["CONF", json.loads(Path(args[args.index("-dsco") + 1][5:]).read_text())])
         return 0
 
     def fetch(url, dest):
         dest.write_text(json.dumps({"features": [{"properties": {"parent": "us", "name": "Illinois", "urls": {
             "pbf": "https://example.invalid/illinois-latest.osm.pbf"}}}]}) if "index" in url else "pbf")
     m = M.Maps(st, runner=runner, fetch=fetch)
-    monkeypatch.setattr(M, "find_qgis", lambda roots=None: {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
+    monkeypatch.setattr(M, "find_gdal", lambda: {"bin": "b", "version": "3.13.3", "data": ""})
     monkeypatch.setattr(M, "gdal_env", lambda q: {})
     monkeypatch.setattr(m, "_terrain", lambda *a: (_ for _ in ()).throw(ValueError("no USGS elevation for this area")))
     m._build_steps([("Sangamon", "IL")], {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
-    writes = [a for a in calls if "-nln" in a and "-sql" in a]
+    writes = [a for a in calls if "-nln" in a and "-sql" in a and not any(str(x).endswith("tiles.gpkg") for x in a)]
     assert writes and all("-update" in a for a in writes)        # never a fresh file over the earlier layers
     first_roads = next(a for a in writes if a[a.index("-nln") + 1] == "roads")
     assert "LINESTRING" in first_roads
@@ -358,7 +365,11 @@ def test_build_writes_layers_into_one_geopackage_and_says_what_is_missing(tmp_pa
     assert area["counties"] == [["Sangamon", "IL"]] and area["gpkg"].startswith("area-")
     assert area["terrain"] is None and "no USGS elevation" in area["terrain_error"]   # the street map still built
     assert (st.data / "maps" / "names.json").exists()
-    assert json.loads((st.data / "maps" / "request.json").read_text())["action"] == "area"
+    assert area["tiles"]["streets"].startswith("streets-") and (st.data / "maps" / area["tiles"]["streets"]).exists()
+    assert "terrain" not in area["tiles"]                         # no relief: no terrain tiles
+    conf = next(c[1] for c in calls if c[0] == "CONF")
+    assert conf["roads_main"]["minzoom"] < conf["roads_minor"]["minzoom"]   # small roads only when zoomed in
+    assert not any("tiles.gpkg" in str(x) for x in (st.data / "maps").iterdir())
     bad = _fake_station(tmp_path / "b", counties=[("Nowhere", "IL")])
     m2 = M.Maps(bad, runner=runner, fetch=fetch)
     with pytest.raises(ValueError, match="Nowhere, IL"):
@@ -368,8 +379,8 @@ def test_build_writes_layers_into_one_geopackage_and_says_what_is_missing(tmp_pa
 def test_settings_and_routes(tmp_path):
     st = _fake_station(tmp_path)
     m = M.Maps(st)
-    v = m.settings({"extra": "Sangamon, IL\nMenard, IL", "auto_open": False})
-    assert v["extra"] == "Sangamon, IL\nMenard, IL" and v["counties"] == v["extra"] and v["auto_open"] is False
+    v = m.settings({"extra": "Sangamon, IL\nMenard, IL"})
+    assert v["extra"] == "Sangamon, IL\nMenard, IL" and v["counties"] == v["extra"]
     with pytest.raises(ValueError):
         m.settings({"extra": "Sangamon"})
     e = M.Maps(_fake_station(tmp_path / "e"))                  # automatic, but no grid square and nothing typed
@@ -379,7 +390,8 @@ def test_settings_and_routes(tmp_path):
     with pytest.raises(ValueError, match="counties first"):
         e.build()
     srv = (ROOT / "station" / "server.py").read_text(encoding="utf-8")
-    for r in ("/api/maps\"", "/api/maps/settings", "/api/maps/build", "/api/maps/show"):
+    for r in ("/api/maps\"", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/tiles/",
+              "/api/maps/features", "/api/maps/find", "/vendor/maplibre/", "/maps/fonts/"):
         assert r in srv
 
 
@@ -446,7 +458,8 @@ def test_the_area_map_builds_by_itself_for_the_grid_square(tmp_path, monkeypatch
     m = M.Maps(st, clock=lambda: now[0])
     built = []
     monkeypatch.setattr(m, "build", lambda: built.append(now[0]) or {})
-    monkeypatch.setattr(M, "find_qgis", lambda roots=None: {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
+    monkeypatch.setattr(M, "find_gdal", lambda: {"bin": "b", "version": "3.13.3", "data": ""})
+    monkeypatch.setattr(M, "free_gb", lambda p: 100.0)
     assert m.needs_build() == "" and not m.auto_build()        # no grid square: nothing to centre on
     st.saved["operator"] = {"grid": "EM59et"}
     st.busy_for_maps = lambda: "a net starts soon"
@@ -464,10 +477,15 @@ def test_the_area_map_builds_by_itself_for_the_grid_square(tmp_path, monkeypatch
     assert "moved" in m.needs_build() and m.auto_build()
     st.saved["maps"].update(auto=False)
     assert m.needs_build() == ""
-    monkeypatch.setattr(M, "find_qgis", lambda roots=None: None)
+    monkeypatch.setattr(M, "free_gb", lambda p: M.MIN_FREE_GB - 1)
     st.saved["maps"].update(auto=True)
     now[0] += M.AUTO_RETRY_S + 1
-    assert not m.auto_build()                                    # no QGIS: nothing to build with
+    assert not m.auto_build()                                    # a nearly full disk: never filled by a map
+    with pytest.raises(ValueError, match="GB free"):
+        M.Maps.build(m)
+    monkeypatch.setattr(M, "free_gb", lambda p: 100.0)
+    monkeypatch.setattr(M, "find_gdal", lambda: None)
+    assert not m.auto_build()                                    # no GDAL: nothing to build with
 
 
 # ----- terrain (owner 2026-12-06: "a higher quality map with some terrain relief")

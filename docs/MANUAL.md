@@ -438,14 +438,19 @@ you chose is remembered. Each column shows:
   Keep-alives, listening and waiting messages pause when you leave the PC. The old controls (Connect, Call CQ, Answer
   calls, the log) are under **Direct link**. Details: `docs/VARA.md`.
 
-**Maps in QGIS** (owner 2026-12-06; [MAPS.md](MAPS.md)). With QGIS installed (`install.cmd -Qgis`), the station
-builds by itself an offline map of the counties around your grid square (Settings → Station) and every county
-bordering them, from OpenStreetMap and the US Census. **Settings → Maps** lists the counties, adds any you type,
-rebuilds it (**Update the area map**) and opens it (**Open in QGIS**). A map file that arrives over VARA (.geojson,
-.gpx, .kml) is kept, announced (*🗺 Map from …* with **Show on map**) and shown in QGIS by itself: QGIS starts or
-comes to the front, the map is drawn in magenta over the area map and QGIS zooms to it. Ask an Einstein station "send
-me a map of the closed roads": it finds each road on its own map (never a guessed coordinate) and sends one small
-GeoJSON file. Dashed or hollow places are *approximate*: the sender typed them, its map did not have them.
+**🗺 Map** (owner 2026-12-06; [MAPS.md](MAPS.md)). The station builds by itself an offline map of the counties
+around your grid square (Settings → Station) and every county bordering them, from OpenStreetMap, the USGS and the US
+Census. **🗺 Map** in the header opens it: roads, tracks, trails, towns, hospitals, fire, police, terrain. Type in
+*Find a road, town or place* to go there. **Settings → Maps** lists the counties, adds any you type and rebuilds it
+(**Update the area map**). A map file that arrives over VARA (.geojson, .gpx, .kml) is kept and announced:
+* one that answers what you asked that station (you wrote to it within the hour) goes on the map by itself
+  (*🗺 Map from … on your map*, **Show on map**);
+* any other waits: *… sent you a map. Accept it?* with **Accept and show**, **Preview** (in blue, not kept) and
+  **Decline**; the 🗺 Map button shows how many wait.
+
+Received maps are magenta over the area map; **Fade map** dims the area map. Ask an Einstein station "send me a map
+of the closed roads": it finds each road on its own map (never a guessed coordinate) and sends one small GeoJSON
+file. Dashed or hollow places are *approximate*: the sender typed them, its map did not have them.
 
   Several modems run at once, each with its own log and received files (`data/vara/radios/<radio>/`); each data radio's
   column has its own chat, and the Modem setup window has a tab per data radio. **One radio, taking turns:** one VARA at 8300/8301 (Winlink Express's default) → Shared.

@@ -21,9 +21,7 @@ param(
   [string]$AreaPack = '',
   [ValidateSet('', 'traffic', 'listening', 'always', 'off')][string]$KeepAwake = '',
   [switch]$Remeasure,
-  [string]$ModelsFrom = '',
-  [switch]$Qgis,
-  [string]$QgisFrom = ''
+  [string]$ModelsFrom = ''
 )
 $ErrorActionPreference = 'Stop'
 # A PC installed before the 2026-11 rename (as ham-net-speech-to-text) keeps its folder: moving a 4 GB environment, the models and
@@ -135,6 +133,10 @@ $vpy = "$venv\Scripts\python.exe"
 Run { & $vpy -m pip install -q --upgrade pip }
 Run { & $vpy -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu }
 Run { & $vpy -m pip install -q -r "$InstallDir\install\windows\requirements-windows.txt" }
+# Maps (docs/MAPS.md): GDAL builds the offline area map. Its Windows build for this Python, pinned by its SHA-256 (pip
+# refuses a file that does not match). Without it the station runs as before, with no area map.
+$gdalWhl = 'https://github.com/cgohlke/geospatial-wheels/releases/download/v2026.11.14/gdal-3.13.3-cp312-cp312-win_amd64.whl#sha256=ccb27ca0dfb2a7b108299ec9eaba6768e6d86d13b4cb4eef5e7aeb76a2aefec8'
+try { Run { & $vpy -m pip install -q $gdalWhl } } catch { Write-Host "  GDAL not installed ($_): the station works without its area map; run the installer again later." -ForegroundColor Yellow }
 # Let `python -m hamkit...` work from any folder (not only when PowerShell is in the install dir)
 Set-Content -Path "$venv\Lib\site-packages\hamsidekick.pth" -Value $InstallDir -Encoding ascii
 Remove-Item "$venv\Lib\site-packages\ham-net-speech-to-text.pth" -ErrorAction SilentlyContinue
@@ -335,26 +337,6 @@ $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailab
 Register-ScheduledTask -TaskName 'HAM Sidekick Callbook Update' -Action $act, $act2 -Trigger $trg -Settings $set `
   -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 Write-Host '  registered (runs when online; catches up after a missed day)'
-
-Step "Maps: QGIS (optional; README: Maps)"
-# The station builds the offline area map with QGIS's own tools and shows maps received over the air in it; its add-on is
-# copied into the QGIS profile by the station itself. -Qgis installs QGIS when no version is here (winget checks the
-# download's hash); -QgisFrom installs a QGIS .msi already on this PC or a share (the same version on every station).
-$haveQgis = Get-ChildItem 'C:\Program Files' -Directory -Filter 'QGIS *' -ErrorAction SilentlyContinue |
-  Where-Object { Test-Path "$($_.FullName)\bin\qgis-bin.exe" } | Select-Object -First 1
-if ($haveQgis) { Write-Host "  $($haveQgis.Name) is installed: Settings -> Maps builds the area map." }
-elseif ($QgisFrom) {
-  if (-not (Test-Path $QgisFrom)) { throw "QgisFrom: $QgisFrom not found" }
-  Write-Host "  installing $QgisFrom (several minutes)..."
-  $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$QgisFrom`"", '/qn', '/norestart') -Wait -PassThru
-  if ($p.ExitCode -notin 0, 3010) { throw "QGIS install failed (msiexec exit $($p.ExitCode))" }
-}
-elseif ($Qgis) {
-  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget is not on this PC: download QGIS from qgis.org and use -QgisFrom' }
-  Write-Host '  installing QGIS with winget (about 1 GB, several minutes)...'
-  Run { winget install --id OSGeo.QGIS -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity }
-}
-else { Write-Host '  not installed (optional): run the installer with -Qgis, or install QGIS from qgis.org, for maps.' }
 
 Step "Station service (dashboard http://localhost:8091/)"
 # Port 8091 from this PC's home network and Tailscale only (the dashboard shows callbook addresses)
