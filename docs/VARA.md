@@ -125,6 +125,10 @@ facts; it adds nothing to the framing above.
   follows 6 s later (HF 10 s) so that the pair reads as a question. Answers follow the rules of every announcement:
   the operator's call only with the operator at a dashboard; with the operator away, only the assistant's own call
   where its announcements are allowed. Stations on an older build do not answer; they show at their next keep-alive.
+* **Signal from an announcement** (2026-12-06): VARA reports `SN <dB>` just before each `CQFRAME` it hears, so every
+  keep-alive and every answer to **Who's here?** updates **▼ how you hear that station** (shown as from its last
+  announcement). **▲ how it hears you** still comes from a link (`RPT`): a CQ frame carries a call sign and a path,
+  nothing else, so the answering station cannot send what it measured of you without linking.
 * **Presence**: every CQ frame heard, and every link with a station, marks it *here*. Not heard for one interval plus
   3 minutes: *quiet* (grey). After three intervals: *gone*. A station leaving sends nothing (no frame says so), so it
   greys out.

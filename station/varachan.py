@@ -602,7 +602,9 @@ class Channel:
             changed = True
             if name == "cq_heard":
                 self._question(d, data.get("call"), self.clock())
-                self._heard(d, data.get("call"), "announce", ann_at=self.clock())
+                self._heard(d, data.get("call"), "announce", ann_at=self.clock(),
+                            **({"sn": data["sn"], "sn_at": self.clock(), "sn_from": "announce"}
+                               if data.get("sn") is not None else {}))
                 r = d["roster"].get((data.get("call") or "").upper())
                 back = [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
                 if r is not None:                                # the way its announcement came is the way back to it
@@ -632,7 +634,7 @@ class Channel:
                 self.activity_at = self.clock()
                 self.backoff.pop(peer or "", None)
             elif name == "sn" and peer:
-                self._heard(d, peer, "link", sn=data.get("sn"), sn_at=self.clock())
+                self._heard(d, peer, "link", sn=data.get("sn"), sn_at=self.clock(), sn_from="link")
             elif name == "report" and peer:                      # how that station receives us (vara.py RPT)
                 r = d["roster"].get(peer)
                 if r is not None:

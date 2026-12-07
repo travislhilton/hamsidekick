@@ -763,3 +763,19 @@ def test_joining_asks_and_a_long_absence_needs_one_frame(tmp_path):
     st, m, v, clk = _chan(tmp_path)
     m.act("join", {})
     assert m.chan.view()["ask"]["at"] == clk.t and m.chan.second_at is None
+
+
+def test_an_answer_to_whos_here_updates_how_we_hear_that_station(tmp_path):
+    """Owner 2026-12-06: "When a station reports in on a 'Who's here?' request the S/N send/receive values should be
+    added/updated accordingly for that station." VARA says "SN x" just before each CQFRAME it hears; the receive
+    figure (▼) comes from it. How they hear us (▲) needs a link: a CQ frame carries a call sign only."""
+    st, m, v, clk = _chan(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC", "via": [], "sn": 10.8})
+    r = next(x for x in m.chan.view()["roster"] if x["call"] == "K7ABC")
+    assert r["sn"] == 10.8 and r["sn_from"] == "announce" and r["sn_at"] == clk.t
+    clk.t += 60
+    m._event("cq_heard", {"call": "K7ABC", "via": [], "sn": 23.6})
+    r = next(x for x in m.chan.view()["roster"] if x["call"] == "K7ABC")
+    assert r["sn"] == 23.6 and r["sn_at"] == clk.t
+    m._event("cq_heard", {"call": "K7ABC", "via": []})              # no S/N measured: the last one stays
+    assert next(x for x in m.chan.view()["roster"] if x["call"] == "K7ABC")["sn"] == 23.6

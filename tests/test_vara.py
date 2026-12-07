@@ -168,6 +168,7 @@ def test_setup_commands_and_status_parsing(pair):
     assert s["busy"] and s["sn"] == 12.5 and s["alive_at"] and s["registered"] == "W9XYZ" and s["ptt"]
     assert s["busy_at"] and s["ptt_at"]        # when VARA last keyed / heard something: shown after an announcement
     assert s["cq_heard"][0]["call"] == "K7ABC" and s["cq_heard"][0]["bw"] == 500
+    assert s["cq_heard"][0]["sn"] == 12.5          # the "SN" VARA gave just before the frame (owner 2026-12-06)
     A.fake.push("CANCELPENDING")
     A.fake.push("MISSING SOUNDCARD")
     assert wait(lambda: not A.v.state()["soundcard_ok"])

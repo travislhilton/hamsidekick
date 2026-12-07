@@ -95,6 +95,8 @@ def _same_call(a: str, b: str) -> bool:
     return n(a) == n(b)
 
 
+SN_FRAME_S = 5       # an "SN" this close before a CQFRAME was measured on that frame (logs: 0-2 s apart)
+
 class VaraRefused(RuntimeError):
     """An action refused before anything was sent (no transmit permission, not connected, a bad argument)."""
 
@@ -774,6 +776,8 @@ class Vara:
                 self.st["sn"] = v
                 if self.st["session"] == "connected":
                     self.sn_link = v                # measured on THIS link: what the signal report carries
+                else:                               # no link: VARA says "SN x" just before the CQFRAME it measured
+                    self.sn_frame = (v, self.clock())
                 if self.test:
                     self.test["sn"].append(v)
             self._emit("sn", {"sn": v})
@@ -790,6 +794,9 @@ class Vara:
             bw = next((int(x) for x in w[2:] if x.isdigit()), None)
             heard = {"call": w[1].upper(), "bw": bw, "via": [x.upper() for x in w[2:] if not x.isdigit()],
                      "at": self.clock()}
+            sf, self.sn_frame = getattr(self, "sn_frame", None), None
+            if sf and self.clock() - sf[1] <= SN_FRAME_S:   # owner 2026-12-06: each announcement / Who's here? answer
+                heard["sn"] = sf[0]                         # updates how we hear that station
             with self.lock:
                 self.st["cq_heard"] = ([heard] + [h for h in self.st["cq_heard"] if h["call"] != heard["call"]])[:20]
             self._log({"kind": "cq", "dir": "in", "peer": heard["call"]})
