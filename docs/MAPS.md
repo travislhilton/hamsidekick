@@ -102,6 +102,29 @@ Each place in a map Einstein makes carries `source`:
   line, to about a metre.
 * **`approximate`**: coordinates the sender typed, not found on the map. It is drawn **dashed** (a line) or **hollow**
   (a point). Confirm it before sending a team there.
+* **`marked`**: placed by hand on the sender's map by its operator (their own marks, below). Drawn solid: as exact as
+  the operator's click.
+
+## Your own marks: mark, draw, send
+
+**✏ Mark** above the map (owner 2026-12-07, Phase 2):
+
+1. **📍 A place**: click (or tap) the map where it is. **〰 A line**: click each point along it. **⬠ An area**: click
+   each corner around it. **Undo last point** takes the last click back; **Finish** ends a line (2 points or more) or
+   an area (3 or more).
+2. **Name it** (required: it is what the other operator reads), pick a **status** if it has one (closed, open,
+   caution, staging, shelter, hazard) and write a **note**. **Save**.
+
+Your marks are **orange** on the map, kept on this PC only (`data\maps\marks.json`, up to 300; a line or an area up
+to 500 points). Click one for what it is, **Edit** (name, status, note) or **Delete**; the side panel's **My marks**
+lists them with **Zoom to it** too.
+
+**Send to a station…** (the side panel, or a mark's pop-up): the ticked marks, or all of them when none is ticked,
+become one GeoJSON map file, the same format Einstein's make_map sends, with each place marked `source: marked` and
+the title you give. Pick a station heard on your VARA chat channel (or type its call) and **Queue to send**. It is
+queued like any file you send in the VARA chat: it goes out when a link to that station is free, and only while you
+are at the dashboard. The other station did not ask for it, so it waits there for **Accept and show / Preview /
+Decline**. A file is at most 16 KB (lines simplified to fit; too many marks: send fewer).
 
 ## Einstein: finding places and sending a map
 
@@ -130,8 +153,9 @@ shelter list from an EOC.
 
 ## Part 97
 
-A map file is a plain-text GeoJSON file sent like any other file. It goes out only as a reply to the station that
-asked, at the replying station's call, with its SHA-256 in the clear. It is not encoded to hide its meaning
+A map file is a plain-text GeoJSON file sent like any other file, with its SHA-256 in the clear. Einstein sends one
+only as a reply to the station that asked, at its own call. Your own marks go only when you send them (**Queue to
+send**), at your call, under local control: you are at the dashboard, as for any VARA message or file. It is not encoded to hide its meaning
 (97.113(a)(4)). Building the area map, showing received maps and accepting or declining one never transmit. See
 [PART97.md](PART97.md).
 
@@ -145,6 +169,7 @@ asked, at the replying station's call, with its SHA-256 in the clear. It is not 
 | `data\maps\area-*.gpkg` | the same layers as a GeoPackage, for the place finder and any GIS |
 | `data\maps\names.json` | the place finder's index (named roads, places, facilities) |
 | `data\maps\cache\` | downloads: Census county file, OpenStreetMap state extracts (30 days), USGS elevation (1 year) |
+| `data\maps\marks.json` | your own marks (places, lines, areas), kept on this PC until you send them |
 | `data\maps\received\` | maps received over the air, each with a `.json` note (from whom, when, accepted or waiting) |
 | `station\maps.py` | building, the tiles, the place finder, receiving |
 | `station\mapblend.py` | the terrain: tint shaded by the relief |

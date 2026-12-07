@@ -459,6 +459,14 @@ Received maps are magenta over the area map; **Fade map** dims the area map. Ask
 of the closed roads": it finds each road on its own map (never a guessed coordinate) and sends one small GeoJSON
 file. Dashed or hollow places are *approximate*: the sender typed them, its map did not have them.
 
+**Your own marks** (2026-12-07): **✏ Mark** above the map → **📍 A place** (click where it is), **〰 A line** or
+**⬠ An area** (click each point, **Undo last point** if one is wrong, then **Finish**). Give it a name, a status if
+it has one (closed, open, caution, staging, shelter, hazard) and a note, then **Save**. Your marks are orange and
+stay on this PC. Click one on the map, or use **My marks** in the side panel, to **Edit** or **Delete** it. Tick the
+ones to send (none ticked = all), **Send to a station…**, pick or type the call: they go as one map file over VARA,
+like any file you send (when the link is free, and only while you are at the dashboard). The other station accepts
+it before it goes on its map.
+
   Several modems run at once, each with its own log and received files (`data/vara/radios/<radio>/`); each data radio's
   column has its own chat, and the Modem setup window has a tab per data radio. **One radio, taking turns:** one VARA at 8300/8301 (Winlink Express's default) → Shared.
   **Separate radios:** radio A's VARA FM at 8300/8301 → Winlink Express only; a **second copy of VARA in its own

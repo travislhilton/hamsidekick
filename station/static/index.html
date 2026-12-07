@@ -568,6 +568,9 @@ dialog.mapdlg{max-width:min(1500px,98vw);width:min(1500px,98vw);height:min(94dvh
 .mapfind{position:relative;flex:1;max-width:420px}.mapfind input{width:100%;margin:0}
 .maphits{position:absolute;z-index:5;left:0;right:0;top:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px #0003;max-height:50vh;overflow-y:auto}
 .maphits button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:8px 10px}.maphits button:hover,.maphits button:focus{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.mapwrap{position:relative}.mapdraw{position:absolute;left:10px;top:10px;z-index:6;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #0004;padding:8px 10px;width:min(340px,calc(100% - 70px));box-sizing:border-box}
+.mapdraw .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}.mapdraw label{display:block;margin-top:6px}.mapdraw input,.mapdraw select,.mapdraw textarea{width:100%;box-sizing:border-box;margin:2px 0 0}.mapdraw textarea{resize:vertical}
+.mapside .mprow.mk label{display:inline;font-weight:400}.mapside .mprow.mk input{width:auto;min-height:0;display:inline-block;vertical-align:middle;margin:0 6px 0 0}
 .mapnote{position:absolute;left:10px;bottom:28px;z-index:3;background:#fffffff0;color:#222;padding:6px 10px;border-radius:6px;font-size:13px;box-shadow:0 2px 8px #0003;max-width:70%}
 .maplibregl-popup-content{color:#222;font-size:13px;max-width:300px}
 #mapBadge:not(:empty){margin-left:4px;background:#2563eb;color:#fff;border-radius:9px;padding:0 6px;font-size:12px}
@@ -865,8 +868,9 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
  <div class="mapfind"><input id="mapQ" type="search" placeholder="Find a road, town or place" aria-label="Find a road, town or place on the map" autocomplete="off"><div id="mapHits" class="maphits" hidden></div></div>
  <label class="small" title="Shaded relief and elevation colours"><input type="checkbox" id="mapTerrain" checked style="width:auto"> Terrain</label>
  <label class="small" title="Fade the area map so the maps you received stand out"><input type="checkbox" id="mapFade" style="width:auto"> Fade map</label>
+ <button id="mapMark" class="small" title="Mark a place, draw a line or an area on the map; keep them here and send them to another station">✏ Mark</button>
  <button id="mapClose" class="x" aria-label="Close">✕</button></div>
- <div class="mapwrap"><div id="mapBox" class="mapbox" role="region" aria-label="Map"></div><aside id="mapSide" class="mapside small" aria-label="Maps received"></aside></div></dialog>
+ <div class="mapwrap"><div id="mapBox" class="mapbox" role="region" aria-label="Map"></div><div id="mapDraw" class="mapdraw small" role="group" aria-label="Mark on the map" hidden></div><aside id="mapSide" class="mapside small" aria-label="Maps received"></aside></div></dialog>
 <dialog id="searchDlg" class="big" aria-labelledby="searchTitle"><div class="dhead"><h3 id="searchTitle">Search</h3><button id="searchClose" class="x" aria-label="Close">✕</button></div><div id="searchBody" class="dbody"></div></dialog>
 <dialog id="skDlg" class="big" aria-labelledby="skTitle"><div class="dhead"><h3 id="skTitle">Einstein</h3><label class="small">Radio <select id="skRadio"></select></label><button id="skClose" class="x" aria-label="Close">✕</button></div>
 <div class="tabs" id="skTabs" style="padding:0 16px" role="tablist"><button data-sktab="chat" role="tab">Chat</button><button data-sktab="prep" role="tab">Prepared</button><button data-sktab="lib" role="tab">Library</button><button data-sktab="sites" role="tab">Sites</button></div>
@@ -4564,6 +4568,7 @@ async function openMap(want){
   MV.want=want||null;
   if(!$("mapDlg").open)$("mapDlg").showModal();
   if(!MP||MP.error)await loadMaps();
+  await mkLoad();
   renderMapSide();
   if(!MP||!MP.map){$("mapBox").innerHTML=`<div class="mapnote" style="position:static;margin:20px">${MP&&MP.job&&MP.job.state==="running"?"The area map is being built ("+esc(MP.job.step||"")+" "+(MP.job.pct||0)+"%): it appears here when it is done.":"No area map on this station yet: Settings → Maps builds it."}</div>`;MV.map=null;return}
   if(MV.map){MV.map.resize();mapWant();return}
@@ -4585,24 +4590,27 @@ async function openMap(want){
     map.addLayer({id:"hl-pt",type:"circle",source:"hl",filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":10,"circle-color":"#06b6d4","circle-opacity":0.5,"circle-stroke-color":"#0e7490","circle-stroke-width":2}});
     for(const l of recLayers("received",MC.rec))map.addLayer(l);
     for(const l of recLayers("preview",MC.prev))map.addLayer(l);
+    for(const n of ["marks","draft"])map.addSource(n,{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+    for(const l of mkLayers())map.addLayer(l);
     const w=MP.where_at;if(w){const el=document.createElement("div");el.title="This station ("+w.how+")";el.style.cssText="width:16px;height:16px;border-radius:50%;background:#16a34a;border:3px solid #fff;box-shadow:0 0 0 2px #16a34a";
       new ml.Marker({element:el}).setLngLat([w.lon,w.lat]).addTo(map)}
     MV.ready=true;$("mapTerrain").checked=!!MP.terrain;$("mapTerrain").disabled=!MP.terrain;
     await mapReload();mapWant()});
   map.on("zoomend",()=>{mapRegroup("received");mapRegroup("preview")});
   map.on("click",e=>{
+    if(mkClick(e))return;
     const ids=["received-pt","received-line","received-dash","received-fill","preview-pt","preview-line","preview-dash","preview-fill"].filter(i=>map.getLayer(i));
     const f=map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:ids})[0]
       ||map.queryRenderedFeatures([[e.point.x-4,e.point.y-4],[e.point.x+4,e.point.y+4]]).find(x=>x.properties&&x.properties.name);
     if(!f)return;const p=f.properties||{};
     const rows=[["Status",p.status],["Note",p.note],["Kind",p.kind||p.highway||p.place||p.aeroway],["County",p.county],["Near",p.near],["Elevation",p.ele?p.ele+" m":p.elev_ft?p.elev_ft+" ft":""],
-      ["Where",p.source==="approximate"?"approximate (coordinates from the sender or its source; not found on its map)":p.source==="map"?"from the sender's map":""],
+      ["Where",p.source==="approximate"?"approximate (coordinates from the sender or its source; not found on its map)":p.source==="map"?"from the sender's map":p.source==="marked"?"marked by hand on the sender's map":""],
       ["From",p._peer?p._peer+(p._at?" · "+mpAgo(p._at):""):""],["Map",p._title]].filter(r=>r[1]);
     const ll=e.lngLat;
     if(MV.popup)MV.popup.remove();
     MV.popup=new ml.Popup({maxWidth:"320px"}).setLngLat(ll).setHTML(`<b>${esc(p.name||p.title||p.ref||"(no name)")}</b>${rows.map(r=>`<div><span class="muted">${r[0]}:</span> ${esc(String(r[1]))}</div>`).join("")}<div class="muted" style="margin-top:4px">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</div>`).addTo(map)});
 }
-async function mapReload(){if(!MV.map||!MV.ready)return;try{mapSet("received",await api("/api/maps/features"))}catch(e){}}
+async function mapReload(){if(!MV.map||!MV.ready)return;try{mapSet("received",await api("/api/maps/features"))}catch(e){}mkShow()}
 function mapBoundsOf(fc){let b=null;const add=c=>{if(typeof c[0]==="number"){b=b?[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])]:[c[0],c[1],c[0],c[1]]}else c.forEach(add)};
   for(const f of fc.features||[])if(f.geometry)add(f.geometry.coordinates);return b}
 function mapFit(b,max=15){if(!b||!MV.map)return;const pad=b[0]===b[2]&&b[1]===b[3]?0.01:0;MV.map.fitBounds([[b[0]-pad,b[1]-pad],[b[2]+pad,b[3]+pad]],{padding:60,maxZoom:max,duration:700})}
@@ -4617,9 +4625,11 @@ function renderMapSide(){
       :`<button class="small" data-mpa="zoom" data-mpn="${esc(r.name)}"${r.hidden?" disabled":""}>Zoom to it</button><button class="small" data-mpa="${r.hidden?"show":"hide"}" data-mpn="${esc(r.name)}">${r.hidden?"Show":"Hide"}</button><button class="small linkish" data-mpa="remove" data-mpn="${esc(r.name)}">Remove</button>`}</div></div>`;
   box.innerHTML=(pend.length?`<h4>Sent to you: accept? (${pend.length})</h4><p class="muted" style="margin:0 0 6px">Another station sent these without being asked. Preview shows one in blue; nothing is kept on your map until you accept it.</p>${pend.map(r=>row(r,true)).join("")}`:"")
     +`<h4>On your map${shown.length?` (${shown.length})`:""}</h4>`+(shown.length?shown.map(r=>row(r,false)).join(""):`<p class="muted">Nothing yet. Ask an Einstein station for a map ("Which roads are closed? Send me a map"); it shows here and on the map by itself.</p>`)
-    +`<p class="muted" style="margin-top:10px">Magenta: from another station. <span style="color:${MC.prev}">Blue</span>: a preview. Dashed or hollow: approximate. Green dot: this station.</p>`;
+    +mkSide()
+    +`<p class="muted" style="margin-top:10px">Magenta: from another station. <span style="color:${MC.prev}">Blue</span>: a preview. Dashed or hollow: approximate. <span style="color:${MKC}">Orange</span>: your marks. Green dot: this station.</p>`;
 }
-$("mapSide").addEventListener("click",async e=>{const b=e.target.closest("[data-mpa]");if(!b)return;const a=b.dataset.mpa,n=b.dataset.mpn;
+$("mapSide").addEventListener("click",async e=>{const k=e.target.closest("[data-mka]");if(k){mkAct(k.dataset.mka,k.dataset.mki);return}
+  const b=e.target.closest("[data-mpa]");if(!b)return;const a=b.dataset.mpa,n=b.dataset.mpn;
   try{
     if(a==="preview"){MV.want={preview:n};await mapWant();return}
     if(a==="zoom"){const fc=await api("/api/maps/features?name="+enc(n));mapFade(true);mapFit(mapBoundsOf(fc));return}
@@ -4629,8 +4639,111 @@ $("mapSide").addEventListener("click",async e=>{const b=e.target.closest("[data-
     await mapReload();renderMapSide();mapBadge();
     if(a==="accept"){const fc=await api("/api/maps/features?name="+enc(n));mapFade(true);mapFit(mapBoundsOf(fc))}
   }catch(err){toast(`<span class="bad">${esc(err.message)}</span>`)}});
+// ----- My marks (map Phase 2, owner 2026-12-07): mark a place, draw a line or an area on the map; kept on this PC
+// (data/maps/marks.json); "Send to a station…" queues them as one GeoJSON map file over VARA, the same file Einstein's
+// make_map sends, so the other station's map takes it by its receiving rule (not asked for: it waits for Accept).
+const MKC="#ea580c",MKI={point:"📍",line:"〰",area:"⬠"},MKN={point:"place",line:"line",area:"area"};
+const MK={draw:null,pts:[],form:null,sel:new Set(),msg:null};
+const MK_STATUS=["","closed","open","caution","staging","shelter","hazard"];
+function mkLayers(){return [
+  {id:"marks-fill",type:"fill",source:"marks",filter:["==",["geometry-type"],"Polygon"],paint:{"fill-color":MKC,"fill-opacity":0.2}},
+  {id:"marks-case",type:"line",source:"marks",filter:["!=",["geometry-type"],"Point"],layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#fff","line-width":8,"line-opacity":0.9}},
+  {id:"marks-line",type:"line",source:"marks",filter:["!=",["geometry-type"],"Point"],layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":MKC,"line-width":4}},
+  {id:"marks-pt",type:"circle",source:"marks",filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":8,"circle-color":MKC,"circle-stroke-color":"#fff","circle-stroke-width":2.5}},
+  {id:"marks-lbl",type:"symbol",source:"marks",layout:{"text-field":["get","name"],"text-font":["Noto Sans Bold"],"text-size":12.5,"text-offset":[0,1.2],"text-anchor":"top","text-max-width":14},paint:{"text-color":"#9a3412","text-halo-color":"#fff","text-halo-width":2}},
+  {id:"draft-fill",type:"fill",source:"draft",filter:["==",["geometry-type"],"Polygon"],paint:{"fill-color":"#f59e0b","fill-opacity":0.25}},
+  {id:"draft-line",type:"line",source:"draft",filter:["!=",["geometry-type"],"Point"],paint:{"line-color":"#d97706","line-width":3,"line-dasharray":[2,1]}},
+  {id:"draft-pt",type:"circle",source:"draft",filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":5,"circle-color":"#fff","circle-stroke-color":"#d97706","circle-stroke-width":2.5}}]}
+async function mkLoad(){try{MV.marks=(await api("/api/maps/marks")).features||[]}catch(e){MV.marks=MV.marks||[]}
+  for(const id of [...MK.sel])if(!MV.marks.some(f=>f.properties.id===id))MK.sel.delete(id);mkShow()}
+function mkShow(){if(MV.map&&MV.ready&&MV.map.getSource("marks"))MV.map.getSource("marks").setData({type:"FeatureCollection",features:MV.marks||[]})}
+function mkDraft(){if(!MV.map||!MV.ready||!MV.map.getSource("draft"))return;const p=MK.pts,k=MK.draw||(MK.form&&MK.form.kind);
+  const f=p.map(c=>({type:"Feature",properties:{},geometry:{type:"Point",coordinates:c}}));
+  if(k==="area"&&p.length>2)f.push({type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[[...p,p[0]]]}});
+  else if(p.length>1)f.push({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:p}});
+  MV.map.getSource("draft").setData({type:"FeatureCollection",features:f})}
+function mkCursor(){if(MV.map)MV.map.getCanvas().style.cursor=MK.draw&&MK.draw!=="pick"?"crosshair":"";
+  if(MV.map){if(MK.draw==="line"||MK.draw==="area")MV.map.doubleClickZoom.disable();else MV.map.doubleClickZoom.enable()}}
+function mkStop(){MK.draw=null;MK.pts=[];MK.form=null;MK.msg=null;mkDraft();mkUI()}
+function mkClick(e){                                   // a click on the map while marking: true when it was ours
+  const c=[+e.lngLat.lng.toFixed(6),+e.lngLat.lat.toFixed(6)];
+  if(MK.draw==="point"){MK.pts=[c];MK.draw=null;MK.form={kind:"point",geometry:{type:"Point",coordinates:c},name:"",note:"",status:""};mkDraft();mkUI();return true}
+  if(MK.draw==="line"||MK.draw==="area"){MK.pts.push(c);mkDraft();mkUI();return true}
+  if(MK.draw||MK.form)return true;
+  if(!MV.map.getLayer("marks-pt"))return false;
+  const f=MV.map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:["marks-pt","marks-line","marks-fill"]})[0];
+  if(!f)return false;
+  const p=f.properties||{},ll=e.lngLat;if(MV.popup)MV.popup.remove();
+  MV.popup=new MV.ml.Popup({maxWidth:"320px"}).setLngLat(ll).setHTML(`<b>${MKI[p.kind]||""} ${esc(p.name||"")}</b><div class="muted">Your mark (${esc(MKN[p.kind]||"")}), kept on this PC</div>${p.status?`<div><span class="muted">Status:</span> ${esc(p.status)}</div>`:""}${p.note?`<div><span class="muted">Note:</span> ${esc(p.note)}</div>`:""}<div class="muted" style="margin-top:4px">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</div>
+    <div class="row" style="margin-top:6px;gap:4px;display:flex;flex-wrap:wrap"><button class="small" data-mka="edit" data-mki="${esc(p.id)}">Edit</button><button class="small primary" data-mka="sendone" data-mki="${esc(p.id)}">Send to a station…</button><button class="small linkish" data-mka="delete" data-mki="${esc(p.id)}">Delete</button></div>`).addTo(MV.map);
+  MV.popup.getElement().addEventListener("click",ev=>{const b=ev.target.closest("[data-mka]");if(b){MV.popup.remove();mkAct(b.dataset.mka,b.dataset.mki)}});
+  return true}
+function mkFinish(){const k=MK.draw,p=MK.pts;if(p.length<(k==="area"?3:2))return;
+  MK.draw=null;MK.form={kind:k,geometry:k==="area"?{type:"Polygon",coordinates:[[...p,p[0]]]}:{type:"LineString",coordinates:p.slice()},name:"",note:"",status:""};mkDraft();mkUI()}
+function mkVaraRadios(){return ((VA.d&&VA.d.modems)||[]).filter(m=>m.channel)}
+function mkUI(){const box=$("mapDraw");if(!box)return;mkCursor();
+  const msg=MK.msg?`<div class="${MK.msg.bad?"bad":"ok"}" style="margin-top:6px">${esc(MK.msg.text)}</div>`:"";
+  const cancel=`<button type="button" class="small" data-mkd="cancel">Cancel</button>`;
+  let h="";
+  if(MK.draw==="pick")h=`<b>Mark on the map</b><div class="row"><button type="button" class="small" data-mkd="point">📍 A place</button><button type="button" class="small" data-mkd="line">〰 A line</button><button type="button" class="small" data-mkd="area">⬠ An area</button>${cancel}</div><div class="muted" style="margin-top:4px">A place: a staging point, a shelter, a downed line. A line: a road you cleared, a detour. An area: a flooded field, a fire's edge.</div>`;
+  else if(MK.draw==="point")h=`<b>📍 A place</b><div>Click (or tap) the map where it is.</div><div class="row">${cancel}</div>`;
+  else if(MK.draw==="line"||MK.draw==="area"){const n=MK.pts.length,need=MK.draw==="area"?3:2;
+    h=`<b>${MK.draw==="area"?"⬠ An area":"〰 A line"}</b><div>${MK.draw==="area"?"Click (or tap) each corner around it":"Click (or tap) each point along it"}: ${n} so far.${n<need?` At least ${need}.`:""}</div><div class="row"><button type="button" class="small primary" data-mkd="finish"${n<need?" disabled":""}>Finish</button><button type="button" class="small" data-mkd="undo"${n?"":" disabled"}>Undo last point</button>${cancel}</div>`}
+  else if(MK.form&&MK.form.send){const f=MK.form,rs=mkVaraRadios(),r=rs.find(x=>x.radio===f.radio)||rs[0];
+    const calls=r?((r.channel&&r.channel.roster)||[]).slice().sort((a,b)=>(a.state==="here"?0:1)-(b.state==="here"?0:1)).map(x=>x.call):[];
+    const list=f.ids.length?f.ids.map(id=>(MV.marks||[]).find(x=>x.properties.id===id)).filter(Boolean):(MV.marks||[]);
+    h=r?`<b>Send ${list.length===1?"this mark":list.length+" marks"} to a station</b><div class="muted">${esc(list.map(x=>x.properties.name).join(", ").slice(0,160))}</div>
+      ${rs.length>1?`<label>VARA radio <select data-mkf="radio">${rs.map(x=>`<option value="${esc(x.radio)}"${x.radio===r.radio?" selected":""}>${esc(x.name||x.radio)}${x.freq_mhz?" · "+esc(x.freq_mhz)+" MHz":""}</option>`).join("")}</select></label>`:""}
+      <label>To (call sign) <input data-mkf="to" list="mkCalls" autocomplete="off" spellcheck="false" placeholder="W9XYZ-14" value="${esc(f.to||"")}"></label><datalist id="mkCalls">${calls.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
+      ${calls.length?`<div class="row">${calls.slice(0,6).map(c=>`<button type="button" class="small${c===f.to?" primary":""}" data-mkto="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}
+      <label>Map title <input data-mkf="title" maxlength="100" value="${esc(f.title||"")}" placeholder="${esc(list.length===1?list[0].properties.name:"Marks ("+list.length+")")}"></label>
+      <div class="muted" style="margin-top:4px">It goes as one map file over ${esc(r.name||"VARA")}, like any file you send: when a link to that station is free, and only while you are at the dashboard. Their map shows it once they accept it.</div>
+      <div class="row"><button type="button" class="small primary" data-mkd="queue">Queue to send</button>${cancel}</div>`
+      :`<b>Send to a station</b><div>No VARA radio on this station: set one up in Radios first.</div><div class="row">${cancel}</div>`}
+  else if(MK.form){const f=MK.form;
+    h=`<b>${f.id?"Edit the mark":MKI[f.kind]+" Name it"}</b>
+      <label>Name <input data-mkf="name" maxlength="80" value="${esc(f.name||"")}" placeholder="${f.kind==="point"?"Staging area":f.kind==="line"?"Detour around the bridge":"Flooded fields"}"></label>
+      <label>Status <select data-mkf="status">${MK_STATUS.map(x=>`<option value="${x}"${(f.status||"")===x?" selected":""}>${x||"(none)"}</option>`).join("")}</select></label>
+      <label>Note <textarea data-mkf="note" rows="2" maxlength="300" placeholder="What the other operator should know">${esc(f.note||"")}</textarea></label>
+      <div class="row"><button type="button" class="small primary" data-mkd="save">Save</button>${cancel}</div>`}
+  box.innerHTML=h+msg;box.hidden=!h;
+  const nm=box.querySelector('[data-mkf="name"],[data-mkf="to"]');if(nm&&!nm.value)nm.focus()}
+function mkRead(){const box=$("mapDraw");box.querySelectorAll("[data-mkf]").forEach(x=>{MK.form[x.dataset.mkf]=x.value})}
+$("mapDraw").addEventListener("input",e=>{if(e.target.dataset.mkf&&MK.form){MK.form[e.target.dataset.mkf]=e.target.value;if(e.target.dataset.mkf==="radio")mkUI()}});
+$("mapDraw").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();const b=$("mapDraw").querySelector('[data-mkd="save"],[data-mkd="queue"]');if(b)b.click()}});
+$("mapDraw").addEventListener("click",async e=>{const t=e.target.closest("[data-mkto]");if(t){mkRead();MK.form.to=t.dataset.mkto;mkUI();return}
+  const b=e.target.closest("[data-mkd]");if(!b)return;const a=b.dataset.mkd;
+  if(a==="cancel"){mkStop();return}
+  if(a==="point"||a==="line"||a==="area"){MK.draw=a;MK.pts=[];mkDraft();mkUI();return}
+  if(a==="undo"){MK.pts.pop();mkDraft();mkUI();return}
+  if(a==="finish"){mkFinish();return}
+  mkRead();const f=MK.form;
+  if(a==="save"){try{await post("/api/maps/marks",Object.assign({name:f.name,note:f.note,status:f.status},f.id?{id:f.id}:{geometry:f.geometry}));
+      mkStop();await mkLoad();renderMapSide()}catch(err){MK.msg={bad:true,text:err.message};mkUI()}return}
+  if(a==="queue"){const rs=mkVaraRadios(),r=rs.find(x=>x.radio===f.radio)||rs[0],to=String(f.to||"").trim().toUpperCase();
+    if(!to){MK.msg={bad:true,text:"Type or pick the station to send it to."};mkUI();return}
+    try{const file=await post("/api/maps/marks/file",{ids:f.ids,title:f.title||""});
+      VA.d=await post("/api/vara/csend",{radio:r.radio,to,name:file.name,data:file.data});
+      mkStop();toast(`🗺 ${esc(file.name)} (${Math.max(1,Math.round(file.bytes/1024))} KB) is queued for <b>${esc(to)}</b>: it goes when the link is free and you are at the dashboard.`)}
+    catch(err){MK.msg={bad:true,text:err.message};mkUI()}}});
+async function mkAct(a,id){const f=(MV.marks||[]).find(x=>x.properties.id===id);
+  if(a==="new"){if(!MV.map||!MV.ready){toast("No area map on this station yet: Settings → Maps builds it.");return}mkStop();MK.draw="pick";mkUI();return}
+  if(a==="zoom"&&f){mapFit(mapBoundsOf({features:[f]}),16);return}
+  if(a==="edit"&&f){mkStop();MK.form=Object.assign({id},f.properties,{kind:f.properties.kind});mkUI();return}
+  if(a==="delete"&&f){if(!confirm(`Delete the mark “${f.properties.name}” from this station?`))return;
+    try{await post("/api/maps/marks/delete",{id});MK.sel.delete(id);await mkLoad();renderMapSide()}catch(err){toast(`<span class="bad">${esc(err.message)}</span>`)}return}
+  if(a==="send"||a==="sendone"){if(!(MV.marks||[]).length)return;await varaLoad();mkStop();
+    const ids=a==="sendone"?[id]:[...MK.sel],r=mkVaraRadios()[0];MK.form={send:true,ids,radio:r&&r.radio,to:"",title:""};mkUI();return}}
+function mkSide(){const ms=MV.marks||[];
+  const row=f=>{const p=f.properties;return `<div class="mprow mk"><label><input type="checkbox" data-mks="${esc(p.id)}"${MK.sel.has(p.id)?" checked":""} aria-label="Choose ${esc(p.name)} to send"><b>${MKI[p.kind]||""} ${esc(p.name)}</b></label>${p.status?` <span class="badge">${esc(p.status)}</span>`:""}${p.note?`<div class="muted">${esc(p.note)}</div>`:""}
+    <div class="acts"><button class="small" data-mka="zoom" data-mki="${esc(p.id)}">Zoom to it</button><button class="small" data-mka="edit" data-mki="${esc(p.id)}">Edit</button><button class="small linkish" data-mka="delete" data-mki="${esc(p.id)}">Delete</button></div></div>`};
+  const n=MK.sel.size;
+  return `<h4>My marks${ms.length?` (${ms.length})`:""}</h4>`+(ms.length?ms.map(row).join("")+`<div class="row" style="margin-top:8px"><button class="small primary" data-mka="send">${n?`Send the ${n} ticked`:`Send ${ms.length===1?"it":"all "+ms.length}`} to a station…</button></div>`
+    :`<p class="muted">Put your own on the map with <b>✏ Mark</b>: a place, a line (a road you cleared) or an area (a flooded field). They stay on this PC until you send them to another station.</p>`)}
+$("mapSide").addEventListener("change",e=>{const c=e.target.closest("[data-mks]");if(!c)return;if(c.checked)MK.sel.add(c.dataset.mks);else MK.sel.delete(c.dataset.mks);renderMapSide()});
+$("mapMark").onclick=()=>mkAct("new");
 $("openMap").onclick=()=>openMap();
-$("mapClose").onclick=()=>$("mapDlg").close();
+$("mapClose").onclick=()=>{mkStop();$("mapDlg").close()};
 $("mapTerrain").onchange=e=>{if(MV.map&&MV.map.getLayer("terrain"))MV.map.setLayoutProperty("terrain","visibility",e.target.checked?"visible":"none")};
 $("mapFade").onchange=e=>mapFade(e.target.checked);
 let MQT=0;

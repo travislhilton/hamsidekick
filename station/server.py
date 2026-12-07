@@ -166,6 +166,8 @@ def make_handler(station):
                     return self._send(200, t, "application/x-protobuf", cache="max-age=3600",
                                       extra={"Content-Encoding": "gzip"} if t[:2] == b"\x1f\x8b" else None)
                 return self._send(200, t, "image/jpeg", cache="max-age=3600")
+            if u.path == "/api/maps/marks":                        # the operator's own marks ("My marks")
+                return self._json(station.maps.marks_geojson())
             if u.path == "/api/maps/features":                     # received maps on the map (one: ?name= preview)
                 return self._json(station.maps.features(parse_qs(u.query).get("name", [""])[0]))
             if u.path == "/api/maps/find":                         # the map's search box
@@ -457,7 +459,7 @@ def make_handler(station):
             routes = {"/api/radio-list", "/api/settings", "/api/position/lookup", "/api/winlink/preview", "/api/winlink/send",
                       "/api/winlink/helper/poll", "/api/winlink/helper/done", "/api/accurate", "/api/test",
                       "/api/history/minutes", "/api/history/summary", "/api/learned", "/api/local-names", "/api/local-names/import",
-                      "/api/pc/measure", "/api/page/reload", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/area", "/api/settings-pack/preview", "/api/settings-pack/apply",
+                      "/api/pc/measure", "/api/page/reload", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/area", "/api/maps/marks", "/api/maps/marks/delete", "/api/maps/marks/file", "/api/settings-pack/preview", "/api/settings-pack/apply",
                       "/api/nets/assign", "/api/netfind/settings", "/api/netfind/search", "/api/netfind/add",
                       "/api/aicost", "/api/aicost/refresh", "/api/localplans/settings", "/api/localplans/search",
                       "/api/localplans/keep", "/api/localplans/drop", "/api/localplans/file", "/api/localplans/net",
@@ -670,6 +672,14 @@ def make_handler(station):
                     return self._json(station.maps.area_preview())
                 if u.path == "/api/maps/build":                   # build / update the offline area map (minutes)
                     return self._json(station.maps.build())
+                if u.path == "/api/maps/marks":                   # add / change a mark {id?, name, note, status, geometry}
+                    return self._json(station.maps.save_mark(body))
+                if u.path == "/api/maps/marks/delete":            # {id}
+                    return self._json(station.maps.delete_mark(str(body.get("id") or "")))
+                if u.path == "/api/maps/marks/file":              # {ids, title}: the file "Send to a station" queues
+                    import base64
+                    name, data, info = station.maps.marks_file(body.get("ids") or [], str(body.get("title") or ""))
+                    return self._json(dict(info, name=name, data=base64.b64encode(data).decode("ascii")))
                 if u.path == "/api/maps/received":                # {name, action}: accept / decline / show / hide / remove
                     return self._json(station.maps.act(str(body.get("name") or ""), str(body.get("action") or "")))
                 if u.path == "/api/pc/saver":                     # header: Performance mode off to save the battery

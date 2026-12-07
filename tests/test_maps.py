@@ -556,3 +556,93 @@ def test_every_received_place_keeps_its_label_on_the_map():
     assert "function mapSites(fc,zoom)" in page and 'map.on("zoomend",()=>{mapRegroup("received");mapRegroup("preview")});' in page
     assert '"text-variable-anchor":' in page and ',0,48]' not in page
     assert '.sort((a,b)=>d(a)-d(b))[0];' in page                     # a place joins the NEAREST label
+
+
+# ----- the operator's own marks (Phase 2): mark a point, draw a line or an area, send them to a station
+def _mk(m, name, t, c, **kw):
+    return m.save_mark(dict({"name": name, "geometry": {"type": t, "coordinates": c}}, **kw))["mark"]
+
+
+def test_marks_are_points_lines_and_areas_kept_on_this_pc(tmp_path):
+    st = _fake_station(tmp_path)
+    m = M.Maps(st, clock=lambda: 1_800_000_000.0)
+    assert m.marks() == [] and m.view()["marks"] == 0
+    pt = _mk(m, "  Staging   area ", "Point", [-89.6437, 39.8017], note="Bring water")
+    ln = _mk(m, "Detour", "LineString", [[-89.65, 39.80], [-89.64, 39.81], [-89.63, 39.81]], status="open")
+    ar = _mk(m, "Flooded", "Polygon", [[[-89.66, 39.78], [-89.65, 39.78], [-89.65, 39.79]]])
+    assert pt["name"] == "Staging area" and pt["kind"] == "point" and pt["note"] == "Bring water"
+    assert ln["kind"] == "line" and ln["status"] == "open"
+    ring = ar["geometry"]["coordinates"][0]
+    assert ar["kind"] == "area" and ring[0] == ring[-1] and len(ring) == 4             # the ring is closed here
+    assert [x["id"] for x in M.Maps(st).marks()] == [pt["id"], ln["id"], ar["id"]]      # kept: a new Maps reads them
+    fc = m.marks_geojson()
+    assert [f["properties"]["kind"] for f in fc["features"]] == ["point", "line", "area"]
+    assert fc["features"][0]["properties"]["id"] == pt["id"]
+    # change the name and note without the shape; then move it
+    m.save_mark({"id": pt["id"], "name": "Staging", "note": ""})
+    assert m.marks()[0]["geometry"]["coordinates"] == [-89.6437, 39.8017] and m.marks()[0]["name"] == "Staging"
+    m.save_mark({"id": pt["id"], "name": "Staging", "geometry": {"type": "Point", "coordinates": [-89.6, 39.7]}})
+    assert m.marks()[0]["geometry"]["coordinates"] == [-89.6, 39.7]
+    m.delete_mark(ln["id"])
+    assert len(m.marks()) == 2
+    with pytest.raises(ValueError, match="not on this station"):
+        m.delete_mark(ln["id"])
+
+
+def test_a_mark_is_checked(tmp_path):
+    m = M.Maps(_fake_station(tmp_path))
+    for body, why in [({"name": "", "geometry": {"type": "Point", "coordinates": [-89.6, 39.8]}}, "name"),
+                      ({"name": "x", "geometry": {"type": "Point", "coordinates": [39.8, -189.6]}}, "outside the earth"),
+                      ({"name": "x", "geometry": {"type": "Point", "coordinates": [0, 0]}}, "outside the earth"),
+                      ({"name": "x", "geometry": {"type": "LineString", "coordinates": [[-89.6, 39.8]]}}, "2 points"),
+                      ({"name": "x", "geometry": {"type": "Polygon", "coordinates": [[[-89.6, 39.8], [-89.5, 39.8],
+                                                                                      [-89.6, 39.8]]]}}, "3 points"),
+                      ({"name": "x", "geometry": {"type": "MultiPoint", "coordinates": []}}, "point, a line or an area"),
+                      ({"name": "x", "geometry": {"type": "LineString", "coordinates": [[-89.6 + i / 1e4, 39.8]
+                                                                                         for i in range(501)]}}, "at most"),
+                      ({"id": "nosuch", "name": "x"}, "not on this station")]:
+        with pytest.raises(ValueError, match=why):
+            m.save_mark(body)
+    assert m.marks() == []
+
+
+def test_marks_go_as_the_same_map_file_einstein_sends_and_the_other_station_takes_it(tmp_path):
+    st = _fake_station(tmp_path / "a")
+    m = M.Maps(st, clock=lambda: 1_800_000_000.0)
+    with pytest.raises(ValueError, match="choose the marks"):
+        m.marks_file([])
+    pt = _mk(m, "Staging", "Point", [-89.6437, 39.8017], note="Bring water")
+    ar = _mk(m, "Flooded", "Polygon", [[[-89.66, 39.78], [-89.65, 39.78], [-89.65, 39.79]]], status="closed")
+    _mk(m, "Not this one", "Point", [-89.62, 39.79])
+    name, data, info = m.marks_file([pt["id"], ar["id"]], "Staging and flooding")
+    assert name == "Staging-and-flooding.geojson" and info["features"] == 2
+    d = json.loads(data)
+    assert d["hamsidekick"]["title"] == "Staging and flooding" and d["hamsidekick"]["from"] == "W9XYZ"
+    assert "source=marked" in d["hamsidekick"]["how"]
+    assert [f["geometry"]["type"] for f in d["features"]] == ["Point", "Polygon"]
+    assert all(f["properties"]["source"] == "marked" for f in d["features"])
+    assert d["features"][1]["properties"]["status"] == "closed"
+    assert d["features"][1]["geometry"]["coordinates"][0][0] == d["features"][1]["geometry"]["coordinates"][0][-1]
+    assert m.marks_file([pt["id"]])[0] == "Staging.geojson"                                 # one mark: its name
+    # the other station: not asked for, so it waits for Accept; then it is on its map
+    f = tmp_path / name
+    f.write_bytes(data)
+    other = M.Maps(_fake_station(tmp_path / "b"), clock=lambda: 1_800_000_100.0)
+    got = other.intake(f, peer="W9XYZ-7", asked=False)
+    assert got["state"] == "pending" and got["count"] == 2 and got["kinds"] == ["Point", "Polygon"]
+    other.act(name, "accept")
+    assert [x["properties"]["name"] for x in other.features()["features"]] == ["Staging", "Flooded"]
+
+
+def test_marks_that_cannot_fit_one_file_are_refused(tmp_path):
+    m = M.Maps(_fake_station(tmp_path))
+    for i in range(40):
+        _mk(m, f"Spot {i}", "Point", [-89.6 + i / 100, 39.8], note="x" * 290)
+    with pytest.raises(ValueError, match="send fewer"):
+        m.marks_file([], budget=4096)
+
+
+def test_the_map_window_can_mark_draw_and_send():
+    page = (ROOT / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    for needle in ('id="mapMark"', "/api/maps/marks", "/api/maps/marks/file", '"csend"', "My marks"):
+        assert needle in page

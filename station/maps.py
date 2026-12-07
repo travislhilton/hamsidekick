@@ -488,12 +488,17 @@ def feature_collection(items: list[dict], title: str, made_by: str, area: str = 
             "hamsidekick": {"title": title[:120], "from": made_by, "made": datetime.fromtimestamp(now).isoformat(
                 timespec="minutes"), "area": area, "attribution": ATTRIBUTION,
                 "how": "source=map: from the station's offline OpenStreetMap map; source=approximate: not found on "
-                       "the map, coordinates as given"}}
+                       "the map, coordinates as given; source=marked: marked by hand on the map by the operator"}}
     for tol_m in (0, 5, 10, 20, 40, 80, 160, 320, 640):
         feats = []
         for it in items:
             props = {k: it[k] for k in ("name", "kind", "note", "source", "status", "county", "near") if it.get(k)}
-            if it.get("lines"):
+            if it.get("polygon"):                    # an area the operator drew: one closed ring
+                ring = _round(_dp([tuple(p) for p in it["polygon"]], tol_m / 111_000))
+                if len(ring) < 4:
+                    ring = _round(it["polygon"])
+                geom = {"type": "Polygon", "coordinates": [ring]}
+            elif it.get("lines"):
                 ls = [_round(_dp([tuple(p) for p in ln], tol_m / 111_000)) for ln in it["lines"] if len(ln) >= 2]
                 ls = [ln for ln in ls if len(ln) >= 2]
                 geom = {"type": "LineString", "coordinates": ls[0]} if len(ls) == 1 else \
@@ -505,6 +510,76 @@ def feature_collection(items: list[dict], title: str, made_by: str, area: str = 
         if len(data) <= budget:
             break
     return data, {"features": len(feats), "tolerance_m": tol_m, "bytes": len(data)}
+
+
+# ------------------------------------------------------------------- the operator's own marks (owner 2026-12-07: Phase 2)
+MAX_MARKS = 300                  # marks kept on this PC
+MAX_MARK_POINTS = 500            # points in one line or area
+MARK_KINDS = {"Point": "point", "LineString": "line", "Polygon": "area"}
+
+
+def _lonlat(c) -> list[float]:
+    try:
+        lo, la = float(c[0]), float(c[1])
+    except (TypeError, ValueError, IndexError):
+        raise ValueError("a point is [longitude, latitude]") from None
+    if not (-180 <= lo <= 180 and -90 <= la <= 90) or (lo == 0 and la == 0):
+        raise ValueError("coordinates outside the earth: not longitude, latitude")
+    return [round(lo, 6), round(la, 6)]
+
+
+def clean_mark(body: dict, now: float, mid: str = "") -> dict:
+    """A mark the operator put on the map: {id, name, note, kind (point / line / area), geometry, at}. A line needs 2
+    points, an area 3 (its ring is closed here); both at most MAX_MARK_POINTS. The name is required (it is what the
+    other station reads)."""
+    b = body if isinstance(body, dict) else {}
+    name = " ".join(str(b.get("name") or "").split())[:80]
+    if not name:
+        raise ValueError("give the mark a name")
+    note = str(b.get("note") or "").strip()[:300]
+    g = b.get("geometry") if isinstance(b.get("geometry"), dict) else {}
+    t = g.get("type")
+    if t not in MARK_KINDS:
+        raise ValueError("a mark is a point, a line or an area")
+    c = g.get("coordinates")
+    if t == "Point":
+        coords = _lonlat(c)
+    elif t == "LineString":
+        coords = [_lonlat(x) for x in (c or [])]
+        if len(coords) < 2:
+            raise ValueError("a line needs at least 2 points")
+    else:
+        ring = [_lonlat(x) for x in ((c or [[]])[0] or [])]
+        if ring and ring[0] == ring[-1]:
+            ring = ring[:-1]
+        if len(ring) < 3:
+            raise ValueError("an area needs at least 3 points")
+        coords = [ring + [ring[0]]]
+    if t != "Point" and len(coords if t == "LineString" else coords[0]) > MAX_MARK_POINTS:
+        raise ValueError(f"at most {MAX_MARK_POINTS} points in one mark")
+    status = " ".join(str(b.get("status") or "").split())[:30]
+    m = {"id": mid or re.sub(r"[^a-z0-9]", "", str(b.get("id") or "").lower())[:16], "name": name, "note": note,
+         "kind": MARK_KINDS[t], "geometry": {"type": t, "coordinates": coords}, "at": now}
+    if status:
+        m["status"] = status
+    return m
+
+
+def marks_items(marks: list[dict]) -> list[dict]:
+    """Marks as feature_collection items (source "marked": placed by hand, as exact as the operator's click)."""
+    out = []
+    for m in marks:
+        it = {"name": m["name"], "kind": m["kind"], "note": m.get("note", ""), "status": m.get("status", ""),
+              "source": "marked"}
+        g = m["geometry"]
+        if g["type"] == "Point":
+            it["point"] = g["coordinates"]
+        elif g["type"] == "LineString":
+            it["lines"] = [g["coordinates"]]
+        else:
+            it["polygon"] = g["coordinates"][0]
+        out.append(it)
+    return out
 
 
 def slug(title: str) -> str:
@@ -1208,6 +1283,74 @@ class Maps:
             out.append(m)
         return sorted(out, key=lambda m: -(m.get("at") or 0))
 
+    # ----- the operator's own marks: points, lines and areas drawn on the map, kept on this PC, sent on purpose
+    def _marks_path(self) -> Path:
+        return self.dir() / "marks.json"
+
+    def marks(self) -> list[dict]:
+        try:
+            d = json.loads(self._marks_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [m for m in (d.get("marks") or []) if isinstance(m, dict) and m.get("id")]
+
+    def _save_marks(self, ms: list[dict]):
+        p = self._marks_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"marks": ms}), encoding="utf-8")
+        tmp.replace(p)
+
+    def save_mark(self, body: dict) -> dict:
+        """Add a mark, or change one (same id: its name, note, status, or its shape when a geometry is given)."""
+        import uuid
+        with self.lock:
+            ms = self.marks()
+            mid = str((body or {}).get("id") or "")
+            old = next((m for m in ms if m["id"] == mid), None) if mid else None
+            if mid and not old:
+                raise ValueError("that mark is not on this station")
+            if old and not (body or {}).get("geometry"):
+                body = dict(body, geometry=old["geometry"])
+            m = clean_mark(body, self.clock(), mid=old["id"] if old else uuid.uuid4().hex[:12])
+            if old:
+                ms[ms.index(old)] = m
+            else:
+                if len(ms) >= MAX_MARKS:
+                    raise ValueError(f"at most {MAX_MARKS} marks: delete some first")
+                ms.append(m)
+            self._save_marks(ms)
+        return {"marks": ms, "mark": m}
+
+    def delete_mark(self, mid: str) -> dict:
+        with self.lock:
+            ms = self.marks()
+            keep = [m for m in ms if m["id"] != str(mid or "")]
+            if len(keep) == len(ms):
+                raise ValueError("that mark is not on this station")
+            self._save_marks(keep)
+        return {"marks": keep}
+
+    def marks_geojson(self) -> dict:
+        """The "My marks" layer: each mark a feature with its id."""
+        return {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {k: m[k] for k in ("id", "name", "note", "kind", "status") if m.get(k)},
+             "geometry": m["geometry"]} for m in self.marks()]}
+
+    def marks_file(self, ids, title: str = "", made_by: str = "", budget: int = SEND_BUDGET) -> tuple[str, bytes, dict]:
+        """The chosen marks as one GeoJSON file to send over VARA (the same format Einstein's make_map sends, so the
+        other station's map takes it by its receiving rule). Returns (file name, bytes, info)."""
+        want = [str(i) for i in (ids or [])]
+        ms = [m for m in self.marks() if m["id"] in want] if want else self.marks()
+        if not ms:
+            raise ValueError("choose the marks to send")
+        t = " ".join(str(title or "").split())[:100] or (ms[0]["name"] if len(ms) == 1 else f"Marks ({len(ms)})")
+        data, info = feature_collection(marks_items(ms), t, made_by or str(getattr(self.st, "me", "") or ""),
+                                        budget=budget)
+        if len(data) > budget:
+            raise ValueError(f"{len(data) // 1024} KB is too large to send ({budget // 1024} KB): send fewer marks")
+        return f"{slug(t)}.geojson", data, info
+
     # ----- the dashboard map's tiles, served by the station itself
     def tile(self, kind: str, z: int, x: int, y: int) -> bytes | None:
         """One tile of the area map (MBTiles rows count from the south), or None."""
@@ -1313,7 +1456,7 @@ class Maps:
                 "built_for": a.get("counties"), "area": a or None, "job": job,
                 "map": bool((a.get("tiles") or {}).get("streets")), "terrain": bool((a.get("tiles") or {}).get("terrain")),
                 "zoom": {k: self.tile_zoom(k) for k in (a.get("tiles") or {})},
-                "received": rec[:30], "pending": sum(1 for m in rec if m.get("state") == "pending"),
+                "marks": len(self.marks()), "received": rec[:30], "pending": sum(1 for m in rec if m.get("state") == "pending"),
                 "free_gb": round(free_gb(self.st.data), 1) if hasattr(self.st, "data") else None, "min_free_gb": MIN_FREE_GB,
                 "where_at": self._where_at(), "needs": self.needs_build(),
                 "finder": len(self.gaz.data()["entries"]) if self.gaz.ok() else 0}
