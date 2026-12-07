@@ -492,7 +492,7 @@ def feature_collection(items: list[dict], title: str, made_by: str, area: str = 
     for tol_m in (0, 5, 10, 20, 40, 80, 160, 320, 640):
         feats = []
         for it in items:
-            props = {k: it[k] for k in ("name", "kind", "note", "source", "status", "county", "near") if it.get(k)}
+            props = {k: it[k] for k in ("name", "ident", "kind", "note", "source", "status", "county", "near") if it.get(k)}
             if it.get("polygon"):                    # an area the operator drew: one closed ring
                 ring = _round(_dp([tuple(p) for p in it["polygon"]], tol_m / 111_000))
                 if len(ring) < 4:

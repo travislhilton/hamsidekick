@@ -85,11 +85,11 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
      show**, **Preview** and **Decline**, and the 🗺 Map button shows how many wait. Preview draws it in blue
      without keeping it.
 3. **On the map** a received map is drawn thick in magenta with a white edge (points red with a white ring), so it
-   reads on relief or streets alike. Opening one fades the area map and zooms to it. Zoomed in, each place's note is written in full under its
-   name (a repeater's frequency, offset and tone, for example). Places too close to label apart (two repeaters on one
-   site, or neighbours at this zoom) share one label listing each, so no place's text is hidden; they part as you
-   zoom in. A place sent in several maps (the same call sign and frequency, or the same name) is listed once; a
-   label of more than 3 places gives names only, at most 5, then "+N more: zoom in or click". Click a place for the rest.
+   reads on relief or streets alike. Opening one fades the area map and zooms to it. Each place is labelled with its name and one identifier only, e.g. "Water Tower · W9XYZ" (owner 2026-12-07);
+   everything else (frequency, offset, tone, status, source) shows when you click it. Einstein's map files carry the
+   identifier as `ident`; for an older file it is the call sign in the name or note. Places too close to label apart
+   share one label, one line each (the same call sign at one spot once), at most 5 lines then "+N more: zoom in or
+   click"; they part as you zoom in.
 
 The Map window's side panel lists what is on your map (**Zoom to it**, **Hide**, **Remove**) and what waits for you
 (**Accept and show**, **Preview**, **Decline**). The file's bubble in the VARA chat has **🗺 Show on map** too. The

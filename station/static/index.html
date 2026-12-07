@@ -4553,19 +4553,25 @@ function mapSites(fc,zoom){const gs=[],R=60*156543.03/Math.pow(2,zoom==null?12:z
     const d=g=>Math.hypot((g.c[0]-c[0])*111320*Math.cos(c[1]*Math.PI/180),(g.c[1]-c[1])*110540);
     const g=gs.filter(g=>d(g)<=r).sort((a,b)=>d(a)-d(b))[0];                // the nearest label, not the first in range
     if(g)g.items.push(f.properties||{});else gs.push({c,items:[f.properties||{}]})}
-  // owner 2026-12-07 (screenshot): with four repeater maps shown, one shared label listed a dozen places with their
-  // notes, a column of text down the middle of the map. The same place sent in several maps (same call sign and
-  // frequency, or the same name) is listed once; a label of more than SITE_FULL places gives names only, at most
-  // SITE_MAX, then "+N more": zooming in parts them, and a click on a point shows all of it.
-  const nm=p=>String(p.name||p.title||"").trim(),nt=p=>String(p.note||"").trim().slice(0,110);
-  const key=p=>{const t=(nm(p)+" "+String(p.note||"")).toUpperCase(),c=t.match(/\b[A-Z]{1,2}\d[A-Z]{1,4}\b/),f=t.match(/\b\d{2,4}\.\d{1,4}\b/);
-    return c&&f?c[0]+"@"+parseFloat(f[0]):nm(p).toUpperCase()};
-  const one=items=>{const seen=new Map();for(const p of items){if(!nm(p))continue;const k=key(p),o=seen.get(k);
-    if(!o||nt(p).length>nt(o).length)seen.set(k,p)}return [...seen.values()]};
-  const SITE_FULL=3,SITE_MAX=5,more=n=>n>0?"\n+"+n+" more: zoom in or click":"";
-  return {type:"FeatureCollection",features:gs.map(g=>{const its=one(g.items),names=its.slice(0,SITE_MAX).map(nm).join("\n")+more(its.length-SITE_MAX);
-    return {type:"Feature",geometry:{type:"Point",coordinates:g.c},properties:{short:names,
-      label:its.length>SITE_FULL?names:its.map(p=>nm(p)+(nt(p)&&nt(p)!==nm(p)?"\n"+nt(p):"")).join("\n")}}})}}
+  // owner 2026-12-07: "just display the name and possibly a significant identifier on the map, let all of the
+  // additional detail be displayed when the object is clicked on ... show the location name (e.g. Water Tower) and the
+  // call sign (e.g. W9XYZ)". A label line is "name · ident": ident from the map file (make_map), or for an older file
+  // the call sign in its name or note, with frequencies and the call taken out of the name. The same line from several
+  // maps is listed once; more than SITE_MAX lines end "+N more". Notes, tones, sources: in the click pop-up.
+  const SITE_MAX=5,more=n=>n>0?"\n+"+n+" more: zoom in or click":"";
+  const one=items=>{const m=new Map();for(const p of items){const l=mapLabel(p);if(l&&!m.has(mapIdent(p)||l))m.set(mapIdent(p)||l,l)}return [...m.values()]};
+  return {type:"FeatureCollection",features:gs.map(g=>{const ls=one(g.items),           // one line per call sign at a spot
+    t=ls.slice(0,SITE_MAX).join("\n")+more(ls.length-SITE_MAX);
+    return {type:"Feature",geometry:{type:"Point",coordinates:g.c},properties:{short:t,label:t}}})}}
+const CALL_RE=/\b[AKNW][A-Z]?\d[A-Z]{1,3}\b/;
+function mapIdent(p){const nm=String(p.name||p.title||"").trim();if(p.ident)return String(p.ident).trim();
+  const inName=nm.toUpperCase().match(CALL_RE),inNote=String(p.note||"").toUpperCase().match(CALL_RE);
+  if(inName&&(/\d{2,3}\.\d/.test(nm)||/[()]/.test(nm)||nm.toUpperCase()===inName[0]||nm.toUpperCase().startsWith(inName[0]+" ")))return inName[0];
+  return !inName&&inNote?inNote[0]:""}
+function mapLabel(p){const id=mapIdent(p);let nm=String(p.name||p.title||"").trim();
+  if(id&&!p.ident){nm=nm.replace(new RegExp("\\b"+id+"\\b","i"),"").replace(/\b\d{2,4}\.\d{1,4}\s*(MHz)?\s*[+-]?/gi,"")
+    .replace(/\bMHz\b/gi,"").replace(/&/g,"").replace(/\(\s*(repeater)?\s*\)/gi,"").replace(/\s+/g," ").replace(/^[\s,/·-]+|[\s,/·(-]+$/g,"").trim()}
+  return nm&&id?nm+" · "+id:nm||id}
 function mapSet(src,fc){if(!MV.map)return;MV.map.getSource(src).setData(fc);(MV.fc=MV.fc||{})[src]=fc;mapRegroup(src)}
 function mapRegroup(src){const q=MV.map&&MV.map.getSource(src+"-pts");if(q)q.setData(mapSites((MV.fc||{})[src],Math.round(MV.map.getZoom()*2)/2))}
 const MAP_BASE=["terrain","water","streams","rivers","contours","contours_index","counties","rail","trails","tracks","minor-case","minor","local-case","local","main-case","main","aviation","towers","gates","trailheads","poi","peaks","contour-lbl","water-lbl","road-lbl","minor-lbl","track-lbl","main-lbl","poi-lbl","air-lbl","county-lbl","town-lbl","village-lbl"];
@@ -4612,7 +4618,7 @@ async function openMap(want){
     const f=map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:ids})[0]
       ||map.queryRenderedFeatures([[e.point.x-4,e.point.y-4],[e.point.x+4,e.point.y+4]]).find(x=>x.properties&&x.properties.name);
     if(!f)return;const p=f.properties||{};
-    const rows=[["Status",p.status],["Note",p.note],["Kind",p.kind||p.highway||p.place||p.aeroway],["County",p.county],["Near",p.near],["Elevation",p.ele?p.ele+" m":p.elev_ft?p.elev_ft+" ft":""],
+    const rows=[["ID",p.ident],["Status",p.status],["Note",p.note],["Kind",p.kind||p.highway||p.place||p.aeroway],["County",p.county],["Near",p.near],["Elevation",p.ele?p.ele+" m":p.elev_ft?p.elev_ft+" ft":""],
       ["Where",p.source==="approximate"?"approximate (coordinates from the sender or its source; not found on its map)":p.source==="map"?"from the sender's map":p.source==="marked"?"marked by hand on the sender's map":""],
       ["From",p._peer?p._peer+(p._at?" · "+mpAgo(p._at):""):""],["Map",p._title]].filter(r=>r[1]);
     const ll=e.lngLat;

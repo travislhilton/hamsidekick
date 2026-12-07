@@ -344,14 +344,18 @@ class Tools:
               "stations put it on their map by themselves, any GIS or map site opens it. items: each a found id (ref, "
               "e.g. 'm3') with an optional note and status ('closed', 'open', 'staging' ...), OR, only for something "
               "not on the map, ref '' with name + lat + lon the asker or a named source gave (marked approximate). "
+              "The map shows only the name and ident; the rest shows when the place is clicked (owner 2026-12-07). "
+              "name: the place itself ('Water Tower'), never frequencies or call signs. ident: one short identifier "
+              "shown beside the name ('W9XYZ' for a repeater's call sign, 'SR-30' for a road), or ''. "
               "note: what the asker wants to see when they click it, e.g. for a repeater its output frequency, "
               "offset and tone ('146.720 MHz, -0.600 offset, tone 103.5 Hz') and the source. title: what the map "
               "shows, with the date for anything that changes.",
               {"title": {"type": "string"},
                "items": {"type": "array", "items": {"type": "object", "properties": {
                    "ref": {"type": "string"}, "name": {"type": "string"}, "lat": {"type": "number"},
-                   "lon": {"type": "number"}, "note": {"type": "string"}, "status": {"type": "string"}},
-                   "required": ["ref", "name", "lat", "lon", "note", "status"], "additionalProperties": False}}},
+                   "lon": {"type": "number"}, "ident": {"type": "string"}, "note": {"type": "string"},
+                   "status": {"type": "string"}},
+                   "required": ["ref", "name", "lat", "lon", "ident", "note", "status"], "additionalProperties": False}}},
               ["title", "items"]),
             S("leave_message", "Take a note for the station's control operator (the only message you may take).",
               {"text": {"type": "string"}}, ["text"]),
@@ -771,9 +775,10 @@ class Tools:
         for it in items or []:
             ref = str(it.get("ref") or "").strip()
             note, status = str(it.get("note") or "")[:200], str(it.get("status") or "")[:30]
+            ident = " ".join(str(it.get("ident") or "").split())[:24]
             if ref and ref in found:
                 e_ = found[ref]
-                x = {"name": e_["name"], "kind": e_["kind"], "note": note, "status": status, "source": "map",
+                x = {"name": e_["name"], "ident": ident, "kind": e_["kind"], "note": note, "status": status, "source": "map",
                      "county": e_.get("county", ""), "near": e_.get("near", "")}
                 if e_.get("lines"):
                     x["lines"] = e_["lines"]
@@ -792,7 +797,7 @@ class Tools:
                 if lat is None or not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
                     skipped.append(nm + (f" ({ref} is not a find_on_map id)" if ref else " (no lat, lon)"))
                     continue
-                its.append({"name": nm, "kind": "place", "note": note, "status": status, "source": "approximate",
+                its.append({"name": nm, "ident": ident, "kind": "place", "note": note, "status": status, "source": "approximate",
                             "point": [lon, lat]})
         if not its:
             return ("nothing to put on the map: " + ("; ".join(skipped) + ". " if skipped else "")

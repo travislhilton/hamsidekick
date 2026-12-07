@@ -648,9 +648,11 @@ def test_the_map_window_can_mark_draw_and_send():
         assert needle in page
 
 
-def test_a_shared_label_lists_a_place_once_and_stays_short():
-    """Owner 2026-12-07 (screenshot): four repeater maps on screen made one shared label a dozen places with notes,
-    a column of text down the middle of the map. Run the page's own mapSites in node."""
+def test_a_map_label_is_the_name_and_one_identifier():
+    """Owner 2026-12-07: "just display the name and possibly a significant identifier on the map, let all of the
+    additional detail be displayed when the object is clicked on ... the location name (e.g. Water Tower) and the call
+    sign (e.g. W9XYZ)". Earlier the same day four repeater maps made one label a column of notes down the map.
+    Runs the page's own mapSites in node."""
     import json
     import shutil
     import subprocess
@@ -661,21 +663,35 @@ def test_a_shared_label_lists_a_place_once_and_stays_short():
     i = page.index("function mapSites(fc,zoom)")
     src = page[i:page.index("function mapSet(", i)]
 
-    def pt(name, note, dx=0.0):
+    def pt(props, dx=0.0):
         return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-89.6437 + dx, 39.8017]},
-                "properties": {"name": name, "note": note}}
-    feats = [pt("W9XYZ 146.940", "W9XYZ 146.940 MHz -0.600 MHz 103.5 Hz tone, water tower"),      # one repeater,
-             pt("Water tower W9XYZ 146.940 MHz", "146.940 MHz, -0.600 offset, tone 103.5 (W9XYZ)", 0.001),  # 3 maps
-             pt("Springfield tower (W9XYZ 146.940-)", "", 0.002),
-             pt("K7ABC 444.100", "K7ABC 444.100 MHz +5 MHz 88.5 Hz tone", 0.001)]
-    feats += [pt(f"Node {n}", "mesh node; 910.525 MHz", 0.001 * n) for n in range(8)]
-    js = src + f"\nconst o=mapSites({json.dumps({'type': 'FeatureCollection', 'features': feats})},10);" \
-               "console.log(JSON.stringify(o.features.map(f=>f.properties)))"
-    out = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
+                "properties": props}
+    feats = [pt({"name": "Water Tower", "ident": "W9XYZ", "note": "146.940 MHz, -0.600 offset, tone 103.5 Hz"}),
+             pt({"name": "Water Tower W9XYZ 146.940 MHz", "note": "146.940 MHz, -0.600 offset"}, 0.001),  # older files
+             pt({"name": "Springfield tower (W9XYZ 146.940-)"}, 0.002),
+             pt({"name": "Fire station (K7ABC repeater)", "note": "444.100 MHz +5 MHz 88.5 Hz"}, 0.001),
+             pt({"name": "Mesh node 3", "note": "910.525 MHz"}, 0.001)]
+    feats += [pt({"name": f"Node {n}", "note": "mesh node; 910.525 MHz"}, 0.001 * n) for n in range(6)]
+
+    def run(fc, js):
+        return json.loads(subprocess.run([node, "-e", src + f"\nconst fc={json.dumps(fc)};console.log(JSON.stringify({js}))"],
+                                         capture_output=True, text=True, check=True).stdout)
+    labels = run({"features": feats}, "fc.features.map(f=>mapLabel(f.properties))")
+    assert labels[:4] == ["Water Tower · W9XYZ", "Water Tower · W9XYZ", "Springfield tower · W9XYZ",
+                          "Fire station · K7ABC"]
+    assert labels[4] == "Mesh node 3"                                    # no call sign: the name alone
+    out = run({"type": "FeatureCollection", "features": feats}, "mapSites(fc,10).features.map(f=>f.properties.label)")
     assert len(out) == 1
-    lab = out[0]["label"].split("\n")
-    assert sum("W9XYZ" in x for x in lab) == 1                         # three maps' copies of one repeater: once
-    assert len(lab) == 6 and lab[-1] == "+5 more: zoom in or click"   # names only, at most 5, then how many more
-    small = json.loads(subprocess.run([node, "-e", src + f"\nconsole.log(JSON.stringify(mapSites({json.dumps({'type': 'FeatureCollection', 'features': feats[:4]})},10).features[0].properties))"],
-                                      capture_output=True, text=True, check=True).stdout)
-    assert "103.5 Hz tone" in small["label"] and "88.5 Hz tone" in small["label"]   # a small group keeps the notes
+    lab = out[0].split("\n")
+    assert sum("W9XYZ" in x for x in lab) == 1                          # one call sign at a spot: one line
+    assert not any("MHz" in x or "tone" in x for x in lab)              # details only in the click pop-up
+    assert len(lab) == 6 and lab[-1] == "+4 more: zoom in or click"
+    assert '["ID",p.ident]' in page
+
+
+def test_a_map_file_keeps_each_places_identifier():
+    import json
+    data, _ = M.feature_collection([{"name": "Water Tower", "ident": "W9XYZ", "kind": "place", "note": "146.940 MHz",
+                                     "source": "approximate", "point": [-89.6437, 39.8017]}], "Repeaters", "W9XYZ-15")
+    p = json.loads(data)["features"][0]["properties"]
+    assert p["name"] == "Water Tower" and p["ident"] == "W9XYZ" and p["note"] == "146.940 MHz"
