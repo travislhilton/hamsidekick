@@ -69,6 +69,8 @@ Two more header lines (ignored by a program that does not know them):
 
 The asker keeps the link open until every question it sent in that link has its own answer (an answer names its question with `RE`; one that does not answers the oldest), up to about 2½ minutes, and never lets a link go while a file is still arriving (2026-12-07: two questions in one link, the first answer closed it, and the second answer and a map file were lost).
 
+A message is given up after 3 calls nobody answered. No call is made while VARA reports no sound card, and a call VARA drops within 3 s (it never went on the air: VARA restarting, no sound card yet) is not counted, except that every 10 such drops count as one (2026-12-07: two such drops spent two of a message's three tries).
+
 An AI station only answers: it never opens a link. An answer not ready when the link closes is kept (6 hours) and
 sent on the asker's next link to it. Its first message in a session says it is an automated assistant and names the
 control operator; it gives its call every 10 minutes. See [EINSTEIN.md](EINSTEIN.md).

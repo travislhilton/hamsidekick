@@ -135,6 +135,7 @@ def test_one_message_to_two_stations_goes_link_by_link(tmp_path):
     _drop(m, v)
     m.chan.tick()
     assert v.calls[-1] == ("connect", "N0CALL", [])
+    clk.t += 30                                                            # VARA calls a while, then gives up
     v.st.update(session="idle", peer=None)
     m._event("disconnected", {"peer": "N0CALL", "why": "no answer"})       # never answered
     it = m.chan.view()["threads"]["N0CALL"][0]
@@ -142,6 +143,7 @@ def test_one_message_to_two_stations_goes_link_by_link(tmp_path):
     for _ in range(2):
         clk.t += 400
         m.chan.tick()
+        clk.t += 30
         v.st.update(session="idle", peer=None)
         m._event("disconnected", {"peer": "N0CALL"})
     it = m.chan.view()["threads"]["N0CALL"][0]
@@ -806,3 +808,29 @@ def test_an_ai_link_stays_open_until_every_question_is_answered(tmp_path):
     v.st["receiving"] = None
     m.chan.tick()
     assert v.calls[-1] == ("disconnect",)                                 # all answered, nothing arriving: let it go
+
+
+def test_a_call_vara_drops_at_once_is_not_a_try(tmp_path):
+    """On the air 2026-12-07: VARA had lost its sound card, then restarted; it dropped two calls the second they were
+    made, and those two spent two of the message's three tries. A call never goes out without a sound card."""
+    st, m, v, clk = _chan(tmp_path)
+    v.st["soundcard_ok"] = False
+    m.act("csend", {"to": "K7ABC", "text": "Which roads are closed?"})
+    m.chan.tick()
+    assert not any(c[0] == "connect" for c in v.calls)                   # no sound card: no call
+    v.st["soundcard_ok"] = True
+    for _ in range(2):                                                    # VARA drops it at once, twice
+        clk.t += 60
+        v.calls.clear()
+        m.chan.tick()
+        assert v.calls and v.calls[0][0] == "connect"
+        v.st.update(session="idle", peer=None)
+        m._event("disconnected", {"peer": "K7ABC", "why": "disconnected"})
+    it = m.chan.view()["threads"]["K7ABC"][-1]
+    assert it["status"] == "queued" and not it.get("tries")
+    clk.t += 60
+    m.chan.tick()
+    clk.t += 30                                                           # a real call that nobody answers
+    v.st.update(session="idle", peer=None)
+    m._event("disconnected", {"peer": "K7ABC", "why": "disconnected"})
+    assert m.chan.view()["threads"]["K7ABC"][-1]["tries"] == 1

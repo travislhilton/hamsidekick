@@ -118,6 +118,8 @@ def estimate_s(speed: dict | None, size: int) -> float | None:
 
 EINSTEIN_IDLE_S = 120          # Einstein lets a link go after this long with nothing said (the asker opened it): others
 #                                may be waiting for it (it serves one station at a time); what was said is kept an hour
+REFUSED_PER_TRY = 10           # ... but every 10 such drops count as one try
+REFUSED_S = 3                  # a call VARA drops within this long never went on the air: not a try
 AI_WAIT_S = 150                # the asker keeps its link open this long for an AI station's answer
 
 
@@ -153,6 +155,7 @@ class Channel:
         self.opened = None             # the station we linked to (we close that link when it goes quiet)
         self.connect_at = None
         self.activity_at = 0.0
+        self.refused = {}                                # calls VARA dropped at once, per station
         self.orphan_at = None          # when a link nobody here saw start was first noticed
         self.seq_map: dict[tuple, str] = {}      # (peer, "chat"|"file", seq) -> message id
         self.backoff: dict[str, float] = {}
@@ -641,6 +644,7 @@ class Channel:
                     d["roster"][peer]["setup_s"] = round(self.clock() - self.connect_at + 3, 1)
                 self.activity_at = self.clock()
                 self.backoff.pop(peer or "", None)
+                self.refused.pop(peer or "", None)
             elif name == "sn" and peer:
                 self._heard(d, peer, "link", sn=data.get("sn"), sn_at=self.clock(), sn_from="link")
             elif name == "report" and peer:                      # how that station receives us (vara.py RPT)
@@ -774,7 +778,16 @@ class Channel:
                     elif it["dir"] == "out" and it["status"] == "sending" and it["kind"] == "test":
                         it.update(status="failed", why="the link closed before the test finished")
                 if gone and gone == self.opened and not self.linked:
-                    self._connecting_failed(d, gone)             # our call was never answered
+                    if self.connect_at and self.clock() - self.connect_at < REFUSED_S:
+                        # VARA dropped the call at once (no sound card yet, mid-restart): nothing went on the air, so
+                        # it is not a try; on the air 2026-12-07 two such drops spent two of a message's three tries
+                        self.refused[gone] = self.refused.get(gone, 0) + 1
+                        if self.refused[gone] % REFUSED_PER_TRY:
+                            self.backoff[gone] = self.clock() + BACKOFF_S
+                        else:                                    # ... but VARA refusing for good still ends it
+                            self._connecting_failed(d, gone)
+                    else:
+                        self._connecting_failed(d, gone)         # our call was never answered
                 if self._is_einstein(self.local) and gone:
                     try:
                         self.m.einstein().on_disconnected(self.m.rid, gone)
@@ -906,6 +919,8 @@ class Channel:
                     self._einstein_announce(d, v, s, now)        # you left: Einstein may still announce itself
                 return                                           # you left, or someone is on the frequency
             nxt = self._next(d, now)
+            if nxt and s.get("soundcard_ok") is False:
+                return                                           # VARA has no sound card: a call could not go out
             if nxt:
                 try:
                     v.connect(nxt, (d["roster"].get(nxt) or {}).get("via") or ())
