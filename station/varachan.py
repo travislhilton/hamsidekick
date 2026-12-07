@@ -20,6 +20,18 @@ What VARA can and cannot do decides the design:
   messages pause the moment you leave and resume when you are back. Queued messages go only because you pressed
   Send. Keep-alives are at least 5 minutes apart.
 
+* Who is here? (owner 2026-12-06: "we need the ability for a station that connects to ask who else is on the
+  frequency"). A newcomer would otherwise learn of the others only from their next keep-alive, up to 15 minutes
+  later. Nothing can carry a question without a link (a CQ frame is a call and nothing else), so the question is in
+  the timing: an announcement from a station that was not "here" (new, or back after going quiet), or one that comes
+  less than ASK_GAP_S after that station's previous announcement (keep-alives are at least 5 minutes apart, so a
+  quicker one is a question), is answered by every station on the channel with its own announcement. Each answers in
+  its own slot (by its call) after ANSWER_FIRST_S, waits while the frequency is busy, gives up after ANSWER_GIVEUP_S,
+  and does not answer when it announced after the question anyway; several questions at once get one answer. The
+  asker's "Who's here?" (and joining) sends its announcement, and a second one ASK_SECOND_S later when the first alone
+  would not read as a question. Answers follow the transmit rules of every announcement: the operator's call only
+  with the operator at a dashboard, the assistant's own call only where its announcements are allowed (97.221).
+
 State (roster, threads, settings) is kept in the modem's folder as channel.json.
 """
 from __future__ import annotations
@@ -41,6 +53,13 @@ MIN_QUIET_S = 5                    # with others waiting, a link is let go after
 CONNECT_TIMEOUT_S = 150
 TRIES = 3
 BACKOFF_S = 30
+ASK_GAP_S = 4 * 60                 # an announcement this soon after the same station's last one is "who is here?"
+ASK_SECOND_S = {"fm": 6, "hf": 10}  # the asker's second frame, when its first alone would not be a question
+ANSWER_FIRST_S = {"fm": 15, "hf": 25}   # answers start after the asker's second frame
+ANSWER_SLOT_S = {"fm": 6, "hf": 10}     # one CQ frame and a gap
+ANSWER_SLOTS = 8
+ANSWER_GIVEUP_S = 180              # a frequency busy this long: the question has been overtaken
+ANSWER_AGAIN_S = 120               # the same station asking again this soon is not answered twice
 KEEP = 300                         # messages kept per station
 # Owner 2026-11-30: "we don't need Quick message for how copy or S/N. They are automated now" (each station tells the
 # other how it receives it on every link, and the list shows it). The defaults that asked and answered are taken out
@@ -141,6 +160,9 @@ class Channel:
         self.last_peer = None
         self.dirty = False
         self.local = None              # our call on the link now (the operator's, or Einstein's: station/einstein.py)
+        self.answer = None             # a "who is here?" heard and not yet answered: {due, until, asked_at, by}
+        self.answered: dict[str, float] = {}     # asker -> when we last answered it
+        self.second_at = None          # our own question's second frame is due
 
     # ----- storage -----
     def _path(self) -> Path:
@@ -248,7 +270,7 @@ class Channel:
             d = self.load()
             d["on"] = True
             self.save(d)
-        self.announce()
+        self.announce(ask=True)                  # joining asks who is here
         return self.view()
 
     def leave(self) -> dict:
@@ -265,16 +287,106 @@ class Channel:
                 pass
         return self.view()
 
-    def announce(self):
+    def announce(self, ask: bool = False):
+        """One announcement. ask=True ("Who's here?", and joining): the stations on the channel answer with theirs; when
+        this frame alone would not read as a question (our last one was ASK_GAP_S or more ago, yet recent enough that
+        the others still count us as here), a second follows ASK_SECOND_S later (tick)."""
         v = self._vara()
         s = v.state()
         if s.get("session") != "idle":
             raise ValueError("in a link now: the keep-alive goes when it ends")
+        with self.lock:
+            prev = self.load().get("last_announce") or 0
         v.cq(self.load().get("announce_via") or ())
+        now = self.clock()
         with self.lock:
             d = self.load()
-            d["last_announce"] = self.clock()
+            d["last_announce"] = now
+            if ask:
+                d["asked_at"] = now
+                # a second frame only when the others may still count us as here (then one frame alone reads as a
+                # keep-alive); from a station new to them, or back after going quiet, the first is the question
+                gap = now - prev
+                self.second_at = (now + ASK_SECOND_S[self._kind()]
+                                  if ASK_GAP_S <= gap <= d["every_min"] * 60 + GRACE_S else None)
             self.save(d)
+
+    def ask(self) -> dict:
+        """The operator's "Who's here?"."""
+        self.announce(ask=True)
+        return self.view()
+
+    def _kind(self) -> str:
+        return "hf" if self.m.cfg().get("kind") == "hf" else "fm"
+
+    def _slot_s(self) -> float:
+        """When this station answers a question, after hearing it: its own slot, so that several answers do not all
+        key up at once (a stable pick by call: the same station always takes the same slot)."""
+        import zlib
+        k = self._kind()
+        n = zlib.crc32(str(self.m.call() or "").upper().encode()) % ANSWER_SLOTS
+        return ANSWER_FIRST_S[k] + n * ANSWER_SLOT_S[k]
+
+    def _question(self, d: dict, call: str, now: float):
+        """An announcement from `call` was just heard (before the roster is updated): is it "who is here?"; if so,
+        line up our answer."""
+        call = (call or "").upper()
+        mine = {str(self.m.call() or "").upper()}
+        try:
+            e = self.m.einstein()
+            if e is not None:
+                mine.add(str(e.call(self.m.rid) or "").upper())
+        except Exception:  # noqa: BLE001
+            pass
+        if not call or call in mine:
+            return
+        r = d["roster"].get(call)
+        new = r is None or not r.get("heard_at") or self.presence(r, d["every_min"], now) != "here"
+        quick = bool(r and r.get("ann_at") and now - r["ann_at"] < ASK_GAP_S)
+        if not (new or quick):
+            return                                       # a keep-alive
+        if now - self.answered.get(call, -1e9) < ANSWER_AGAIN_S:
+            return
+        if self.answer:                                  # one answer covers every question waiting for it
+            self.answer["by"].append(call)
+            return
+        self.answer = {"due": now + self._slot_s(), "until": now + ANSWER_GIVEUP_S, "asked_at": now, "by": [call]}
+
+    def _answer(self, d: dict, v, s: dict, now: float, ok: bool) -> bool:
+        """Answer a "who is here?" with our announcement when its slot comes and the frequency is clear. True when a
+        frame went out."""
+        a = self.answer
+        if not a or now < a["due"]:
+            return False
+        if now > a["until"]:
+            self.answer = None                           # the frequency stayed busy: overtaken
+            return False
+        if s.get("session") != "idle" or s.get("busy"):
+            a["due"] = now + ANSWER_SLOT_S[self._kind()]     # someone is sending: the next slot
+            return False
+        sent = False
+        if ok and d["on"]:
+            if (d.get("last_announce") or 0) <= a["asked_at"]:  # not if we announced since the question anyway
+                try:
+                    self.announce()
+                    sent = True
+                except Exception:  # noqa: BLE001
+                    pass
+        else:                                            # you are away: the assistant answers at its own call, if it
+            e = self.m.einstein()                        # may announce here (97.221)
+            try:
+                if (e is not None and e.answering(self.m.rid) and e.rules(self.m.rid)["announce"][0]
+                        and (d.get("e_last_announce") or 0) <= a["asked_at"]):
+                    v.cq(d.get("announce_via") or (), call=e.call(self.m.rid))
+                    d["e_last_announce"] = now
+                    self.save(d)
+                    sent = True
+            except Exception:  # noqa: BLE001
+                pass
+        for c in a["by"]:
+            self.answered[c] = now
+        self.answer = None
+        return sent
 
     def settings(self, body: dict) -> dict:
         with self.lock:
@@ -489,7 +601,8 @@ class Channel:
             peer = (data.get("peer") or (v.state().get("peer") if v else None) or self.last_peer or "").upper() or None
             changed = True
             if name == "cq_heard":
-                self._heard(d, data.get("call"), "announce")
+                self._question(d, data.get("call"), self.clock())
+                self._heard(d, data.get("call"), "announce", ann_at=self.clock())
                 r = d["roster"].get((data.get("call") or "").upper())
                 back = [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
                 if r is not None:                                # the way its announcement came is the way back to it
@@ -761,6 +874,15 @@ class Channel:
                         self._connecting_failed(d, self.opened)
                     self.opened, self.connect_at = None, None
                     self.save(d)
+                return
+            if self._answer(d, v, s, now, ok):                  # "who is here?": our answer
+                return
+            if self.second_at and now >= self.second_at and not s.get("busy") and ok and d["on"]:
+                self.second_at = None                            # our question's second frame
+                try:
+                    self.announce()
+                except Exception:  # noqa: BLE001
+                    pass
                 return
             if not ok or s.get("busy"):
                 if not s.get("busy"):
@@ -1058,7 +1180,13 @@ class Channel:
         if d["on"]:
             nxt = max(0, round((d.get("last_announce") or 0) + d["every_min"] * 60 - now))
         op = (getattr(self.m.st, "_saved", lambda: {})() or {}).get("operator") or {}
-        return {"on": d["on"], "every_min": d["every_min"], "next_announce_s": nxt, "presets": d["presets"],
+        asked = d.get("asked_at")
+        ask = None
+        if asked and now - asked < 30 * 60:              # "Who's here?": who answered since (heard after the question)
+            ask = {"at": asked, "open_s": max(0, round(asked + ANSWER_FIRST_S[self._kind()] + ANSWER_SLOTS
+                                                       * ANSWER_SLOT_S[self._kind()] - now)),
+                   "answered": sorted(c for c, r in d["roster"].items() if (r.get("ann_at") or 0) > asked)}
+        return {"on": d["on"], "every_min": d["every_min"], "next_announce_s": nxt, "presets": d["presets"], "ask": ask,
                 "asks": d.get("asks") or [], "asks_max": ASKS_MAX, "share_loc": d.get("share_loc", True),
                 "pinned": d.get("pinned"), "roster": roster, "announce_via": d.get("announce_via") or [],
                 "testing": s.get("testing"), "bitrate": s.get("bitrate"),

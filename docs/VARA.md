@@ -113,6 +113,18 @@ facts; it adds nothing to the framing above.
 * **Joining** sends one CQ frame (the announcement) and turns listening on; while joined, another CQ frame goes every
   *n* minutes (default 10 on VARA FM, 15 on VARA HF; 5 to 60): the keep-alive. Only while the operator is at the
   station with the radio's transmit switch on; it waits for the frequency to be clear and for no link to be up.
+* **Who's here?** (2026-12-06): a station that has just joined would otherwise learn of the others only from their
+  next keep-alive. No frame can carry a question without a link, so the question is in the timing: a CQ frame from a
+  station that was not *here* (new, or back after going quiet), or one less than 4 minutes after that station's
+  previous CQ frame (keep-alives are at least 5 minutes apart), is answered by every HAM Sidekick station on the
+  channel with its own CQ frame. Each answers in its own slot (by its call: FM 15-57 s after the question, 6 s apart;
+  HF 25-95 s, 10 s apart), waits while the frequency is busy (`BUSY ON`), gives up after 3 minutes, does not answer
+  when it announced after the question anyway, and answers the same station at most once in 2 minutes; questions
+  that arrive together get one answer. Joining asks, and so does the **Who's here?** button; when the asker's last
+  CQ frame was 4 minutes or more ago but recent enough that the others still count it as here, a second CQ frame
+  follows 6 s later (HF 10 s) so that the pair reads as a question. Answers follow the rules of every announcement:
+  the operator's call only with the operator at a dashboard; with the operator away, only the assistant's own call
+  where its announcements are allowed. Stations on an older build do not answer; they show at their next keep-alive.
 * **Presence**: every CQ frame heard, and every link with a station, marks it *here*. Not heard for one interval plus
   3 minutes: *quiet* (grey). After three intervals: *gone*. A station leaving sends nothing (no frame says so), so it
   greys out.

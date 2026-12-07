@@ -628,3 +628,138 @@ def test_a_reply_names_the_message_it_answers_at_both_stations(tmp_path):
     m._event("chat", {"peer": "K7ABC", "text": long, "seq": 4})
     m.act("csend", {"to": ["K7ABC"], "text": "ok", "re": m.chan.view()["threads"]["K7ABC"][-1]["id"]})
     assert m.chan.view()["threads"]["K7ABC"][-1]["re"]["text"] == "x" * 70 + "…"
+
+
+# ----- "Who's here?" (owner 2026-12-06: "we need the ability for a station that connects to ask who else is on the
+# frequency") -----
+from station import varachan as vc  # noqa: E402
+
+
+def _cqs(v):
+    return len([c for c in v.calls if c == ("cq",)])
+
+
+def _joined(tmp_path):
+    st, m, v, clk = _chan(tmp_path)
+    m.act("join", {})
+    clk.t += 1000                                    # long past our own join: nothing of ours is pending
+    m.chan.tick()
+    m.chan.answer, m.chan.second_at = None, None
+    return st, m, v, clk
+
+
+def test_a_newcomer_is_answered_in_our_slot_once(tmp_path):
+    st, m, v, clk = _joined(tmp_path)
+    n = _cqs(v)
+    m._event("cq_heard", {"call": "K7ABC"})          # new to us: that is "who is here?"
+    slot = m.chan._slot_s()
+    assert vc.ANSWER_FIRST_S["fm"] <= slot <= vc.ANSWER_FIRST_S["fm"] + (vc.ANSWER_SLOTS - 1) * vc.ANSWER_SLOT_S["fm"]
+    m.chan.tick()
+    assert _cqs(v) == n                              # not at once: in our slot
+    clk.t += slot
+    m.chan.tick()
+    assert _cqs(v) == n + 1                          # our answer
+    clk.t += 1
+    m.chan.tick()
+    assert _cqs(v) == n + 1                          # once
+    clk.t += 600                                     # its keep-alive 10 min later is not a question
+    m._event("cq_heard", {"call": "K7ABC"})
+    clk.t += 200
+    m.chan.tick()
+    assert m.chan.answer is None
+
+
+def test_a_quick_second_announcement_is_a_question(tmp_path):
+    st, m, v, clk = _joined(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC"})
+    m.chan.answer = None                             # (its first was answered long ago)
+    m.chan.answered.clear()
+    clk.t += 400                                     # here, keep-alive spacing: not a question
+    m._event("cq_heard", {"call": "K7ABC"})
+    assert m.chan.answer is None
+    clk.t += 30                                      # 30 s after its last one: "who is here?"
+    m._event("cq_heard", {"call": "K7ABC"})
+    assert m.chan.answer and m.chan.answer["by"] == ["K7ABC"]
+
+
+def test_no_answer_when_we_announced_since_the_question_or_were_asked_just_now(tmp_path):
+    st, m, v, clk = _joined(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC"})
+    clk.t += 2
+    m.chan.announce()                                # our keep-alive went anyway: that is the answer
+    n = _cqs(v)
+    clk.t += 60
+    m.chan.tick()
+    assert _cqs(v) == n and m.chan.answer is None
+    clk.t += 30                                      # asked again within ANSWER_AGAIN_S: not answered twice
+    m._event("cq_heard", {"call": "K7ABC"})
+    assert m.chan.answer is None
+
+
+def test_several_questions_get_one_answer(tmp_path):
+    st, m, v, clk = _joined(tmp_path)
+    n = _cqs(v)
+    m._event("cq_heard", {"call": "K7ABC"})
+    m._event("cq_heard", {"call": "N0CALL"})
+    assert m.chan.answer["by"] == ["K7ABC", "N0CALL"]
+    clk.t += 100                                     # past every slot (at most 57 s on FM)
+    m.chan.tick()
+    assert _cqs(v) == n + 1
+
+
+def test_a_busy_frequency_moves_the_answer_and_it_is_given_up_after_a_while(tmp_path):
+    st, m, v, clk = _joined(tmp_path)
+    n = _cqs(v)
+    m._event("cq_heard", {"call": "K7ABC"})
+    v.st["busy"] = True
+    for _ in range(40):
+        clk.t += 6
+        m.chan.tick()
+    assert _cqs(v) == n and m.chan.answer is None    # overtaken: given up after ANSWER_GIVEUP_S
+    v.st["busy"] = False
+    m._event("cq_heard", {"call": "N0CALL"})
+    clk.t += m.chan._slot_s()
+    v.st["busy"] = True
+    m.chan.tick()
+    v.st["busy"] = False
+    clk.t += vc.ANSWER_SLOT_S["fm"]
+    m.chan.tick()
+    assert _cqs(v) == n + 1                          # the next slot once the frequency is clear
+
+
+def test_away_nothing_answers_at_the_operators_call(tmp_path):
+    st, m, v, clk = _joined(tmp_path)
+    n = _cqs(v)
+    st.agent.sender.here = False
+    m._event("cq_heard", {"call": "K7ABC"})
+    clk.t += 200
+    m.chan.tick()
+    assert _cqs(v) == n
+
+
+def test_whos_here_asks_with_a_second_frame_only_when_one_would_read_as_a_keep_alive(tmp_path):
+    st, m, v, clk = _joined(tmp_path)                # we announced 1000 s ago: past our keep-alive + grace
+    m.chan.announce()                                # (a keep-alive now)
+    n = _cqs(v)
+    clk.t += 300                                     # 5 min later the others still count us as here
+    m.act("announce", {})                            # Who's here?
+    assert _cqs(v) == n + 1 and m.chan.second_at
+    m.chan.tick()
+    assert _cqs(v) == n + 1
+    clk.t += vc.ASK_SECOND_S["fm"]
+    m.chan.tick()
+    assert _cqs(v) == n + 2 and m.chan.second_at is None    # the second frame makes it a question
+    clk.t += 60
+    m.act("announce", {})                            # a minute later: one frame is already quick enough
+    assert m.chan.second_at is None
+    asked = m.chan.view()["ask"]
+    assert asked["at"] == clk.t and asked["answered"] == [] and asked["open_s"] > 0
+    clk.t += 20
+    m._event("cq_heard", {"call": "K7ABC"})          # an answer
+    assert m.chan.view()["ask"]["answered"] == ["K7ABC"]
+
+
+def test_joining_asks_and_a_long_absence_needs_one_frame(tmp_path):
+    st, m, v, clk = _chan(tmp_path)
+    m.act("join", {})
+    assert m.chan.view()["ask"]["at"] == clk.t and m.chan.second_at is None

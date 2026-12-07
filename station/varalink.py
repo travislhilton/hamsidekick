@@ -553,8 +553,8 @@ class Modem:
                     c.join()
                 elif what == "leave":
                     c.leave()
-                elif what == "announce":
-                    c.announce()
+                elif what == "announce":                  # "Who's here?": the others answer with theirs
+                    c.announce(ask=True)
                 elif what == "csend":
                     data = None
                     if body.get("data") is not None:

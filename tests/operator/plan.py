@@ -89,7 +89,7 @@ PLAN = {
     "vara:modem.3": ("e911c5fb", "unit", 'Modem setup: kind, ports, used for, call with SSID, narrow/wide: tests/test_varalink.py'),
     "vara:modem.4": ("d1437274", "unit", 'Every transmission needs the switch, presence and privileges: tests/test_varalink.py'),
     "vara:join.1": ("dbe4119b", "human", 'Choosing and listening on a real frequency needs a radio (Band plan → Use is walked on the ad hoc card)'),
-    "vara:join.2": ("e587418d", "unit", 'Join announces and keeps alive, and pauses when the operator leaves: tests/test_varachan.py, tests/test_varalink.py'),
+    "vara:join.2": ("df290e55", "unit", 'Join announces, asks who is here (the others answer in their slots) and keeps alive, and pauses when the operator leaves: tests/test_varachan.py, tests/test_varalink.py'),
     "vara:chat.3": ("dc4ab845", "unit", 'One message to several stations, link by link; presets: tests/test_varachan.py; the Focus view: tests/test_einstein.py'),
     "vara:chat.4": ("ea0a956c", "unit", 'Waiting, sent, delivered; a link we opened closes when quiet unless kept open: tests/test_varachan.py'),
     "vara:chat.5": ("c8e83176", "unit", 'Received files open or show in their folder only on the station PC; ad hoc install: tests/test_varalink.py'),
