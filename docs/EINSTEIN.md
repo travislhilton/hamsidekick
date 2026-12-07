@@ -143,10 +143,12 @@ you can be its control operator only over a network link to its dashboard (**My 
 field station with no internet does not have.
 
 **One assistant, one Einstein.** The assistant answers at its own call always, and at the operator's call while the
-operator is away; it is the same assistant at both. The list shows it once: the row at its own call is the 🤖 Einstein,
-and the operator's row stays the operator's, with a small "🤖 answers when away" note. (Whether the operator is away
-is only as fresh as the last link, so the list does not depend on it.) Only when the assistant's own call is not on
-the list is the operator's row marked as the Einstein.
+operator is away (only when *While I am away, Einstein also answers calls to …* is ticked; it is off unless you tick
+it). The list shows it once: the row at its own call is the 🤖 Einstein and says whose it is (*W9XYZ-14 🤖 Einstein ·
+at W9XYZ-7*). The operator's row stays a plain operator's row, with no 🤖 (owner 2026-12-07), except a small "🤖 answers
+when away" note when the operator's call is answered by the assistant while the operator is away. (Whether the
+operator is away is only as fresh as the last link, so the list does not depend on it.) Only when the assistant's own
+call is not on the list is the operator's row marked as the Einstein.
 
 With its operator away a station announces only the assistant's call (the operator's own keep-alives need the
 operator). Its own row does not fade for that: it stays listed for as long as its assistant is heard, and says
