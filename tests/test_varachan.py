@@ -834,3 +834,25 @@ def test_a_call_vara_drops_at_once_is_not_a_try(tmp_path):
     v.st.update(session="idle", peer=None)
     m._event("disconnected", {"peer": "K7ABC", "why": "disconnected"})
     assert m.chan.view()["threads"]["K7ABC"][-1]["tries"] == 1
+
+
+def test_an_ai_answer_is_awaited_from_when_the_question_went_out(tmp_path):
+    """On the air 2026-12-07: a question queued 40 minutes before its link (the asker's modem had no sound card) was
+    counted as long overdue, and the link was let go 3 s before the answer and its map file went out."""
+    st, m, v, clk = _chan(tmp_path)
+    v.st["soundcard_ok"] = False
+    m.act("csend", {"to": "K7ABC", "text": "Which roads are closed? Send a map file too."})
+    clk.t += 2400                                                        # 40 minutes with no sound card
+    m.chan.tick()
+    assert not any(c[0] == "connect" for c in v.calls)
+    v.st["soundcard_ok"] = True
+    m.chan.tick()
+    assert v.calls[-1] == ("connect", "K7ABC", [])
+    _link(m, v, "K7ABC")
+    m._event("handshake", {"peer": "K7ABC", "caps": ["+AI", "+OF=W9XYZ", "+NAME=Einstein"]})
+    m.chan.tick()
+    m._event("buffer", {"bytes": 0})
+    for _ in range(5):                                                   # the AI station searches for 50 s
+        clk.t += 10
+        m.chan.tick()
+    assert ("disconnect",) not in v.calls

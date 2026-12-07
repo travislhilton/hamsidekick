@@ -1147,12 +1147,17 @@ class Channel:
         # went in one link, the first answer closed it, and the second answer and its map file were lost in the
         # other modem's buffer. An answer names its question (RE); one without a name answers the oldest open one.
         th = d["threads"].get(peer, [])
-        qs = [it for it in th if it["dir"] == "out" and it.get("kind") == "chat" and now - it["at"] < AI_WAIT_S]
+        # timed from when a question went OUT (link_at), not when it was queued: on the air 2026-12-07 a question
+        # queued 40 min before its link counted as long overdue, and the link closed 3 s before the answer and its map
+        sent = lambda it: it.get("link_at") or it["at"]  # noqa: E731
+        qs = [it for it in th if it["dir"] == "out" and it.get("kind") == "chat" and it["status"] in ("sent", "delivered")
+              and now - sent(it) < AI_WAIT_S]
         if not qs:
             return False
+        qs.sort(key=sent)
         open_ = [q["id"] for q in qs]
         for it in th:
-            if it["dir"] != "in" or it.get("kind") != "chat" or it["at"] < qs[0]["at"]:
+            if it["dir"] != "in" or it.get("kind") != "chat" or it["at"] < sent(qs[0]):
                 continue
             rid = (it.get("re") or {}).get("id")
             if rid in open_:
