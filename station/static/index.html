@@ -4515,7 +4515,26 @@ function recLayers(src,color){const ap=["==",["get","source"],"approximate"];
     {id:src+"-line",type:"line",source:src,filter:["all",["!=",["geometry-type"],"Point"],["!",ap]],layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":color,"line-width":5}},
     {id:src+"-dash",type:"line",source:src,filter:["all",["!=",["geometry-type"],"Point"],ap],paint:{"line-color":color,"line-width":4,"line-dasharray":[2,1.5]}},
     {id:src+"-pt",type:"circle",source:src,filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":8,"circle-color":["case",ap,"rgba(255,255,255,0.85)",color===MC.rec?MC.pt:color],"circle-stroke-color":["case",ap,color,"#fff"],"circle-stroke-width":["case",ap,3,2.5]}},
-    {id:src+"-lbl",type:"symbol",source:src,layout:{"text-field":["step",["zoom"],["format",["coalesce",["get","name"],["get","title"],""],{}],9,["format",["coalesce",["get","name"],["get","title"],""],{},["case",["has","note"],["concat","\n",["slice",["to-string",["get","note"]],0,48]],""],{"font-scale":0.82,"text-font":["literal",["Noto Sans Regular"]]}]],"text-font":["Noto Sans Bold"],"text-size":13,"text-offset":[0,1.3],"text-anchor":"top","text-max-width":16,"symbol-placement":"point"},paint:{"text-color":color,"text-halo-color":"#fff","text-halo-width":2}}]}   // owner 2026-12-07: a repeater's frequency and offset (its note) under its name
+    {id:src+"-lbl",type:"symbol",source:src,filter:["!=",["geometry-type"],"Point"],layout:{"text-field":["coalesce",["get","name"],["get","title"],""],"text-font":["Noto Sans Bold"],"text-size":13,"text-offset":[0,1.3],"text-anchor":"top","symbol-placement":"point"},paint:{"text-color":color,"text-halo-color":"#fff","text-halo-width":2}},
+    // owner 2026-12-07: "All of the repeaters should have frequency, offsets and tones. Only some of them do": labels
+    // that overlapped were dropped (two repeaters on one site, close neighbours) and notes were cut. Points at one
+    // site share ONE label (each name with its note); a label that collides tries the other sides of its point.
+    {id:src+"-plbl",type:"symbol",source:src+"-pts",layout:{"text-field":["step",["zoom"],["get","short"],9,["get","label"]],"text-font":["Noto Sans Bold"],"text-size":12.5,
+      "text-variable-anchor":["top","bottom","right","left","top-right","top-left","bottom-right","bottom-left"],"text-radial-offset":1.1,"text-justify":"auto","text-max-width":18,"text-padding":1},
+      paint:{"text-color":color,"text-halo-color":"#fff","text-halo-width":2}}]}
+// one label per group of received points too close to label apart at this zoom (about 60 px; one site always one
+// group), each name with its note under it: every place's text stays on screen, and they part as you zoom in
+function mapSites(fc,zoom){const gs=[],R=60*156543.03/Math.pow(2,zoom==null?12:zoom);   // metres per 60 px (x cos lat below)
+  for(const f of (fc&&fc.features)||[]){if(!f.geometry||f.geometry.type!=="Point")continue;const c=f.geometry.coordinates,r=Math.max(10,R*Math.cos(c[1]*Math.PI/180));
+    const d=g=>Math.hypot((g.c[0]-c[0])*111320*Math.cos(c[1]*Math.PI/180),(g.c[1]-c[1])*110540);
+    const g=gs.filter(g=>d(g)<=r).sort((a,b)=>d(a)-d(b))[0];                // the nearest label, not the first in range
+    if(g)g.items.push(f.properties||{});else gs.push({c,items:[f.properties||{}]})}
+  const nm=p=>String(p.name||p.title||"").trim(),nt=p=>String(p.note||"").trim().slice(0,110);
+  return {type:"FeatureCollection",features:gs.map(g=>({type:"Feature",geometry:{type:"Point",coordinates:g.c},properties:{
+    short:g.items.map(nm).filter(Boolean).join("\n"),
+    label:g.items.map(p=>nm(p)+(nt(p)?"\n"+nt(p):"")).filter(Boolean).join("\n")}}))}}
+function mapSet(src,fc){if(!MV.map)return;MV.map.getSource(src).setData(fc);(MV.fc=MV.fc||{})[src]=fc;mapRegroup(src)}
+function mapRegroup(src){const q=MV.map&&MV.map.getSource(src+"-pts");if(q)q.setData(mapSites((MV.fc||{})[src],Math.round(MV.map.getZoom()*2)/2))}
 const MAP_BASE=["terrain","water","streams","rivers","contours","contours_index","counties","rail","trails","tracks","minor-case","minor","local-case","local","main-case","main","aviation","towers","gates","trailheads","poi","peaks","contour-lbl","water-lbl","road-lbl","minor-lbl","track-lbl","main-lbl","poi-lbl","air-lbl","county-lbl","town-lbl","village-lbl"];
 function mapFade(on){const m=MV.map;if(!m||!MV.ready)return;$("mapFade").checked=on;
   for(const id of MAP_BASE){const l=m.getLayer(id);if(!l)continue;const t=l.type,k=t==="raster"?"raster-opacity":t==="fill"?"fill-opacity":t==="line"?"line-opacity":t==="circle"?"circle-opacity":"text-opacity";
@@ -4540,8 +4559,7 @@ async function openMap(want){
   map.addControl(new ml.NavigationControl({showCompass:false}),"top-right");
   map.addControl(new ml.ScaleControl({unit:"imperial"}),"bottom-left");
   map.on("load",async()=>{
-    map.addSource("received",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
-    map.addSource("preview",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+    for(const n of ["received","preview","received-pts","preview-pts"])map.addSource(n,{type:"geojson",data:{type:"FeatureCollection",features:[]}});
     map.addSource("hl",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
     map.addLayer({id:"hl-line",type:"line",source:"hl",paint:{"line-color":"#06b6d4","line-width":8,"line-opacity":0.75}});
     map.addLayer({id:"hl-pt",type:"circle",source:"hl",filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":10,"circle-color":"#06b6d4","circle-opacity":0.5,"circle-stroke-color":"#0e7490","circle-stroke-width":2}});
@@ -4551,6 +4569,7 @@ async function openMap(want){
       new ml.Marker({element:el}).setLngLat([w.lon,w.lat]).addTo(map)}
     MV.ready=true;$("mapTerrain").checked=!!MP.terrain;$("mapTerrain").disabled=!MP.terrain;
     await mapReload();mapWant()});
+  map.on("zoomend",()=>{mapRegroup("received");mapRegroup("preview")});
   map.on("click",e=>{
     const ids=["received-pt","received-line","received-dash","received-fill","preview-pt","preview-line","preview-dash","preview-fill"].filter(i=>map.getLayer(i));
     const f=map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:ids})[0]
@@ -4563,12 +4582,12 @@ async function openMap(want){
     if(MV.popup)MV.popup.remove();
     MV.popup=new ml.Popup({maxWidth:"320px"}).setLngLat(ll).setHTML(`<b>${esc(p.name||p.title||p.ref||"(no name)")}</b>${rows.map(r=>`<div><span class="muted">${r[0]}:</span> ${esc(String(r[1]))}</div>`).join("")}<div class="muted" style="margin-top:4px">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</div>`).addTo(map)});
 }
-async function mapReload(){if(!MV.map||!MV.ready)return;try{MV.map.getSource("received").setData(await api("/api/maps/features"))}catch(e){}}
+async function mapReload(){if(!MV.map||!MV.ready)return;try{mapSet("received",await api("/api/maps/features"))}catch(e){}}
 function mapBoundsOf(fc){let b=null;const add=c=>{if(typeof c[0]==="number"){b=b?[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])]:[c[0],c[1],c[0],c[1]]}else c.forEach(add)};
   for(const f of fc.features||[])if(f.geometry)add(f.geometry.coordinates);return b}
 function mapFit(b,max=15){if(!b||!MV.map)return;const pad=b[0]===b[2]&&b[1]===b[3]?0.01:0;MV.map.fitBounds([[b[0]-pad,b[1]-pad],[b[2]+pad,b[3]+pad]],{padding:60,maxZoom:max,duration:700})}
 async function mapWant(){const w=MV.want;if(!w||!MV.map||!MV.ready)return;MV.want=null;
-  if(w.preview){const fc=await api("/api/maps/features?name="+enc(w.preview));MV.map.getSource("preview").setData(fc);mapFade(true);mapFit(mapBoundsOf(fc));MV.previewing=w.preview;renderMapSide();return}
+  if(w.preview){const fc=await api("/api/maps/features?name="+enc(w.preview));mapSet("preview",fc);mapFade(true);mapFit(mapBoundsOf(fc));MV.previewing=w.preview;renderMapSide();return}
   if(w.show){const fc=await api("/api/maps/features?name="+enc(w.show));await mapReload();mapFade(true);mapFit(mapBoundsOf(fc))}}
 function renderMapSide(){
   const box=$("mapSide"),rec=(MP&&MP.received)||[];
@@ -4586,7 +4605,7 @@ $("mapSide").addEventListener("click",async e=>{const b=e.target.closest("[data-
     if(a==="zoom"){const fc=await api("/api/maps/features?name="+enc(n));mapFade(true);mapFit(mapBoundsOf(fc));return}
     if(a==="remove"&&!confirm("Remove this map from this station?"))return;
     MP=await post("/api/maps/received",{name:n,action:a});
-    if(MV.previewing===n&&MV.map){MV.map.getSource("preview").setData({type:"FeatureCollection",features:[]});MV.previewing=null}
+    if(MV.previewing===n&&MV.map){mapSet("preview",{type:"FeatureCollection",features:[]});MV.previewing=null}
     await mapReload();renderMapSide();mapBadge();
     if(a==="accept"){const fc=await api("/api/maps/features?name="+enc(n));mapFade(true);mapFit(mapBoundsOf(fc))}
   }catch(err){toast(`<span class="bad">${esc(err.message)}</span>`)}});

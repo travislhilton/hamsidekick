@@ -85,8 +85,10 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
      show**, **Preview** and **Decline**, and the 🗺 Map button shows how many wait. Preview draws it in blue
      without keeping it.
 3. **On the map** a received map is drawn thick in magenta with a white edge (points red with a white ring), so it
-   reads on relief or streets alike. Opening one fades the area map and zooms to it. Zoomed in, each place's note is written under its
-   name (a repeater's frequency, offset and tone, for example); click it for the rest.
+   reads on relief or streets alike. Opening one fades the area map and zooms to it. Zoomed in, each place's note is written in full under its
+   name (a repeater's frequency, offset and tone, for example). Places too close to label apart (two repeaters on one
+   site, or neighbours at this zoom) share one label listing each, so no place's text is hidden; they part as you
+   zoom in. Click a place for the rest.
 
 The Map window's side panel lists what is on your map (**Zoom to it**, **Hide**, **Remove**) and what waits for you
 (**Accept and show**, **Preview**, **Decline**). The file's bubble in the VARA chat has **🗺 Show on map** too. The

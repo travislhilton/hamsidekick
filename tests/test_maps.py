@@ -547,3 +547,12 @@ def test_terrain_makes_relief_tint_and_contours(tmp_path):
     with pytest.raises(ValueError, match="no USGS elevation"):
         M.Maps(_fake_station(tmp_path / "z"), runner=runner, fetch=lambda u, d: (_ for _ in ()).throw(OSError())) \
             ._terrain(work, tmp_path / "z" / "cache", [10, 45, 11, 46], gp, {}, q)
+
+
+def test_every_received_place_keeps_its_label_on_the_map():
+    # owner 2026-12-07: "All of the repeaters should have frequency, offsets and tones. Only some of them do": labels
+    # that overlapped were dropped (two repeaters on one site; neighbours 1.4 km apart) and notes were cut at 48 chars
+    page = (ROOT / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "function mapSites(fc,zoom)" in page and 'map.on("zoomend",()=>{mapRegroup("received");mapRegroup("preview")});' in page
+    assert '"text-variable-anchor":' in page and ',0,48]' not in page
+    assert '.sort((a,b)=>d(a)-d(b))[0];' in page                     # a place joins the NEAREST label
