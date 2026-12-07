@@ -4553,10 +4553,19 @@ function mapSites(fc,zoom){const gs=[],R=60*156543.03/Math.pow(2,zoom==null?12:z
     const d=g=>Math.hypot((g.c[0]-c[0])*111320*Math.cos(c[1]*Math.PI/180),(g.c[1]-c[1])*110540);
     const g=gs.filter(g=>d(g)<=r).sort((a,b)=>d(a)-d(b))[0];                // the nearest label, not the first in range
     if(g)g.items.push(f.properties||{});else gs.push({c,items:[f.properties||{}]})}
+  // owner 2026-12-07 (screenshot): with four repeater maps shown, one shared label listed a dozen places with their
+  // notes, a column of text down the middle of the map. The same place sent in several maps (same call sign and
+  // frequency, or the same name) is listed once; a label of more than SITE_FULL places gives names only, at most
+  // SITE_MAX, then "+N more": zooming in parts them, and a click on a point shows all of it.
   const nm=p=>String(p.name||p.title||"").trim(),nt=p=>String(p.note||"").trim().slice(0,110);
-  return {type:"FeatureCollection",features:gs.map(g=>({type:"Feature",geometry:{type:"Point",coordinates:g.c},properties:{
-    short:g.items.map(nm).filter(Boolean).join("\n"),
-    label:g.items.map(p=>nm(p)+(nt(p)?"\n"+nt(p):"")).filter(Boolean).join("\n")}}))}}
+  const key=p=>{const t=(nm(p)+" "+String(p.note||"")).toUpperCase(),c=t.match(/\b[A-Z]{1,2}\d[A-Z]{1,4}\b/),f=t.match(/\b\d{2,4}\.\d{1,4}\b/);
+    return c&&f?c[0]+"@"+parseFloat(f[0]):nm(p).toUpperCase()};
+  const one=items=>{const seen=new Map();for(const p of items){if(!nm(p))continue;const k=key(p),o=seen.get(k);
+    if(!o||nt(p).length>nt(o).length)seen.set(k,p)}return [...seen.values()]};
+  const SITE_FULL=3,SITE_MAX=5,more=n=>n>0?"\n+"+n+" more: zoom in or click":"";
+  return {type:"FeatureCollection",features:gs.map(g=>{const its=one(g.items),names=its.slice(0,SITE_MAX).map(nm).join("\n")+more(its.length-SITE_MAX);
+    return {type:"Feature",geometry:{type:"Point",coordinates:g.c},properties:{short:names,
+      label:its.length>SITE_FULL?names:its.map(p=>nm(p)+(nt(p)&&nt(p)!==nm(p)?"\n"+nt(p):"")).join("\n")}}})}}
 function mapSet(src,fc){if(!MV.map)return;MV.map.getSource(src).setData(fc);(MV.fc=MV.fc||{})[src]=fc;mapRegroup(src)}
 function mapRegroup(src){const q=MV.map&&MV.map.getSource(src+"-pts");if(q)q.setData(mapSites((MV.fc||{})[src],Math.round(MV.map.getZoom()*2)/2))}
 const MAP_BASE=["terrain","water","streams","rivers","contours","contours_index","counties","rail","trails","tracks","minor-case","minor","local-case","local","main-case","main","aviation","towers","gates","trailheads","poi","peaks","contour-lbl","water-lbl","road-lbl","minor-lbl","track-lbl","main-lbl","poi-lbl","air-lbl","county-lbl","town-lbl","village-lbl"];

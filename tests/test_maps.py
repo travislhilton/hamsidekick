@@ -646,3 +646,36 @@ def test_the_map_window_can_mark_draw_and_send():
     page = (ROOT / "station" / "static" / "index.html").read_text(encoding="utf-8")
     for needle in ('id="mapMark"', "/api/maps/marks", "/api/maps/marks/file", '"csend"', "My marks"):
         assert needle in page
+
+
+def test_a_shared_label_lists_a_place_once_and_stays_short():
+    """Owner 2026-12-07 (screenshot): four repeater maps on screen made one shared label a dozen places with notes,
+    a column of text down the middle of the map. Run the page's own mapSites in node."""
+    import json
+    import shutil
+    import subprocess
+    node = shutil.which("node") or "/opt/homebrew/bin/node"
+    if not Path(node).exists():
+        pytest.skip("node is not installed")
+    page = (ROOT / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    i = page.index("function mapSites(fc,zoom)")
+    src = page[i:page.index("function mapSet(", i)]
+
+    def pt(name, note, dx=0.0):
+        return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-89.6437 + dx, 39.8017]},
+                "properties": {"name": name, "note": note}}
+    feats = [pt("W9XYZ 146.940", "W9XYZ 146.940 MHz -0.600 MHz 103.5 Hz tone, water tower"),      # one repeater,
+             pt("Water tower W9XYZ 146.940 MHz", "146.940 MHz, -0.600 offset, tone 103.5 (W9XYZ)", 0.001),  # 3 maps
+             pt("Springfield tower (W9XYZ 146.940-)", "", 0.002),
+             pt("K7ABC 444.100", "K7ABC 444.100 MHz +5 MHz 88.5 Hz tone", 0.001)]
+    feats += [pt(f"Node {n}", "mesh node; 910.525 MHz", 0.001 * n) for n in range(8)]
+    js = src + f"\nconst o=mapSites({json.dumps({'type': 'FeatureCollection', 'features': feats})},10);" \
+               "console.log(JSON.stringify(o.features.map(f=>f.properties)))"
+    out = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert len(out) == 1
+    lab = out[0]["label"].split("\n")
+    assert sum("W9XYZ" in x for x in lab) == 1                         # three maps' copies of one repeater: once
+    assert len(lab) == 6 and lab[-1] == "+5 more: zoom in or click"   # names only, at most 5, then how many more
+    small = json.loads(subprocess.run([node, "-e", src + f"\nconsole.log(JSON.stringify(mapSites({json.dumps({'type': 'FeatureCollection', 'features': feats[:4]})},10).features[0].properties))"],
+                                      capture_output=True, text=True, check=True).stdout)
+    assert "103.5 Hz tone" in small["label"] and "88.5 Hz tone" in small["label"]   # a small group keeps the notes
