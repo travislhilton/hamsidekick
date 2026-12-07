@@ -63,11 +63,22 @@ internet, no xAI key) for all but WX and HF, which need the internet (not the AI
 | `HF`, `HF213` | space weather and what it means for HF (as an ICS-213) — needs the internet |
 | `HELP` | all of these |
 
-The quick buttons on the asking station (owner 2026-11-25): **What can you do?** (`HELP`), **📦 Send your station's band plan** (`PACK PLAN`),
-**📅 Send your station's nets** (`PACK NETS`), **🌐 Send your weather as ICS-213** (`WX213`), **🌐 What are the HF band
-conditions now?** (`HF`), **🌐 ⚠ What are the emergency alerts for my area?** (`ALERTS` + your grid square) and **🌐 What is the weather forecast for my station?** (`WX` + your grid square from
-Settings → Station, so their station looks up the forecast where you are). On the asking station the buttons show this: no mark = works off grid, 🌐 = needs the internet there, 🤖 = a question
-for the AI (put in the box to edit).
+The quick requests on the asking station, in groups (owner 2026-12-07: "things that are similar are worded
+appropriately and ... sorted meaningfully"); the list shows each group's heading:
+
+* **Help**: **What can you do?** (`HELP`).
+* **Install on my station**: **📦 Your band plan** (`PACK PLAN`), **📅 Your net schedule** (`PACK NETS`).
+* **My area** (each sends your grid square from Settings → Station, so the answer is for where you are):
+  **⚠ Emergency alerts** (`ALERTS`), **Weather forecast** (`WX`), **Weather forecast as an ICS-213** (`WX213`),
+  **Nets on the air**, **📡 Ham repeaters (map)** and **📶 MeshCore repeaters (map)**. The last three are questions
+  for the AI, which searches the internet. The repeater requests come back as a list (amateur: call, output
+  frequency, offset, tone, site; MeshCore: node name, site and radio settings) **and a map file** that goes on your
+  🗺 Map. MeshCore is a LoRa mesh under Part 15, not amateur radio: Einstein only tells you about it.
+* **On the air**: **HF band conditions** (`HF`).
+* **★ Yours**: your own requests (＋ Add or edit mine…).
+
+Each shows how it is answered: "sends now · no AI · works off grid", "needs the internet at their station" (🌐), or
+"their AI searches the internet" (🤖).
 
 **"Near me" is where the asker is** (owner 2026-11-25: an operator with no internet asks the other station for what
 they cannot get). When a HAM Sidekick station links to an AI station it sends its grid square (`LOC`; the channel
