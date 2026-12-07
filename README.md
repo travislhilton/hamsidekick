@@ -189,6 +189,10 @@ local names, keys) in one file and `-Restore <zip>` puts them back; `tools\unins
 shortcut but leaves your folder (with history and recordings) beside the new install. Run them in PowerShell **as administrator** from the
 extracted ZIP, then run the installer again.
 
+**Dashboards left open update themselves.** After an install restarts the station, every open dashboard reconnects,
+sees the new version and reloads (with a window open or text typed it shows **Reload** and reloads once you are
+done). Each open dashboard tells the station which version it runs: `http://<station>:8091/api/page` lists them.
+
 ---
 
 ## After installing — what to do
@@ -281,7 +285,14 @@ uses its own call with an SSID (W9XYZ-7 here, K7ABC-8 there).
 
 **On the channel.**
 - **Join the channel** announces your call and repeats it every 10 minutes (VARA HF 15) while you are at the
-  dashboard. Stations heard are listed **● here**, **○ quiet** (grey) or **Earlier**.
+  dashboard. Stations heard are listed **● here**, **○ quiet** (grey) or **Earlier**. **Who's here?** asks every
+  HAM Sidekick station on the frequency to announce itself within about a minute; how well you hear each one (▼ S/N)
+  is updated from its announcement. An Einstein is listed under its operator as *W9XYZ-14 🤖 Einstein · at
+  W9XYZ-7*; the operator's own row carries no 🤖 (only *🤖 answers when away* when its Einstein also answers the
+  operator's call).
+- **Ask an Einstein station:** click its 🤖 row, then **⚡ Quick requests**, grouped: Help · Install on my station
+  (its band plan, its net schedule) · My area (alerts, weather, nets, **ham repeaters** and **MeshCore repeaters** as a
+  map) · On the air (HF conditions) · ★ Yours. A map file it sends goes on your **🗺 Map** ([docs/MAPS.md](docs/MAPS.md)).
 - **Chat:** click a station, type, Enter. VARA links one station at a time, so each message waits its turn (**⏳ queued**,
   shown as such while the frequency is busy, for example with a file), goes out over a short link when the
   frequency is clear (**✓** sent, **✓✓** delivered), and the link is let go after 20 s of quiet. **Keep the link

@@ -363,14 +363,21 @@ you chose is remembered. Each column shows:
   allows automatic control (6 m and up; the HF automatic segments; elsewhere HF 500 Hz answering only) and never
   opens a link; with no internet it stays on the air for its command words (PACK, CHIRP, BANDPLAN, NETS…: answered by
   the station without the AI) and questions in words come back with the internet. AI stations heard show **🤖** under
-  their operator's call; choose one for its quick requests (What can you do?, its band plan, its nets, weather…). Files received open with **View** (forms as forms, a CSV as
+  their operator's call, labelled *🤖 Einstein · at W9XYZ-7* (the operator's own row carries no 🤖, only *🤖 answers
+  when away* when that station's Einstein also answers the operator's call). Choose one for its **⚡ Quick requests**,
+  in groups with a heading each: **Help** (What can you do?) · **Install on my station** (📦 Your band plan, 📅 Your
+  net schedule) · **My area**, each sending your grid square (Emergency alerts, Weather forecast, Weather forecast as
+  an ICS-213, Nets on the air, **Ham repeaters (map)**, **MeshCore repeaters (map)**) · **On the air** (HF band
+  conditions) · **★ Yours**. The two repeater requests come back as a list (call or name, frequency, offset, tone or
+  LoRa settings, site) and a map file that goes on your **🗺 Map**. Files received open with **View** (forms as forms, a CSV as
   a table, no script). **My stations** (top) lets you be the control operator of your other stations from this one
   (Settings → Einstein & AI → My other stations; tick **Control from here**; ⏹ Stop).
   **The channel** (owner 2026-11-16; Help → VARA chat and files, side 2): **Join the channel** announces your call (a
   VARA CQ frame), answers calls, and repeats the announcement every **10 min** (VARA HF 15; choose 5–60) while you are
   at the PC. **Who's here?** (2026-12-06; joining asks too) asks who else is on the frequency: every HAM Sidekick
   station on the channel answers with its own announcement within about a minute (FM; HF up to 1½ min), each in its
-  own slot, and the bar says who answered. A station whose operator is away answers only through its assistant, where
+  own slot, and the bar says who answered; each answer also updates how well you hear that station (▼ S/N, from
+  VARA's measurement of the announcement; ▲ still needs a link). A station whose operator is away answers only through its assistant, where
   the assistant may announce; one on an older build does not answer and shows at its next keep-alive. The left of the
   window lists the stations heard: **● here**, **○ quiet** (grey: no keep-alive heard for
   the interval plus 3 min, so it may have left), **Earlier** after three intervals, **🔗** the one linked now, **⏳**

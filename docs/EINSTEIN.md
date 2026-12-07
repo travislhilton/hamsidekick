@@ -86,8 +86,9 @@ bar's Settings has the tick box *Tell AI stations my grid square*). Einstein is 
 "local", "near me" and "my area" mean there: for anything local to them (nets, repeaters, clubs, events, road or
 outage news) it searches the web for that area, and adds what its own station knows only when it is the same area.
 With no grid sent: on **VARA FM** the asker is taken to be in this station's area (they are within radio range); on
-**VARA HF** they may be anywhere, so it goes by the town on their FCC licence and says so, or asks. The quick request
-**🤖 What nets are near me?** sends the question with your grid square.
+**VARA HF** they may be anywhere, so it goes by the town on their FCC licence and says so, or asks. The quick requests
+**🤖 Nets on the air**, **🤖 Ham repeaters (map)** and **🤖 MeshCore repeaters (map)** send the question with your
+grid square.
 
 **Your own quick requests** (owner 2026-11-25). After the built-in buttons come yours, marked ★: **＋ Add or edit
 mine…** opens *My quick requests* (what is sent, an optional button label, "send at once" or put in the box to finish,
