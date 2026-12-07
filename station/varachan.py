@@ -872,7 +872,8 @@ class Channel:
                 orphan = (self.orphan_at is not None and now - self.orphan_at >= ORPHAN_S and quiet >= ORPHAN_S
                           and not s.get("receiving"))
                 if (not said and (self.opened == peer and idle or orphan) and d.get("pinned") != peer and not waiting
-                        and not unconfirmed and not s.get("sending") and not s.get("buffer")):
+                        and not unconfirmed and not s.get("sending") and not s.get("buffer")
+                        and not s.get("receiving")):             # never under a file that is arriving
                     try:
                         v.disconnect()                           # quiet: let the frequency go
                     except Exception:  # noqa: BLE001
@@ -1127,10 +1128,23 @@ class Channel:
             return False
         if (r.get("working_until") or 0) > now:
             return True
+        # Every question still waiting for its own answer, not only the last one: on the air 2026-12-07 two questions
+        # went in one link, the first answer closed it, and the second answer and its map file were lost in the
+        # other modem's buffer. An answer names its question (RE); one without a name answers the oldest open one.
         th = d["threads"].get(peer, [])
-        last_in = max((it["at"] for it in th if it["dir"] == "in"), default=0)
-        last_q = max((it["at"] for it in th if it["dir"] == "out" and it.get("kind") == "chat"), default=0)
-        return last_q > last_in and now - last_q < AI_WAIT_S
+        qs = [it for it in th if it["dir"] == "out" and it.get("kind") == "chat" and now - it["at"] < AI_WAIT_S]
+        if not qs:
+            return False
+        open_ = [q["id"] for q in qs]
+        for it in th:
+            if it["dir"] != "in" or it.get("kind") != "chat" or it["at"] < qs[0]["at"]:
+                continue
+            rid = (it.get("re") or {}).get("id")
+            if rid in open_:
+                open_.remove(rid)
+            elif not rid and open_:
+                open_.pop(0)
+        return bool(open_)
 
     def _einstein_announce(self, d: dict, v, s: dict, now: float):
         e = self.m.einstein()

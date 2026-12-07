@@ -779,3 +779,30 @@ def test_an_answer_to_whos_here_updates_how_we_hear_that_station(tmp_path):
     assert r["sn"] == 23.6 and r["sn_at"] == clk.t
     m._event("cq_heard", {"call": "K7ABC", "via": []})              # no S/N measured: the last one stays
     assert next(x for x in m.chan.view()["roster"] if x["call"] == "K7ABC")["sn"] == 23.6
+
+
+def test_an_ai_link_stays_open_until_every_question_is_answered(tmp_path):
+    """On the air 2026-12-07: two questions went to an AI station in one link; the first answer closed it, and the
+    second answer and the map file promised with the first were lost in the other modem's buffer."""
+    from station.vara import msg_ref
+    st, m, v, clk = _chan(tmp_path)
+    q1, q2 = "What repeaters are near me? Send a map file too.", "What mesh repeaters are near me?"
+    m.act("csend", {"to": "K7ABC", "text": q1})
+    m.act("csend", {"to": "K7ABC", "text": q2})
+    _link(m, v, "K7ABC")
+    m._event("handshake", {"peer": "K7ABC", "caps": ["+AI", "+OF=W9XYZ", "+NAME=Einstein", "+RE"]})
+    m.chan.tick()
+    m._event("buffer", {"bytes": 0})
+    m._event("chat", {"peer": "K7ABC", "seq": 1, "text": "Four repeaters. Map file attached.", "re": msg_ref(q1)})
+    for _ in range(4):
+        clk.t += 10
+        m.chan.tick()
+    assert ("disconnect",) not in v.calls                                 # q2 is still owed
+    v.st["receiving"] = {"seq": 2, "name": "repeaters.geojson", "size": 1700, "at": clk.t}
+    m._event("chat", {"peer": "K7ABC", "seq": 3, "text": "Five mesh repeaters.", "re": msg_ref(q2)})
+    clk.t += 60
+    m.chan.tick()
+    assert ("disconnect",) not in v.calls                                 # never under a file that is arriving
+    v.st["receiving"] = None
+    m.chan.tick()
+    assert v.calls[-1] == ("disconnect",)                                 # all answered, nothing arriving: let it go
