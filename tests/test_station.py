@@ -938,3 +938,13 @@ def test_a_folded_radio_panel_shows_the_radios_frequency():
     assert '<span class="tfq" id="tfq-${id}"></span><button class="fold" data-fold="${id}"' in page
     assert 'tv=r.freq_mhz?Number(r.freq_mhz).toFixed(3)+" MHz"+(r.mode?" "+r.mode:""):""' in page
     assert ".toptabs>.tabs .tfq{display:none}.rcol.folded .toptabs>.tabs .tfq:not(:empty){display:inline;flex:none;" in page
+
+
+def test_the_quick_requests_list_keeps_its_scroll_through_live_redraws():
+    # owner 2026-12-07: "When I do a vertical scroll on the quick requests ... the list jumps back": every live redraw
+    # lifted max-height to measure the list, which reset its scroll to the top
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    fn = page.split("function vQuickPop(){")[1].split("\naddEventListener(")[0]
+    assert 'maxHeight="none"' not in fn and "const keep=pop.hidden?0:pop.scrollTop;" in fn
+    assert "if(pop.scrollTop!==keep)pop.scrollTop=keep}" in fn

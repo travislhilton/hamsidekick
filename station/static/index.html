@@ -2990,12 +2990,17 @@ document.addEventListener("click",async e=>{const t=e.target.closest?e.target:nu
 function vQuickPop(){let pop=$("vqPop");if(!pop){pop=document.createElement("div");pop.id="vqPop";pop.className="vqmenu";pop.setAttribute("role","menu");pop.hidden=true;document.body.appendChild(pop)}
   const btn=VA.qopen?document.querySelector(`[data-vqtoggle="${CSS.escape(VA.qopen)}"]`):null;
   if(!btn||btn.offsetParent===null||!(VA.qrows||{})[VA.qopen]){VA.qopen=null;pop.hidden=true;return}
+  // owner 2026-12-07: "When I do a vertical scroll on the quick requests ... the list jumps back": every redraw of the
+  // panel (live data, about once a second) called this, which lifted max-height to measure, and a list with no limit
+  // has nothing to scroll, so it snapped to the top. The scroll position is kept and the height measured without that.
+  const keep=pop.hidden?0:pop.scrollTop;
   if(pop.dataset.html!==VA.qrows[VA.qopen]){pop.dataset.html=VA.qrows[VA.qopen];pop.innerHTML=VA.qrows[VA.qopen]}
-  pop.hidden=false;pop.style.maxHeight="none";
+  pop.hidden=false;
   const r=btn.getBoundingClientRect(),vw=innerWidth,vh=innerHeight,w=Math.min(Math.max(r.width,300),vw-16),need=pop.scrollHeight+2;
   const above=r.top-12,below=vh-r.bottom-12,up=above>=need||above>=below,room=Math.max(120,up?above:below),h=Math.min(need,room);
   pop.style.width=w+"px";pop.style.left=Math.max(8,Math.min(r.left,vw-w-8))+"px";pop.style.maxHeight=h+"px";
-  pop.style.top=(up?Math.max(8,r.top-4-h):Math.min(r.bottom+4,vh-h-8))+"px"}
+  pop.style.top=(up?Math.max(8,r.top-4-h):Math.min(r.bottom+4,vh-h-8))+"px";
+  if(pop.scrollTop!==keep)pop.scrollTop=keep}
 addEventListener("resize",()=>{if(VA.qopen)vQuickPop()});addEventListener("scroll",e=>{if(VA.qopen&&!(e.target.closest&&e.target.closest("#vqPop")))vQuickPop()},true);
 document.addEventListener("click",e=>{const t=e.target.closest?e.target:null;if(!t)return;const b=t.closest("[data-vqtoggle]");
   if(b){VA.qopen=VA.qopen===b.dataset.vqtoggle?null:b.dataset.vqtoggle;renderVaraPanels();const f=document.querySelector("#vqPop .vqrow:not([disabled])");if(f&&VA.qopen)f.focus();return}
