@@ -1078,6 +1078,8 @@ class Maps:
         why = self.needs_build()
         if not why or not find_qgis() or self.clock() - self._auto_at < AUTO_RETRY_S:
             return False
+        if hasattr(self.st, "busy_for_maps") and self.st.busy_for_maps():
+            return False                                      # tried again after the net
         with self.lock:
             if self.job and self.job.get("state") == "running":
                 return False

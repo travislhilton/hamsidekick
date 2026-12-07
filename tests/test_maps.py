@@ -447,6 +447,9 @@ def test_the_area_map_builds_by_itself_for_the_grid_square(tmp_path, monkeypatch
     monkeypatch.setattr(M, "find_qgis", lambda roots=None: {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
     assert m.needs_build() == "" and not m.auto_build()        # no grid square: nothing to centre on
     st.saved["operator"] = {"grid": "EM59et"}
+    st.busy_for_maps = lambda: "a net starts soon"
+    assert "no area map yet" in m.needs_build() and not m.auto_build() and not built   # never beside a net
+    st.busy_for_maps = lambda: ""
     assert "no area map yet" in m.needs_build() and m.auto_build() and len(built) == 1
     assert not m.auto_build()                                    # failed or still running: not again every minute
     now[0] += M.AUTO_RETRY_S + 1

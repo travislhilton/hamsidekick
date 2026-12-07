@@ -337,3 +337,13 @@ def test_the_dashboard_shows_the_three_alert_cases():
     assert 'if(a.state==="already"&&!a.audio)return `<div class="ah slim">' in page      # one quiet line, no question
     assert '<b>No audio from ${esc(a.radio_name)}.</b> ${esc(a.audio.say)}' in page and 'data-level="${esc(a.radio)}">Set level…' in page
     assert 'const ask=a=>a.state==="due"||!!a.audio' in page                               # chimes for it once
+
+
+def test_an_automatic_map_build_waits_for_the_net(tmp_path):
+    """Owner 2026-12-06 (maps): the area map takes minutes of full CPU; it never runs beside a net or just before one."""
+    st, clock = make(tmp_path, SUN.replace(hour=18, minute=0))
+    assert st.busy_for_maps() == ""
+    clock.t = SUN.replace(hour=18, minute=40)
+    assert st.busy_for_maps() == "a net starts soon"
+    clock.t = SUN.replace(hour=19, minute=30)
+    assert st.busy_for_maps() == "a net is on the air"

@@ -443,6 +443,26 @@ class Station:
             if changed:
                 self.bus.publish("hints", self.hints)
 
+    def busy_for_maps(self, ahead_min: int = 40) -> str:
+        """Why an automatic area-map build (minutes of full CPU) should wait: a net on the air or due within
+        `ahead_min` minutes (transcription comes first). "" when it may run."""
+        try:
+            sn = self.schedule_now()
+            if sn.get("current"):
+                return "a net is on the air"
+            nx = (sn.get("next") or {}).get("start")
+            if nx:
+                from datetime import datetime
+                at = self.clock()
+                t = datetime.fromisoformat(str(nx))
+                if t.tzinfo is None and getattr(at, "tzinfo", None) is not None:
+                    t = t.replace(tzinfo=at.tzinfo)
+                if (t - at).total_seconds() < ahead_min * 60:
+                    return "a net starts soon"
+        except Exception:  # noqa: BLE001 - never blocks maps on a schedule it cannot read
+            pass
+        return ""
+
     def _maps_start(self):
         """QGIS on this PC: put the HAM Sidekick plugin in its profile (switched on once QGIS is closed)."""
         try:
