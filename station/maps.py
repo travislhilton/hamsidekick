@@ -1032,12 +1032,13 @@ class Maps:
         on = ini.exists() and re.search(rf"(?m)^{PLUGIN}=true\s*$", ini.read_text(encoding="utf-8", errors="replace"))
         state = "on"
         if not on:
+            # Written even with QGIS open (owner restarted QGIS in seconds on 12-06 and a once-a-minute wait for it to be
+            # closed missed it): Qt's settings file merges what others wrote when QGIS saves its own changes.
+            ini.parent.mkdir(parents=True, exist_ok=True)
+            old = ini.read_text(encoding="utf-8", errors="replace") if ini.exists() else ""
+            ini.write_text(enable_in_ini(old), encoding="utf-8")
             if qgis_running():
-                state = "waiting for QGIS to close"
-            else:
-                ini.parent.mkdir(parents=True, exist_ok=True)
-                old = ini.read_text(encoding="utf-8", errors="replace") if ini.exists() else ""
-                ini.write_text(enable_in_ini(old), encoding="utf-8")
+                state = "on the next time QGIS starts"
         if state != self._plugin_said:
             print(f"maps: QGIS {q['version']} plugin {state} ({dest})", flush=True)
             self._plugin_said = state
@@ -1046,8 +1047,7 @@ class Maps:
     def tick(self):
         """Every minute: the add-on put in QGIS's profile when QGIS first appears, and switched on once a QGIS that was
         open has closed; then the area map built if it is due."""
-        if WINDOWS and (self._plugin_said is None and find_qgis()
-                                or self._plugin_said == "waiting for QGIS to close" and not qgis_running()):
+        if WINDOWS and self._plugin_said is None and find_qgis():
             try:
                 self.ensure_plugin()
             except Exception as e:  # noqa: BLE001

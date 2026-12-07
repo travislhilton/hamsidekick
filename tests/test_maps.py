@@ -104,11 +104,11 @@ def test_ensure_plugin_copies_it_and_waits_for_qgis_to_close(tmp_path, monkeypat
     monkeypatch.setattr(M, "qgis_running", lambda: True)
     r = m.ensure_plugin(q)
     dest = tmp_path / "QGIS4" / "profiles" / "default" / "python" / "plugins" / "hamsidekick"
-    assert r["state"] == "waiting for QGIS to close" and (dest / "plugin.py").exists()
+    assert r["state"] == "on the next time QGIS starts" and (dest / "plugin.py").exists()
     cfg = json.loads((dest / "station.json").read_text())
     assert cfg["maps"] == str(st.data / "maps") and cfg["dashboard"] == "http://127.0.0.1:8091/"
     ini = tmp_path / "QGIS4" / "profiles" / "default" / "QGIS" / "QGIS4.ini"
-    assert not ini.exists()                         # QGIS open: it would write its own settings over ours at exit
+    assert "hamsidekick=true" in ini.read_text()    # written with QGIS open: Qt merges it when QGIS saves
     monkeypatch.setattr(M, "qgis_running", lambda: False)
     monkeypatch.setattr(M, "find_qgis", lambda roots=None: q)
     monkeypatch.setattr(M, "WINDOWS", True)

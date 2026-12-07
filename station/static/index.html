@@ -4402,7 +4402,7 @@ function renderMaps(){
   const m=MP,q=m.qgis,a=m.area,j=m.job,run=j&&j.state==="running";
   const focus=document.activeElement&&box.contains(document.activeElement)?document.activeElement.id:"";
   const keep=$("mpExtra")?$("mpExtra").value:null,dirty=$("mpExtra")&&$("mpExtra").dataset.dirty==="1";
-  const qg=q?`<span class="ok">✓ QGIS ${esc(q.version)}</span> on this PC · its add-on: <b>${esc(m.plugin||"not set up yet")}</b>${m.plugin==="waiting for QGIS to close"?' <span class="muted">(switched on the next time QGIS is closed and opened)</span>':""}`
+  const qg=q?`<span class="ok">✓ QGIS ${esc(q.version)}</span> on this PC · its add-on: <b>${esc(m.plugin||"not set up yet")}</b>${m.plugin==="on the next time QGIS starts"?' <span class="muted">(close QGIS and open it again)</span>':""}`
     :`<span class="warnc">QGIS is not installed on this PC.</span> ${m.windows?'Install it (README: Maps, or the installer’s <code>-Qgis</code> switch), then come back here.':"Maps are built and shown on the Windows station PCs."}`;
   const where=m.where?`around <b>${esc(m.where)}</b>`:'around your grid square <span class="warnc">(none set yet: Settings → Station)</span>';
   const autoList=m.auto&&m.auto_counties?`<div class="muted" style="margin:4px 0 0 24px">${esc(m.auto_counties.split("\n").join(" · "))}${m.auto_core?` <span title="the counties the grid square itself touches come first; the rest border them">(${m.auto_core} under the grid square, the rest around it)</span>`:""}${m.stale?' <b class="warnc">· out of date: the station moved</b>':""}${m.auto_note?" · "+esc(m.auto_note):""}</div>`:"";

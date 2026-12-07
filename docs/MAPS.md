@@ -32,8 +32,8 @@ The station does the rest by itself:
   * It is cut to the counties on this PC with QGIS's own GDAL. It takes 2–10 minutes.
   * After that it needs no internet.
   * A build that fails (no internet) is tried again 6 hours later.
-* **The HAM Sidekick add-on for QGIS** is copied into the QGIS profile and switched on. While QGIS is open, it waits:
-  QGIS would overwrite its settings when it closes. The add-on is on the next time QGIS starts.
+* **The HAM Sidekick add-on for QGIS** is copied into the QGIS profile and switched on. A QGIS that was already open
+  loads it the next time it starts.
 
 Nothing about where the station is goes to anyone: whole state files are downloaded and the county is worked out
 here.

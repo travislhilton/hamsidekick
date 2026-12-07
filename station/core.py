@@ -427,7 +427,7 @@ class Station:
             if n % 10 == 3:                    # a radio switched off / asleep / unplugged
                 self._silence_tick()
             if n % 60 == 45 and ("_maps" in self.__dict__ or (os.name == "nt" and n % 600 == 45 and _qgis_here())):
-                # the QGIS add-on (set up, or waiting for QGIS to close); the area map built by itself
+                # the QGIS add-on (set up when QGIS appears); the area map built by itself
                 try:
                     self.maps.tick()
                 except Exception as e:  # noqa: BLE001
