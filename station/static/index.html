@@ -1352,9 +1352,14 @@ function renderRadiosDlg(){
   $("rdSave").onclick=async()=>{
     const r=await fetch("/api/radio-list",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({radios:RD.list})});
     const d=await r.json().catch(()=>({}));if(!r.ok){RD.msg=d.error||"could not save";const bi=RD.list.findIndex(x=>x.name&&RD.msg.startsWith(x.name+":"));if(bi>=0)(RD.open=RD.open||new Set()).add(bi);renderRadiosDlg();return}
-    $("radiosBody").innerHTML=d.restarting?'<h3>Radios saved</h3><p>The station is restarting with the new radios… this page reloads in about 15 s.</p>'
-      :'<h3>Radios saved</h3><p>Restart the station to use them.</p><div class="row"><button onclick="$(\'radiosDlg\').close()">Close</button></div>';
-    if(d.restarting)setTimeout(()=>location.reload(),15000)};
+    // 2026-12-07: nothing changed = no restart; a restart waits while a net, a signal or a VARA link would be cut
+    const close='<div class="row"><button onclick="$(\'radiosDlg\').close()">Close</button></div>';
+    $("radiosBody").innerHTML=d.unchanged?'<h3>Nothing changed</h3><p>The radios are as they were: the station keeps running.</p>'+close
+      :d.restarting&&d.waits?`<h3>Radios saved</h3><p>The station restarts with the new radios when it is quiet: right now ${esc(d.waits)}, and a restart would cut it off (it waits at most 15 min). This page reloads when it does.</p>`+close
+      :d.restarting?'<h3>Radios saved</h3><p>The station is restarting with the new radios… this page reloads in about 15 s.</p>'
+      :'<h3>Radios saved</h3><p>Restart the station to use them.</p>'+close;
+    if(d.restarting&&!d.waits)setTimeout(()=>location.reload(),15000);
+    else if(d.restarting){const t=setInterval(async()=>{try{await api("/api/page")}catch(e){clearInterval(t);setTimeout(()=>location.reload(),15000)}},5000)}};
 }
 $("openRadios").onclick=()=>openRadios();
 document.addEventListener("click",e=>{const b=e.target.closest("[data-rset]");if(b)openRadios(b.dataset.rset)});

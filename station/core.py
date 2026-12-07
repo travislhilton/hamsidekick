@@ -809,22 +809,56 @@ class Station:
         if not new:
             raise ValueError("keep at least one radio")
         gone = {n.get("radio") for n in self.cfg.get("schedule", [])} - {r["id"] for r in new} - {None}
+        try:                        # Save with nothing changed: no restart (2026-12-07: a save cut a VARA link)
+            if json.loads((self.data / "radios.json").read_text(encoding="utf-8")).get("radios") == new:
+                return {"ok": True, "radios": new, "restarting": False, "unchanged": True}
+        except (OSError, ValueError):
+            pass
         rmod.save(self.data / "radios.json", new)
         if gone:                    # its nets stay in the list with no radio (Nets: "Needs you", a radio suggested)
             self.nets.unassign(gone)
         print(f"{datetime.now():%H:%M:%S} radios saved on the dashboard: " +
               "; ".join(f"{r['id']}={r['name']} @ {r['device']}" for r in new), flush=True)
+        busy = self.restart_busy()
         self.restart_soon()
-        return {"ok": True, "radios": new, "restarting": os.name == "nt"}
+        return {"ok": True, "radios": new, "restarting": os.name == "nt", "waits": busy}
+
+    RESTART_WAIT_S = 900
+
+    def restart_busy(self) -> str | None:
+        """Why a restart must wait (None: it may go now). 2026-12-07: saving the radios on a station restarted it in
+        the middle of its Einstein's 13 KB map file going out over VARA; the link and the file were lost."""
+        try:
+            if (self.schedule_now() or {}).get("current"):
+                return "a net is on the air"
+        except Exception:  # noqa: BLE001
+            pass
+        for rid, r in list(self.radios.items()):
+            if r.get("carrier"):
+                return f"{r.get('name') or rid} is receiving"
+        try:
+            for rid, m in list(self.vara.modems.items()):
+                v = m.vara
+                s = v.state() if v else {}
+                if s.get("session") in ("connected", "connecting") or s.get("sending") or s.get("receiving"):
+                    return "a VARA link is up"
+        except Exception:  # noqa: BLE001
+            pass
+        return None
 
     def restart_soon(self):
         """Apply a radio change: on Windows end this process and ask Task Scheduler to start the station again (its
-        2-minute watchdog would anyway). Elsewhere (development) the operator restarts it."""
+        2-minute watchdog would anyway), once no net, signal or VARA link would be cut (up to RESTART_WAIT_S).
+        Elsewhere (development) the operator restarts it."""
         if os.name != "nt" or getattr(self, "no_restart", False):
             return
         import subprocess
 
         def go():
+            t0 = time.monotonic()
+            while (why := self.restart_busy()) and time.monotonic() - t0 < self.RESTART_WAIT_S:
+                self.bus.publish("restart_wait", {"why": why})
+                time.sleep(5)
             self.bus.publish("restarting", {"in_s": 5})
             subprocess.Popen('cmd /c "ping -n 5 127.0.0.1 >nul & schtasks /run /tn "HAM Sidekick Station""',   # no console:
                              creationflags=0x00000008 | 0x08000000)          # DETACHED_PROCESS | CREATE_NO_WINDOW

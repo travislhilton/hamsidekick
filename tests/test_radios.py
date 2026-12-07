@@ -79,8 +79,34 @@ def test_radio_list_routes(station):  # noqa: F811
         assert out["ok"] and [r["id"] for r in out["radios"]] == ["ftm", "hf"]
         assert (station.data / "radios.json").exists()
         assert json.loads(urllib.request.urlopen(base + "/api/radio-list").read())["from"] == "dashboard"
+        # 2026-12-07: a Save with nothing changed restarted a station mid VARA file: now it does not restart
+        same = json.loads(post({"radios": out["radios"]}).read())
+        assert same["ok"] and same["unchanged"] and same["restarting"] is False
     finally:
         srv.shutdown()
+
+
+def test_a_restart_waits_while_a_net_a_signal_or_a_vara_link_would_be_cut(station):  # noqa: F811
+    """2026-12-07: saving the radios restarted a station in the middle of its Einstein's map file going out."""
+    station.schedule_now = lambda: {"current": {"name": "Test net"}}
+    assert station.restart_busy() == "a net is on the air"
+    station.schedule_now = lambda: {"current": None}
+    assert station.restart_busy() is None
+    rid = next(iter(station.radios))
+    station.radios[rid]["carrier"] = True
+    assert "is receiving" in station.restart_busy()
+    station.radios[rid]["carrier"] = False
+
+    class V:
+        def state(self):
+            return {"session": "connected", "sending": None, "receiving": {"name": "map.geojson"}}
+
+    class M:
+        vara = V()
+    station.vara.modems["d1"] = M()
+    assert station.restart_busy() == "a VARA link is up"
+    del station.vara.modems["d1"]
+    assert station.restart_busy() is None
 
 
 def test_keep_awake_is_a_dashboard_setting(station):  # noqa: F811
