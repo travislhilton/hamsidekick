@@ -56,7 +56,17 @@ def with_who(kind: str, data, voice=None):
     return data
 
 
+def _page_build() -> str:
+    """The dashboard page's build: the first 16 hex of its SHA-256."""
+    import hashlib
+    return hashlib.sha256((STATIC / "index.html").read_bytes()).hexdigest()[:16]
+
+
 def make_handler(station):
+    # owner 2026-12-07: "Can you force the browser refresh on each computer?": each open dashboard says which build
+    # it runs when it connects (/events?page=), so /api/page lists them and POST /api/page/reload asks them to reload
+    pages, pages_lock = {}, threading.Lock()
+
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -111,11 +121,13 @@ def make_handler(station):
                 return self._send(200, page, "text/html; charset=utf-8")
             if u.path == "/help/signal":                       # reading the signal badges, and fixing a weak one (offline)
                 return self._send(200, (STATIC / "signal_help.html").read_bytes(), "text/html; charset=utf-8")
-            if u.path in ("/", "/index.html"):
-                return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path in ("/", "/index.html"):                 # the page knows its own build (pageCheck, /events?page=)
+                return self._send(200, (STATIC / "index.html").read_bytes().replace(
+                    b'const PAGE_SELF="__PAGE__";', f'const PAGE_SELF="{_page_build()}";'.encode(), 1),
+                    "text/html; charset=utf-8")
             if u.path == "/api/page":                            # the page's build: an open dashboard reloads on a new one
-                import hashlib
-                return self._json({"page": hashlib.sha256((STATIC / "index.html").read_bytes()).hexdigest()[:16]})
+                with pages_lock:                                 # ... and the builds the open dashboards run
+                    return self._json({"page": _page_build(), "open": {k: v for k, v in pages.items() if v > 0}})
             if u.path.startswith("/winlink-helper/"):           # the Winlink helper for another PC, served from here
                 return self._helper_file(u.path[len("/winlink-helper/"):])
             if u.path == "/api/phone":                         # "Open on a phone": addresses + QR codes
@@ -445,7 +457,7 @@ def make_handler(station):
             routes = {"/api/radio-list", "/api/settings", "/api/position/lookup", "/api/winlink/preview", "/api/winlink/send",
                       "/api/winlink/helper/poll", "/api/winlink/helper/done", "/api/accurate", "/api/test",
                       "/api/history/minutes", "/api/history/summary", "/api/learned", "/api/local-names", "/api/local-names/import",
-                      "/api/pc/measure", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/area", "/api/settings-pack/preview", "/api/settings-pack/apply",
+                      "/api/pc/measure", "/api/page/reload", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/area", "/api/settings-pack/preview", "/api/settings-pack/apply",
                       "/api/nets/assign", "/api/netfind/settings", "/api/netfind/search", "/api/netfind/add",
                       "/api/aicost", "/api/aicost/refresh", "/api/localplans/settings", "/api/localplans/search",
                       "/api/localplans/keep", "/api/localplans/drop", "/api/localplans/file", "/api/localplans/net",
@@ -646,6 +658,10 @@ def make_handler(station):
                     return self._json(station.set_operator(body))
                 if u.path == "/api/position/lookup":           # coordinates from this PC or Winlink Express (not saved)
                     return self._json(station.position_lookup(body))
+                if u.path == "/api/page/reload":                  # every open dashboard on another build reloads
+                    station.bus.publish("reload", {"page": _page_build()})
+                    with pages_lock:
+                        return self._json({"page": _page_build(), "open": {k: v for k, v in pages.items() if v > 0}})
                 if u.path == "/api/pc/measure":                   # Settings → This PC → Measure this PC again
                     return self._json(station.pc_measure())
                 if u.path == "/api/maps/settings":                # {extra: "Sangamon, IL\n...", auto: bool}
@@ -706,6 +722,11 @@ def make_handler(station):
                 return self._json({"error": str(e) or "bad request"}, 400)
 
         def _events(self):
+            build = (parse_qs(urlparse(self.path).query).get("page") or ["unknown"])[0][:16] or "unknown"
+            if not re.fullmatch(r"[0-9a-f]{16}|unknown", build):
+                build = "unknown"
+            with pages_lock:
+                pages[build] = pages.get(build, 0) + 1
             q = station.bus.subscribe()
             station.viewer(True)                               # a dashboard is open (keep awake + engine check)
             self.send_response(200)
@@ -724,6 +745,8 @@ def make_handler(station):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
             finally:
+                with pages_lock:
+                    pages[build] = pages.get(build, 1) - 1
                 station.bus.unsubscribe(q)
                 station.viewer(False)
                 self.close_connection = True

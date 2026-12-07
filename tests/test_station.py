@@ -948,3 +948,49 @@ def test_the_quick_requests_list_keeps_its_scroll_through_live_redraws():
     fn = page.split("function vQuickPop(){")[1].split("\naddEventListener(")[0]
     assert 'maxHeight="none"' not in fn and "const keep=pop.hidden?0:pop.scrollTop;" in fn
     assert "if(pop.scrollTop!==keep)pop.scrollTop=keep}" in fn
+
+
+def test_open_dashboards_say_their_build_and_can_be_asked_to_reload(tmp_path):
+    # owner 2026-12-07: "Can you force the browser refresh on each computer?"
+    import json, threading, urllib.request
+    from station import server
+    page = (server.STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'const PAGE_SELF="__PAGE__";' in page and 'es.addEventListener("reload",()=>pageCheck());' in page
+    assert 'new EventSource("/events"+(PAGE0?"?page="+PAGE0:""))' in page
+
+    class Bus:
+        def __init__(self):
+            import queue
+            self.qs, self.Q = [], queue.Queue
+        def subscribe(self):
+            q = self.Q(); self.qs.append(q); return q
+        def unsubscribe(self, q):
+            self.qs.remove(q)
+        def publish(self, k, d):
+            for q in self.qs: q.put((k, d))
+
+    class St:
+        bus = Bus()
+        voice_of = None
+        def viewer(self, opened): pass
+        def snapshot(self): return {}
+    st = St()
+    srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(st))
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        built = json.loads(urllib.request.urlopen(base + "/api/page").read())["page"]
+        html = urllib.request.urlopen(base + "/").read().decode()
+        assert f'const PAGE_SELF="{built}";' in html                          # the page knows its build
+        es = urllib.request.urlopen(base + "/events?page=0123456789abcdef", timeout=5)
+        es.readline()
+        assert json.loads(urllib.request.urlopen(base + "/api/page").read())["open"] == {"0123456789abcdef": 1}
+        req = urllib.request.Request(base + "/api/page/reload", data=b"{}", headers={"Content-Type": "application/json"})
+        assert json.loads(urllib.request.urlopen(req).read())["page"] == built
+        got = b""
+        while b"event: reload" not in got:
+            got += es.readline()
+        es.close()
+    finally:
+        srv.shutdown()

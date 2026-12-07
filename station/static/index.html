@@ -2312,7 +2312,10 @@ document.addEventListener("submit",async e=>{
 $("netsDlg").addEventListener("cancel",e=>{if(FIX&&FIX.where==="min"){e.preventDefault();fixClose()}});
 // A dashboard left open across an install would keep the old page: on every (re)connect compare the build, and
 // reload, or offer Reload while a pop-up is open or something is being typed (owner 2026-11-16: no close at the top)
-let PAGE0=null;
+// the build of this page, put in by the station as it serves it (station/server.py); reported with /events so the
+// station knows which builds its open dashboards run, and asked to reload by a "reload" event (owner 2026-12-07)
+const PAGE_SELF="__PAGE__";
+let PAGE0=/^[0-9a-f]{16}$/.test(PAGE_SELF)?PAGE_SELF:null;
 async function pageCheck(){try{const p=(await api("/api/page")).page;if(!PAGE0){PAGE0=p;return}if(p===PAGE0)return;
   // busy = a pop-up is open, or something has been typed. A cursor resting in an EMPTY box is not busy (on the air
   // 2026-11-18 the chat box kept the cursor after Send, so the page never reloaded and showed none of the new build)
@@ -2322,7 +2325,8 @@ async function pageCheck(){try{const p=(await api("/api/page")).page;if(!PAGE0){
   if(!window._pageRetry)window._pageRetry=setInterval(pageCheck,5000);          // reload by itself once you are done
   if(!$("newBuild")){const b=document.createElement("div");b.id="newBuild";b.className="newbuild";b.innerHTML='A new version of the station is installed. <button class="primary small" onclick="location.reload()">Reload</button>';document.body.prepend(b)}}catch(e){}}
 function connect(){
-  const es=new EventSource("/events");
+  const es=new EventSource("/events"+(PAGE0?"?page="+PAGE0:""));
+  es.addEventListener("reload",()=>pageCheck());          // the station asked its dashboards to take the new build
   es.onopen=()=>{$("conn").textContent="● live";$("conn").className="ok";pageCheck()};
   es.onerror=()=>{$("conn").textContent="● reconnecting…";$("conn").className="bad"};
   es.addEventListener("snapshot",e=>{const d=JSON.parse(e.data);Object.assign(S,d);for(const k in VO)delete VO[k];for(const t of d.tx||[])voSet(t.id,t.voice);if(!PL.d)plansLoad().then(renderRadios);$("me").textContent=d.callsign?d.callsign+" station":"HAM Sidekick Station";renderEngine(d.engines);all();renderPCNote();if($("netsDlg").open&&NV.tab==="schedule")renderSchedule(false)});   // Nets opened before the first data arrived fills in
