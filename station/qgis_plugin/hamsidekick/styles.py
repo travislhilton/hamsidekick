@@ -2,8 +2,9 @@
 maps stand out (thick magenta, red points, bold labels); the area map stays quiet underneath. Something found on the
 station's map is drawn solid; something only "approximate" (coordinates given, not found) is dashed or hollow."""
 from qgis.core import (Qgis, QgsFillSymbol, QgsLineSymbol, QgsMarkerSymbol, QgsPalLayerSettings,
-                       QgsRuleBasedRenderer, QgsTextBufferSettings, QgsTextFormat, QgsVectorLayerSimpleLabeling)
-from qgis.PyQt.QtGui import QColor, QFont
+                       QgsRuleBasedRenderer, QgsSimpleLineSymbolLayer, QgsSimpleMarkerSymbolLayer, QgsSymbol,
+                       QgsTextBufferSettings, QgsTextFormat, QgsVectorLayerSimpleLabeling)
+from qgis.PyQt.QtGui import QColor, QFont, QPainter
 
 RECEIVED = "#d6007e"          # magenta: never used by the area map, visible on light and dark
 APPROX = "#d6007e"
@@ -13,7 +14,7 @@ def _rules(layer, rules, symbol_type):
     """rules: [(label, filter or None, symbol props, max scale denominator or 0)]"""
     root = QgsRuleBasedRenderer.Rule(None)
     for label, flt, props, max_den in rules:
-        sym = symbol_type.createSimple(props)
+        sym = props if isinstance(props, QgsSymbol) else symbol_type.createSimple(props)
         r = QgsRuleBasedRenderer.Rule(sym)
         r.setLabel(label)
         if flt:
@@ -25,7 +26,7 @@ def _rules(layer, rules, symbol_type):
     layer.setRenderer(QgsRuleBasedRenderer(root))
 
 
-def _labels(layer, field, size=8.0, bold=False, color="#222222", line=False, max_den=0, buffer=True):
+def _labels(layer, field, size=8.0, bold=False, color="#222222", line=False, max_den=0, buffer=True, halo=0.8):
     s = QgsPalLayerSettings()
     s.fieldName = field
     s.isExpression = not field.isidentifier()
@@ -39,7 +40,7 @@ def _labels(layer, field, size=8.0, bold=False, color="#222222", line=False, max
     if buffer:
         b = QgsTextBufferSettings()
         b.setEnabled(True)
-        b.setSize(0.8)
+        b.setSize(halo)
         b.setColor(QColor("white"))
         f.setBuffer(b)
     s.setFormat(f)
@@ -75,20 +76,45 @@ POI = [
     ("Police, ranger, court", "kind = 'police'", {"name": "square", "color": "#1d4ed8", "size": "2.8",
                                                   "outline_color": "white"}, 0),
     ("School (shelter?)", "kind = 'school'", {"name": "circle", "color": "#7c3aed", "size": "2.4",
-                                              "outline_color": "white"}, 120000),
+                                              "outline_color": "white"}, 60000),
     ("Church, meetinghouse", "kind = 'worship'", {"name": "circle", "color": "#15803d", "size": "2.0",
-                                                  "outline_color": "white"}, 60000),
+                                                  "outline_color": "white"}, 25000),
     ("Town hall, library, community", "kind = 'civic'", {"name": "diamond", "color": "#475569", "size": "2.4",
-                                                         "outline_color": "white"}, 120000),
-    ("Fuel", "kind = 'fuel'", {"name": "triangle", "color": "#92400e", "size": "2.2", "outline_color": "white"}, 60000),
+                                                         "outline_color": "white"}, 60000),
+    ("Fuel", "kind = 'fuel'", {"name": "triangle", "color": "#92400e", "size": "2.2", "outline_color": "white"}, 40000),
     ("Shelter", "kind = 'shelter'", {"name": "pentagon", "color": "#0f766e", "size": "2.4",
-                                     "outline_color": "white"}, 120000),
-    ("Other", None, {"name": "circle", "color": "#64748b", "size": "1.6"}, 60000),
+                                     "outline_color": "white"}, 60000),
+    ("Other", None, {"name": "circle", "color": "#64748b", "size": "1.6"}, 20000),
 ]
 
 
+def _smooth(layer):
+    try:
+        from qgis.core import QgsBilinearRasterResampler, QgsCubicRasterResampler
+        layer.resampleFilter().setZoomedInResampler(QgsCubicRasterResampler())
+        layer.resampleFilter().setZoomedOutResampler(QgsBilinearRasterResampler())
+        layer.resampleFilter().setMaxOversampling(2.0)
+    except Exception:  # noqa: BLE001 - a plain raster still draws
+        pass
+
+
 def style_area(layer, name: str):
-    """One layer of the offline area map (its GeoPackage layer name)."""
+    """One layer of the offline area map (its GeoPackage layer name, or tint / hillshade)."""
+    if name in ("tint", "hillshade"):
+        _smooth(layer)                                   # zoomed in: smooth slopes, not 30 m squares
+    if name == "tint":                                   # elevation colours under everything
+        layer.setOpacity(0.9)
+        return
+    if name == "hillshade":                              # shaded relief, multiplied over the tint: darker on shadowed slopes
+        layer.setBlendMode(QPainter.CompositionMode.CompositionMode_Multiply)
+        layer.setOpacity(0.42)
+        return
+    if name == "contours":
+        _rules(layer, [("Index (every 1000 ft)", "idx = 1", {"line_color": "#9c7553", "line_width": "0.32"}, 300000),
+                       ("Every 200 ft", "idx = 0", {"line_color": "#b89878", "line_width": "0.16"}, 100000)],
+               QgsLineSymbol)
+        _labels(layer, "CASE WHEN idx = 1 THEN elev_ft || ' ft' END", size=6.5, color="#7c5a3c", line=True, max_den=60000)
+        return
     if name == "counties":
         layer.renderer().setSymbol(QgsFillSymbol.createSimple({"color": "0,0,0,0", "outline_color": "#555555",
                                                                "outline_width": "0.7", "outline_style": "dash"}))
@@ -135,8 +161,27 @@ def style_area(layer, name: str):
     elif name == "gates":
         layer.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "square", "color": "#000000", "size": "1.2"}))
         layer.setScaleBasedVisibility(True)
-        layer.setMinimumScale(25000)
+        layer.setMinimumScale(15000)
         layer.setMaximumScale(0)
+
+
+def _cased_line(color: str, width: float, dash: bool = False) -> QgsLineSymbol:
+    """A line with a white edge under it: stands out on any map (roads, relief, aerial photos)."""
+    sym = QgsLineSymbol.createSimple({"line_color": "255,255,255,235", "line_width": str(width + 1.8),
+                                      "capstyle": "round", "joinstyle": "round"})
+    top = QgsSimpleLineSymbolLayer.create({"line_color": color, "line_width": str(width), "capstyle": "round",
+                                           "joinstyle": "round", **({"line_style": "dash"} if dash else {})})
+    sym.appendSymbolLayer(top)
+    return sym
+
+
+def _ringed_point(fill: str, size: float, hollow: bool = False) -> QgsMarkerSymbol:
+    sym = QgsMarkerSymbol.createSimple({"name": "circle", "color": "255,255,255,235", "size": str(size + 2.0),
+                                        "outline_style": "no"})
+    sym.appendSymbolLayer(QgsSimpleMarkerSymbolLayer.create({
+        "name": "circle", "size": str(size), "color": "255,255,255,0" if hollow else fill,
+        "outline_color": fill if hollow else "white", "outline_width": "1.0" if hollow else "0.6"}))
+    return sym
 
 
 def style_received(layer):
@@ -144,19 +189,17 @@ def style_received(layer):
     g = layer.geometryType()
     approx = "\"source\" = 'approximate'" if layer.fields().indexOf("source") >= 0 else None
     if g == Qgis.GeometryType.Line:
-        rules = [("Approximate", approx, {"line_color": APPROX, "line_width": "1.6", "line_style": "dash"}, 0)] if approx else []
+        rules = [("Approximate", approx, _cased_line(APPROX, 1.8, dash=True), 0)] if approx else []
         rules.append(("From the map" if approx else "Received", f"NOT ({approx})" if approx else None,
-                      {"line_color": RECEIVED, "line_width": "2.2", "capstyle": "round"}, 0))
+                      _cased_line(RECEIVED, 2.6), 0))
         _rules(layer, rules, QgsLineSymbol)
-        _labels(layer, _label_field(layer), size=9, bold=True, color=RECEIVED, line=True)
+        _labels(layer, _label_field(layer), size=10, bold=True, color=RECEIVED, line=True, halo=1.2)
     elif g == Qgis.GeometryType.Point:
-        rules = [("Approximate", approx, {"name": "circle", "color": "255,255,255,0", "size": "4.2",
-                                          "outline_color": APPROX, "outline_width": "0.8"}, 0)] if approx else []
+        rules = [("Approximate", approx, _ringed_point(APPROX, 4.6, hollow=True), 0)] if approx else []
         rules.append(("From the map" if approx else "Received", f"NOT ({approx})" if approx else None,
-                      {"name": "circle", "color": "#e11d48", "size": "3.6", "outline_color": "white",
-                       "outline_width": "0.6"}, 0))
+                      _ringed_point("#e11d48", 4.2), 0))
         _rules(layer, rules, QgsMarkerSymbol)
-        _labels(layer, _label_field(layer), size=9, bold=True, color="#9f1239")
+        _labels(layer, _label_field(layer), size=10, bold=True, color="#9f1239", halo=1.2)
     elif g == Qgis.GeometryType.Polygon:
         layer.renderer().setSymbol(QgsFillSymbol.createSimple({"color": "214,0,126,50", "outline_color": RECEIVED,
                                                                "outline_width": "1.0"}))

@@ -51,7 +51,17 @@ One GeoPackage (`data\maps\area-*.gpkg`), in layers drawn for reading at a glanc
 * Airports and helipads.
 * Radio towers, peaks, trailheads and gates.
 
-Town streets, trails and the smaller points appear as you zoom in. The toolbar button **HAM Sidekick map** adds the
+* **Terrain** (2026-12-06), from the USGS 3D Elevation Program (about 30 m, public domain):
+  * shaded relief, lit from several directions;
+  * a quiet elevation tint: valleys green, benches tan, high ground brown, summits near white;
+  * contours every 200 ft, with every 1000 ft heavier and labelled.
+
+  The elevation squares (about 50 MB each, 1 x 1 degree) are downloaded once and kept for a year. If they cannot be
+  downloaded, the street map is still built, without terrain.
+* **Online maps (need internet)**: USGS Topo and USGS aerial photos, unticked at the bottom of the layer list. Tick
+  one when the station has internet.
+
+Town streets, trails, contours and the smaller points appear as you zoom in. The toolbar button **HAM Sidekick map** adds the
 area map to any project and zooms to the area.
 
 Map data © OpenStreetMap contributors, under the ODbL. County lines: US Census Bureau (public domain).
@@ -65,13 +75,17 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
    * A KML or GPX file that declares a DOCTYPE or entities is refused.
 2. **The dashboard shows a notice**: *🗺 Map from W9XYZ-14: Closed roads (4)*, with **Show on map**. The file's
    bubble in the VARA chat has **🗺 Show on map** too.
-3. **QGIS shows it.** If QGIS is closed it is started, unless you untick *start QGIS when a map arrives* in
+3. **QGIS opens it.** If QGIS is closed it is started, unless you untick *start QGIS when a map arrives* in
    Settings → Maps; an open QGIS always shows it. The map goes into the group **Received maps** in magenta:
    * Each part gets its own layer: places, roads and routes, areas; or a GPX file's waypoints and tracks.
    * QGIS zooms to the map and comes to the front.
    * The message bar says who sent it.
    * Hover a feature for its notes (turn on Map Tips).
    * An empty project gets the area map underneath, so the map makes sense on its own.
+4. **It stands out.** The area map fades to a third, and the received places flash. They are
+   drawn thick in magenta with a white edge (points red with a white ring), so they read on relief, streets or
+   aerial photos alike. **Fade the area map** on the toolbar (or **Full area map** in the message) brings the area map
+   back.
 
 Every received map is listed in **Settings → Maps → Maps received**. A request the add-on did not act on within
 15 minutes is dropped, so QGIS opened the next day does not jump to an old map.
@@ -119,7 +133,8 @@ asked, at the replying station's call, with its SHA-256 in the clear. It is not 
 
 | Where | What |
 |---|---|
-| `data\maps\area.json`, `area-*.gpkg` | the area map and what it holds (counties, when built, how many names) |
+| `data\maps\area.json`, `area-*.gpkg` | the area map and what it holds (counties, when built, how many names); contours are a layer in it |
+| `data\maps\hillshade-*.tif`, `tint-*.tif` | the shaded relief and the elevation tint |
 | `data\maps\names.json` | the place finder's index (named roads, places, facilities) |
 | `data\maps\cache\` | downloads kept 30 days: Census county file, OpenStreetMap state extracts |
 | `data\maps\received\` | maps received over the air, each with a `.json` note (from whom, when, what) |

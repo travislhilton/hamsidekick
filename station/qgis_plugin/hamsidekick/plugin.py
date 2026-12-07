@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsLayerTreeGroup, QgsProject,
-                       QgsProviderRegistry, QgsRectangle, QgsSettings, QgsVectorLayer)
+                       QgsProviderRegistry, QgsRasterLayer, QgsRectangle, QgsSettings, QgsVectorLayer)
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction, QPushButton
@@ -30,12 +30,19 @@ from . import styles
 HERE = Path(__file__).resolve().parent
 AREA_GROUP = "Area map (OpenStreetMap)"
 RECEIVED_GROUP = "Received maps"
-ORDER = ["counties", "water", "waterways", "rail", "roads", "gates", "trailheads", "peaks", "towers", "aviation", "poi",
-         "places"]
+ORDER = ["tint", "hillshade", "contours", "water", "waterways", "counties", "rail", "roads", "gates", "trailheads", "peaks",
+         "towers", "aviation", "poi", "places"]                # bottom to top
+RASTERS = ("tint", "hillshade")
+ONLINE_GROUP = "Online maps (need internet)"
+# USGS The National Map basemaps (public domain): used only when ticked, and only with internet
+ONLINE = [("USGS aerial photos (online)", "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"),
+          ("USGS Topo (online)", "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}")]
+FADE = 0.35            # the area map while a received map is looked at (owner 2026-12-06: "can't make out what you added")
 TITLES = {"counties": "Counties", "water": "Lakes and reservoirs", "waterways": "Rivers and streams", "rail": "Railways",
           "roads": "Roads, tracks and trails", "gates": "Gates", "trailheads": "Trailheads", "peaks": "Peaks",
           "towers": "Radio towers", "aviation": "Airports and helipads", "poi": "Hospitals, fire, police, schools…",
-          "places": "Towns"}
+          "places": "Towns", "tint": "Elevation (tint)", "hillshade": "Terrain (shaded relief)",
+          "contours": "Contours (200 ft; 1000 ft heavier)"}
 MAX_AGE_S = 15 * 60
 KIND = {Qgis.GeometryType.Point: "places", Qgis.GeometryType.Line: "roads and routes", Qgis.GeometryType.Polygon: "areas"}
 
@@ -57,6 +64,7 @@ class HamSidekickPlugin:
         self.iface = iface
         self.timer = None
         self.action = None
+        self.fade = None
 
     # ----- QGIS's plugin hooks
     def initGui(self):  # noqa: N802
@@ -65,6 +73,12 @@ class HamSidekickPlugin:
         self.action.triggered.connect(self.open_area)
         self.iface.addToolBarIcon(self.action)
         self.iface.addPluginToMenu("HAM Sidekick Station", self.action)
+        self.fade = QAction(QIcon(str(HERE / "fade.svg")), "Fade the area map", self.iface.mainWindow())
+        self.fade.setCheckable(True)
+        self.fade.setToolTip("Fade the area map so the maps received over the air stand out (on by itself when one arrives)")
+        self.fade.toggled.connect(self.set_fade)
+        self.iface.addToolBarIcon(self.fade)
+        self.iface.addPluginToMenu("HAM Sidekick Station", self.fade)
         self.timer = QTimer()
         self.timer.timeout.connect(self.poll)
         self.timer.start(2000)
@@ -76,9 +90,10 @@ class HamSidekickPlugin:
     def unload(self):
         if self.timer:
             self.timer.stop()
-        if self.action:
-            self.iface.removeToolBarIcon(self.action)
-            self.iface.removePluginMenu("HAM Sidekick Station", self.action)
+        for a in (self.action, self.fade):
+            if a:
+                self.iface.removeToolBarIcon(a)
+                self.iface.removePluginMenu("HAM Sidekick Station", a)
 
     # ----- where things are
     def maps_dir(self) -> Path | None:
@@ -139,18 +154,68 @@ class HamSidekickPlugin:
             g = self._group(AREA_GROUP)
         if not proj.crs().isValid() or not proj.mapLayers():
             proj.setCrs(QgsCoordinateReferenceSystem("EPSG:3857"))
+        terrain = a.get("terrain") or {}
         for name in reversed(ORDER):                          # top of the group = drawn last
-            lyr = QgsVectorLayer(f"{gp}|layername={name}", TITLES.get(name, name), "ogr")
+            if name in RASTERS:
+                f = terrain.get(name)
+                if not f or not (d / f).exists():
+                    continue
+                lyr = QgsRasterLayer(str(d / f), TITLES[name])
+            else:
+                lyr = QgsVectorLayer(f"{gp}|layername={name}", TITLES.get(name, name), "ogr")
             if not lyr.isValid():
                 continue
             styles.style_area(lyr, name)
-            lyr.setAttribution("(c) OpenStreetMap contributors (ODbL)" if name != "counties" else "US Census Bureau")
+            lyr.setAttribution("US Census Bureau" if name == "counties" else "USGS 3D Elevation Program"
+                               if name in RASTERS or name == "contours" else "(c) OpenStreetMap contributors (ODbL)")
             proj.addMapLayer(lyr, False)
             g.addLayer(lyr)
         g.setExpanded(False)
+        self.add_online()
+        if self.fade is not None and self.fade.isChecked():
+            self.set_fade(True)
         return True
 
+    def add_online(self):
+        """USGS Topo and aerial photos as tiles from the internet, at the bottom, unticked: offline the area map is
+        all there is; with internet, tick one for detail the offline map does not have."""
+        root = QgsProject.instance().layerTreeRoot()
+        if root.findGroup(ONLINE_GROUP) is not None:
+            return
+        g = root.addGroup(ONLINE_GROUP)
+        for title, url in ONLINE:
+            uri = "type=xyz&zmin=0&zmax=16&url=" + url.replace("{", "%7B").replace("}", "%7D")
+            lyr = QgsRasterLayer(uri, title, "wms")
+            if not lyr.isValid():
+                continue
+            lyr.setAttribution("USGS The National Map")
+            QgsProject.instance().addMapLayer(lyr, False)
+            g.addLayer(lyr).setItemVisibilityChecked(False)
+        g.setItemVisibilityChecked(False)
+        g.setExpanded(False)
+
+    def set_fade(self, on: bool):
+        """The area map faded (or not), so a received map stands out."""
+        g = QgsProject.instance().layerTreeRoot().findGroup(AREA_GROUP)
+        if g is None:
+            return
+        for n in g.findLayers():
+            lyr = n.layer()
+            if lyr is None:
+                continue
+            base = lyr.customProperty("hamsidekick/opacity")
+            if base is None:
+                base = lyr.opacity()
+                lyr.setCustomProperty("hamsidekick/opacity", base)
+            lyr.setOpacity(float(base) * (FADE if on else 1.0))
+            lyr.triggerRepaint()
+        if self.fade is not None and self.fade.isChecked() != on:
+            self.fade.blockSignals(True)
+            self.fade.setChecked(on)
+            self.fade.blockSignals(False)
+
     def refresh_area(self, d: Path):
+        self.set_fade(False)
         if self.add_area(d):
             a = self.area(d)
             b = a.get("bbox")
@@ -237,7 +302,13 @@ class HamSidekickPlugin:
                 ext = QgsRectangle(e)
             else:
                 ext.combineExtentWith(e)
+        self.set_fade(True)                                   # the area map fades: what arrived stands out
         self.zoom(ext, None)
+        for lyr in layers:                                    # and flashes, so the eye finds it
+            try:
+                self.iface.mapCanvas().flashFeatureIds(lyr, list(lyr.allFeatureIds()), flashes=4, duration=600)
+            except Exception:  # noqa: BLE001
+                pass
         meta = self._meta(path)
         self.raise_window()
         bar = self.iface.messageBar()
@@ -249,6 +320,9 @@ class HamSidekickPlugin:
         btn = QPushButton("Zoom to it")
         btn.clicked.connect(lambda: self.zoom(ext, None))
         w.layout().addWidget(btn)
+        full = QPushButton("Full area map")
+        full.clicked.connect(lambda: self.set_fade(False))
+        w.layout().addWidget(full)
         bar.pushWidget(w, Qgis.MessageLevel.Success, 30)
 
     # ----- the view

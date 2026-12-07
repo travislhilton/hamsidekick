@@ -62,7 +62,7 @@ def test_qgis_is_found_newest_first(tmp_path):
 def test_the_plugin_ships_and_says_it_runs_on_qgis_4():
     meta = (ROOT / "station" / "qgis_plugin" / "hamsidekick" / "metadata.txt").read_text(encoding="utf-8")
     assert "qgisMaximumVersion=4.99" in meta and "supportsQt6=True" in meta
-    for f in ("__init__.py", "plugin.py", "styles.py", "icon.svg"):
+    for f in ("__init__.py", "plugin.py", "styles.py", "icon.svg", "fade.svg"):
         assert (ROOT / "station" / "qgis_plugin" / "hamsidekick" / f).exists()
     src = (ROOT / "station" / "qgis_plugin" / "hamsidekick" / "plugin.py").read_text(encoding="utf-8")
     compile(src, "plugin.py", "exec")
@@ -346,6 +346,7 @@ def test_build_writes_layers_into_one_geopackage_and_says_what_is_missing(tmp_pa
     m = M.Maps(st, runner=runner, fetch=fetch)
     monkeypatch.setattr(M, "find_qgis", lambda roots=None: {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
     monkeypatch.setattr(M, "gdal_env", lambda q: {})
+    monkeypatch.setattr(m, "_terrain", lambda *a: (_ for _ in ()).throw(ValueError("no USGS elevation for this area")))
     m._build_steps([("Sangamon", "IL")], {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"})
     writes = [a for a in calls if "-nln" in a and "-sql" in a]
     assert writes and all("-update" in a for a in writes)        # never a fresh file over the earlier layers
@@ -355,6 +356,7 @@ def test_build_writes_layers_into_one_geopackage_and_says_what_is_missing(tmp_pa
     assert "-append" in later_poi[-1]                             # poi_areas join the poi layer
     area = m.area()
     assert area["counties"] == [["Sangamon", "IL"]] and area["gpkg"].startswith("area-")
+    assert area["terrain"] is None and "no USGS elevation" in area["terrain_error"]   # the street map still built
     assert (st.data / "maps" / "names.json").exists()
     assert json.loads((st.data / "maps" / "request.json").read_text())["action"] == "area"
     bad = _fake_station(tmp_path / "b", counties=[("Nowhere", "IL")])
@@ -466,3 +468,46 @@ def test_the_area_map_builds_by_itself_for_the_grid_square(tmp_path, monkeypatch
     st.saved["maps"].update(auto=True)
     now[0] += M.AUTO_RETRY_S + 1
     assert not m.auto_build()                                    # no QGIS: nothing to build with
+
+
+# ----- terrain (owner 2026-12-06: "a higher quality map with some terrain relief")
+def test_the_usgs_elevation_squares_for_an_area():
+    assert M.dem_tiles([-89.9, 39.6, -89.3, 40.0]) == ["n40w090"]
+    assert M.dem_tiles([-90.2, 39.6, -88.5, 40.3]) == ["n40w091", "n40w090", "n40w089",
+                                                       "n41w091", "n41w090", "n41w089"]
+    assert M.dem_tiles([10.0, 45.0, 11.0, 46.0]) == []                  # not the US
+
+
+def test_terrain_makes_relief_tint_and_contours(tmp_path):
+    calls = []
+
+    def runner(args, env, check=True):
+        calls.append(args)
+        name = Path(args[0]).stem
+        out = args[1] if name == "gdalbuildvrt" else (args[4] if args[1] == "color-relief" else args[3]) if name == "gdaldem" else \
+            args[-1] if name in ("gdalwarp", "gdal_contour") else None
+        if out:
+            Path(out).write_text("x")
+        return 0
+    got = []
+    m = M.Maps(_fake_station(tmp_path), runner=runner,
+               fetch=lambda u, d: (got.append(u), d.write_text("tif")) if "n40w090" in u else (_ for _ in ()).throw(OSError("404")))
+    work = tmp_path / "w"
+    work.mkdir()
+    gp = work / "area.gpkg"
+    q = {"exe": "q", "bin": "b", "root": "r", "version": "4.4.0"}
+    t = m._terrain(work, tmp_path / "cache", [-90.2, 39.6, -89.3, 39.9], gp, {}, q)
+    assert t["hillshade"].exists() and t["tint"].exists() and t["contour_ft"] == 200 and t["missing"] == ["n40w091"]
+    assert got == ["https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n40w090/USGS_1_n40w090.tif"]
+    hs = next(c for c in calls if c[:2] == ["gdaldem", "hillshade"])
+    assert "-multidirectional" in hs and float(hs[hs.index("-z") + 1]) > 1.2        # Mercator: heights scaled with it
+    con = next(c for c in calls if c[0] == "gdal_contour")
+    assert con[con.index("-i") + 1] == "60.96"                                        # 200 ft
+    sql = next(c for c in calls if c[0] == "ogr2ogr")
+    assert "elev_ft" in sql[sql.index("-sql") + 1] and str(gp) in sql
+    calls.clear()
+    m._terrain(work, tmp_path / "cache", [-90.2, 39.6, -89.3, 39.9], gp, {}, q)
+    assert len(got) == 1                                                              # kept: not downloaded again
+    with pytest.raises(ValueError, match="no USGS elevation"):
+        M.Maps(_fake_station(tmp_path / "z"), runner=runner, fetch=lambda u, d: (_ for _ in ()).throw(OSError())) \
+            ._terrain(work, tmp_path / "z" / "cache", [10, 45, 11, 46], gp, {}, q)

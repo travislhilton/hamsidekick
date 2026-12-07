@@ -50,12 +50,30 @@ MARGIN_DEG = 0.05                    # around the counties (~5 km), so a road cr
 MAP_EXT = (".geojson", ".gpx", ".kml")
 WINDOWS = os.name == "nt"     # QGIS's profile and add-on are set up on the station's Windows PC
 MAX_COUNTIES = 40
+# Terrain (owner 2026-12-06: "a higher quality map with some terrain relief"): USGS 3D Elevation Program, 1 arc-second
+# (about 30 m), one GeoTIFF per 1 x 1 degree square named by its north-west corner; public domain.
+DEM_URL = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/{t}/USGS_1_{t}.tif"
+DEM_FRESH_DAYS = 365
+DEM_RES_M = 40            # Web Mercator metres: about 30 m on the ground at 40-45 degrees north
+CONTOUR_FT = 200          # every 200 ft; every 1000 ft is an index contour (drawn heavier, labelled)
+CONTOUR_RES_M = 80        # contours come from a coarser DEM: smooth lines, a GeoPackage of tens of MB, not hundreds
+# A quiet hypsometric tint (metres): valley floors pale green, benches tan, high ground brown, summits near white.
+TINT = """nv 255 255 255 0
+-100 214 232 200
+1200 214 232 200
+1500 224 232 196
+1800 236 226 192
+2200 224 206 172
+2600 206 186 160
+3000 222 216 208
+4500 248 248 246
+"""
 AUTO_RETRY_S = 6 * 3600       # an automatic build that failed (no internet) is tried again after this
 MAX_MAP_BYTES = 2 * 1024 * 1024      # a received map larger than this is not shown (VARA sends far less)
 KEEP_RECEIVED = 200
 PLUGIN = "hamsidekick"
 SEND_BUDGET = 16 * 1024              # a map Einstein makes is simplified until it is no larger than this
-ATTRIBUTION = "Map data (c) OpenStreetMap contributors (ODbL); county lines US Census Bureau"
+ATTRIBUTION = "Map data (c) OpenStreetMap contributors (ODbL); county lines US Census Bureau; elevation USGS 3DEP"
 
 STATES = {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
           "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia",
@@ -180,6 +198,19 @@ def merge_counties(*lists) -> list[tuple[str, str]]:
             c = tuple(c)
             if c not in out:
                 out.append(c)
+    return out
+
+
+def dem_tiles(bb) -> list[str]:
+    """The 3DEP 1 arc-second squares covering bbox [w, s, e, n], named by their north-west corner (n42w112 covers
+    41-42 N, 112-111 W). US only: east of 0 / south of 0 gets none."""
+    import math
+    w, s_, e, n = bb
+    out = []
+    for top in range(math.floor(s_) + 1, math.ceil(n) + 1):
+        for left in range(math.floor(w), math.ceil(e)):
+            if top > 0 and left < 0:
+                out.append(f"n{top:02d}w{-left:03d}")
     return out
 
 
@@ -870,25 +901,95 @@ class Maps:
             parts[layer] = json.loads(gj.read_text(encoding="utf-8")).get("features") or []
         names = build_names(parts, counties)
 
+        terrain, terrain_err = {}, ""
+        try:
+            terrain = self._terrain(work, cache, bb, out, env, q)
+        except Exception as e:  # noqa: BLE001 - the street map is still worth having
+            terrain_err = f"{type(e).__name__}: {e}"[:300]
+            print(f"maps: terrain: {terrain_err}", flush=True)
+
         self._step("putting the new map in place", 97)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         final = d / f"area-{stamp}.gpkg"
         shutil.move(str(out), final)
+        for k, f in list(terrain.items()):
+            if isinstance(f, Path):
+                dest = d / f"{k}-{stamp}{f.suffix}"
+                shutil.move(str(f), dest)
+                terrain[k] = dest.name
         (d / "names.json").write_text(json.dumps(names, separators=(",", ":")), encoding="utf-8")
         counts = {k: len(v) for k, v in parts.items()}
         meta = {"gpkg": final.name, "built": datetime.now().isoformat(timespec="seconds"),
                 "counties": [list(c) for c in cs], "bbox": [round(x, 5) for x in bb], "named": counts,
                 "names": len(names["entries"]), "bytes": final.stat().st_size, "attribution": ATTRIBUTION,
-                "sources": {"osm": list(urls.values()), "counties": CENSUS_URL}}
+                "sources": {"osm": list(urls.values()), "counties": CENSUS_URL,
+                            **({"elevation": "USGS 3D Elevation Program, 1 arc-second"} if terrain else {})},
+                "terrain": terrain or None, "terrain_error": terrain_err or None}
         (d / "area.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-        for old in d.glob("area-*.gpkg"):                # older maps; one QGIS still has open stays until next time
-            if old != final:
+        keep = {final.name, *[v for v in terrain.values() if isinstance(v, str)]}
+        for old in [*d.glob("area-*.gpkg"), *d.glob("hillshade-*.tif"), *d.glob("tint-*.tif")]:
+            if old.name not in keep:                     # older maps; one QGIS still has open stays until next time
                 try:
                     old.unlink()
                 except OSError:
                     pass
         shutil.rmtree(work, ignore_errors=True)
         self.request("area")                             # QGIS, if open, swaps in the new map
+
+    @staticmethod
+    def _exe(q, name: str) -> str:
+        return str(Path(q["bin"]) / f"{name}.exe") if os.name == "nt" else name
+
+    def _terrain(self, work: Path, cache: Path, bb, gpkg: Path, env, q) -> dict:
+        """Shaded relief, an elevation tint and contours from the USGS 3D Elevation Program: two GeoTIFFs beside the
+        GeoPackage and a "contours" layer in it. Squares it cannot download (outside the US) are left out."""
+        dc = cache / "dem"
+        dc.mkdir(parents=True, exist_ok=True)
+        tiles, missing = [], []
+        names = dem_tiles(bb)
+        for i, t in enumerate(names):
+            f = dc / f"USGS_1_{t}.tif"
+            if not f.exists() or self.clock() - f.stat().st_mtime > DEM_FRESH_DAYS * 86400:
+                self._step(f"terrain: elevation {i + 1} of {len(names)} (USGS, about 50 MB each)", 90 + 4 * i // max(1, len(names)))
+                try:
+                    self.fetch(DEM_URL.format(t=t), f)
+                except Exception:  # noqa: BLE001 - no such square (sea, outside the US)
+                    missing.append(t)
+                    continue
+            tiles.append(f)
+        if not tiles:
+            raise ValueError("no USGS elevation for this area")
+        self._step("terrain: shaded relief and contours", 94)
+        vrt, dem, dem_c = work / "dem.vrt", work / "dem.tif", work / "dem-c.tif"
+        self.run([self._exe(q, "gdalbuildvrt"), str(vrt), *map(str, tiles)], env)
+        co = ["-co", "TILED=YES", "-co", "COMPRESS=DEFLATE", "-co", "BIGTIFF=IF_SAFER"]
+        self.run([self._exe(q, "gdalwarp"), "-overwrite", "-t_srs", "EPSG:3857", "-te_srs", "EPSG:4326", "-te", *map(str, bb),
+                  "-tr", str(DEM_RES_M), str(DEM_RES_M), "-r", "bilinear", "-ot", "Float32", *co, str(vrt), str(dem)], env)
+        import math
+        zf = round(1 / math.cos(math.radians((bb[1] + bb[3]) / 2)), 3)   # Mercator stretches distance, not height
+        hs, tint, ramp = work / "hillshade.tif", work / "tint.tif", work / "tint.txt"
+        self.run([self._exe(q, "gdaldem"), "hillshade", str(dem), str(hs), "-multidirectional", "-z", str(zf),
+                  "-compute_edges", *co], env)
+        ramp.write_text(TINT, encoding="utf-8")
+        self.run([self._exe(q, "gdaldem"), "color-relief", str(dem), str(ramp), str(tint), "-co", "TILED=YES",
+                  "-co", "COMPRESS=JPEG", "-co", "PHOTOMETRIC=YCBCR", "-co", "JPEG_QUALITY=85"], env)
+        for f, r in ((hs, "average"), (tint, "average")):
+            self.run([self._exe(q, "gdaladdo"), "-r", r, str(f), "2", "4", "8", "16", "32", "64"], env)
+        self.run([self._exe(q, "gdalwarp"), "-overwrite", "-tr", str(CONTOUR_RES_M), str(CONTOUR_RES_M), "-r", "average",
+                  *co, str(dem), str(dem_c)], env)
+        cg = work / "contours.gpkg"
+        self.run([self._exe(q, "gdal_contour"), "-f", "GPKG", "-a", "elev_m", "-i", str(round(CONTOUR_FT * 0.3048, 4)),
+                  "-nln", "contours", str(dem_c), str(cg)], env)
+        og = self._exe(q, "ogr2ogr")
+        self.run([og, "-update", "-f", "GPKG", str(gpkg), str(cg), "-dialect", "SQLite", "-nln", "contours", "-nlt",
+                  "LINESTRING", "-simplify", "8", "-sql",
+                  f"SELECT CAST(ROUND(elev_m / 0.3048 / {CONTOUR_FT}) * {CONTOUR_FT} AS INTEGER) AS elev_ft, "
+                  f"CASE WHEN CAST(ROUND(elev_m / 0.3048 / {CONTOUR_FT}) * {CONTOUR_FT} AS INTEGER) % 1000 = 0 THEN 1 "
+                  "ELSE 0 END AS idx, geom FROM contours"], env)
+        for f in (vrt, dem, dem_c, cg, ramp):
+            f.unlink(missing_ok=True)
+        return {"hillshade": hs, "tint": tint, "contour_ft": CONTOUR_FT, "missing": missing,
+                "source": "USGS 3D Elevation Program (public domain)"}
 
     def _has_layer(self, gpkg: Path, layer: str, env, q) -> bool:
         if not gpkg.exists():
