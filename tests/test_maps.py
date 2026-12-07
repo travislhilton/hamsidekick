@@ -472,6 +472,9 @@ def test_the_area_map_builds_by_itself_for_the_grid_square(tmp_path, monkeypatch
     (m.dir() / "area-1.gpkg").write_text("")
     (m.dir() / "area.json").write_text(json.dumps({"gpkg": "area-1.gpkg", "counties": [["Sangamon", "IL"]]}))
     st.saved["maps"].update(auto_key="EM59et", auto_counties=[["Sangamon", "IL"]])
+    assert "tiles are missing" in m.needs_build()                 # a map built for QGIS: rebuilt for the dashboard
+    (m.dir() / "area.json").write_text(json.dumps({"gpkg": "area-1.gpkg", "counties": [["Sangamon", "IL"]],
+                                                   "tiles": {"streets": "streets-1.mbtiles"}}))
     assert m.needs_build() == "" and not m.auto_build()
     st.saved["operator"]["grid"] = "EM58"
     assert "moved" in m.needs_build() and m.auto_build()

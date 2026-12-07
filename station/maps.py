@@ -1266,10 +1266,11 @@ class Maps:
     def needs_build(self) -> str:
         """Why the area map should be (re)built by itself, or "" (owner 2026-12-06: "Ensure that system loads the
         maps for the counties surrounding the users' grid square")."""
-        c, w = self.cfg(), self.where()
+        c, w, a = self.cfg(), self.where(), self.area()
+        if a and not (a.get("tiles") or {}).get("streets"):
+            return "the area map was built before the dashboard map: its tiles are missing"
         if not c["auto"] or not w:
             return ""
-        a = self.area()
         if not a:
             return f"no area map yet for {w['how']}"
         if c.get("auto_key") != w["key"]:
