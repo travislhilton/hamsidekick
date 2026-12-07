@@ -656,12 +656,12 @@ def test_the_panel_sends_nets_and_offers_add_and_the_quick_requests():
         ("What can you do?", "HELP", "Help"),
         ("📦 Your band plan", "PACK PLAN", "Install on my station"),
         ("📅 Your net schedule", "PACK NETS", "Install on my station"),
-        ("⚠ Emergency alerts", "ALERTS {grid}", "My area"),
+        ("Emergency alerts", "ALERTS {grid}", "My area"),
         ("Weather forecast", "WX {grid}", "My area"),
         ("Weather forecast as an ICS-213", "WX213 {grid}", "My area"),
         ("Nets on the air", "What amateur radio nets are on the air near me (grid square {grid}) today and this week", "My area"),
-        ("📡 Ham repeaters (map)", "What amateur radio repeaters are near me (grid square {grid})", "My area"),
-        ("📶 MeshCore repeaters (map)", "What MeshCore repeaters are near me (grid square {grid})", "My area"),
+        ("Ham repeaters (map)", "What amateur radio repeaters are near me (grid square {grid})", "My area"),
+        ("MeshCore repeaters (map)", "What MeshCore repeaters are near me (grid square {grid})", "My area"),
         ("HF band conditions", "HF", "On the air")]
     assert "Send them as a map file too." in ask and "offset, tone" in ask and "spreading factor" in ask
     assert 'const vQHead=(A,i)=>' in idx and 'ASKS.map(([l,c,how,what],i)=>vQHead(ASKS,i)+(' in idx
@@ -1065,7 +1065,7 @@ def test_alerts_gives_every_hazard_for_my_area_and_says_what_is_clear(tmp_path):
     assert "ALERTS needs the internet here" in _ask(m, v, "K7ABC", "ALERTS EN50")
     from station.server import STATIC
     idx = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert '["⚠ Emergency alerts","ALERTS {grid}","net"' in idx
+    assert '["Emergency alerts","ALERTS {grid}","net"' in idx
     assert "- ALERTS [place]: emergency alerts" in E.DIRECT_HELP and "(ALERT|EARTHQUAKE|WILDFIRE|VOLCANO|AIR QUALITY):" in idx
 
 

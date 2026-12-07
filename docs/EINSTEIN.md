@@ -69,8 +69,8 @@ appropriately and ... sorted meaningfully"); the list shows each group's heading
 * **Help**: **What can you do?** (`HELP`).
 * **Install on my station**: **📦 Your band plan** (`PACK PLAN`), **📅 Your net schedule** (`PACK NETS`).
 * **My area** (each sends your grid square from Settings → Station, so the answer is for where you are):
-  **⚠ Emergency alerts** (`ALERTS`), **Weather forecast** (`WX`), **Weather forecast as an ICS-213** (`WX213`),
-  **Nets on the air**, **📡 Ham repeaters (map)** and **📶 MeshCore repeaters (map)**. The last three are questions
+  **Emergency alerts** (`ALERTS`), **Weather forecast** (`WX`), **Weather forecast as an ICS-213** (`WX213`),
+  **Nets on the air**, **Ham repeaters (map)** and **MeshCore repeaters (map)**. The last three are questions
   for the AI, which searches the internet. The repeater requests come back as a list (amateur: call, output
   frequency, offset, tone, site; MeshCore: node name, site and radio settings) **and a map file** that goes on your
   🗺 Map. MeshCore is a LoRa mesh under Part 15, not amateur radio: Einstein only tells you about it.
