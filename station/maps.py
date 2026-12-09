@@ -1312,6 +1312,10 @@ class Maps:
                 raise ValueError("that mark is not on this station")
             if old and not (body or {}).get("geometry"):
                 body = dict(body, geometry=old["geometry"])
+            elif old and ((body.get("geometry") or {}).get("type") if isinstance(body.get("geometry"), dict) else None) \
+                    != old["geometry"]["type"]:
+                raise ValueError(f"a {MARK_KINDS[old['geometry']['type']]} stays a {MARK_KINDS[old['geometry']['type']]}: "
+                                 f"to change what it is, delete it and mark it again")
             m = clean_mark(body, self.clock(), mid=old["id"] if old else uuid.uuid4().hex[:12])
             if old:
                 ms[ms.index(old)] = m

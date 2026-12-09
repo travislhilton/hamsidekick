@@ -4616,6 +4616,9 @@ async function openMap(want){
     for(const l of recLayers("preview",MC.prev))map.addLayer(l);
     for(const n of ["marks","draft"])map.addSource(n,{type:"geojson",data:{type:"FeatureCollection",features:[]}});
     for(const l of mkLayers())map.addLayer(l);
+    map.on("mousedown",mkDown);map.on("touchstart",mkDown);map.on("mousemove",mkMove);map.on("touchmove",mkMove);
+    map.on("mouseup",mkUp);map.on("touchend",mkUp);map.on("touchcancel",mkUp);
+    map.on("contextmenu",e=>{const E=MK.edit;if(!E||E.kind==="point")return;const v=mkHit(e,"draft-pt");if(v&&v.i!=null){e.preventDefault();mkRemove(+v.i)}});
     const w=MP.where_at;if(w){const el=document.createElement("div");el.title="This station ("+w.how+")";el.style.cssText="width:16px;height:16px;border-radius:50%;background:#16a34a;border:3px solid #fff;box-shadow:0 0 0 2px #16a34a";
       new ml.Marker({element:el}).setLngLat([w.lon,w.lat]).addTo(map)}
     MV.ready=true;$("mapTerrain").checked=!!MP.terrain;$("mapTerrain").disabled=!MP.terrain;
@@ -4667,7 +4670,7 @@ $("mapSide").addEventListener("click",async e=>{const k=e.target.closest("[data-
 // (data/maps/marks.json); "Send to a station…" queues them as one GeoJSON map file over VARA, the same file Einstein's
 // make_map sends, so the other station's map takes it by its receiving rule (not asked for: it waits for Accept).
 const MKC="#ea580c",MKI={point:"📍",line:"〰",area:"⬠"},MKN={point:"place",line:"line",area:"area"};
-const MK={draw:null,pts:[],form:null,sel:new Set(),msg:null};
+const MK={draw:null,pts:[],form:null,sel:new Set(),msg:null,edit:null};
 const MK_STATUS=["","closed","open","caution","staging","shelter","hazard"];
 function mkLayers(){return [
   {id:"marks-fill",type:"fill",source:"marks",filter:["==",["geometry-type"],"Polygon"],paint:{"fill-color":MKC,"fill-opacity":0.2}},
@@ -4677,33 +4680,77 @@ function mkLayers(){return [
   {id:"marks-lbl",type:"symbol",source:"marks",layout:{"text-field":["get","name"],"text-font":["Noto Sans Bold"],"text-size":12.5,"text-offset":[0,1.2],"text-anchor":"top","text-max-width":14},paint:{"text-color":"#9a3412","text-halo-color":"#fff","text-halo-width":2}},
   {id:"draft-fill",type:"fill",source:"draft",filter:["==",["geometry-type"],"Polygon"],paint:{"fill-color":"#f59e0b","fill-opacity":0.25}},
   {id:"draft-line",type:"line",source:"draft",filter:["!=",["geometry-type"],"Point"],paint:{"line-color":"#d97706","line-width":3,"line-dasharray":[2,1]}},
-  {id:"draft-pt",type:"circle",source:"draft",filter:["==",["geometry-type"],"Point"],paint:{"circle-radius":5,"circle-color":"#fff","circle-stroke-color":"#d97706","circle-stroke-width":2.5}}]}
+  {id:"draft-mid",type:"circle",source:"draft",filter:["all",["==",["geometry-type"],"Point"],["has","mid"]],paint:{"circle-radius":4,"circle-color":"#fff","circle-opacity":0.85,"circle-stroke-color":"#d97706","circle-stroke-width":1.5}},
+  {id:"draft-pt",type:"circle",source:"draft",filter:["all",["==",["geometry-type"],"Point"],["!",["has","mid"]]],paint:{"circle-radius":["case",["has","i"],7,5],"circle-color":"#fff","circle-stroke-color":"#d97706","circle-stroke-width":2.5}}]}
 async function mkLoad(){try{MV.marks=(await api("/api/maps/marks")).features||[]}catch(e){MV.marks=MV.marks||[]}
   for(const id of [...MK.sel])if(!MV.marks.some(f=>f.properties.id===id))MK.sel.delete(id);mkShow()}
-function mkShow(){if(MV.map&&MV.ready&&MV.map.getSource("marks"))MV.map.getSource("marks").setData({type:"FeatureCollection",features:MV.marks||[]})}
-function mkDraft(){if(!MV.map||!MV.ready||!MV.map.getSource("draft"))return;const p=MK.pts,k=MK.draw||(MK.form&&MK.form.kind);
-  const f=p.map(c=>({type:"Feature",properties:{},geometry:{type:"Point",coordinates:c}}));
+function mkShow(){if(MV.map&&MV.ready&&MV.map.getSource("marks"))MV.map.getSource("marks").setData({type:"FeatureCollection",
+  features:(MV.marks||[]).filter(f=>!MK.edit||f.properties.id!==MK.edit.id)})}       // the one being reshaped: drawn as handles
+function mkDraft(){if(!MV.map||!MV.ready||!MV.map.getSource("draft"))return;const E=MK.edit,p=E?E.pts:MK.pts,k=E?E.kind:MK.draw||(MK.form&&MK.form.kind);
+  const f=p.map((c,i)=>({type:"Feature",properties:E?{i}:{},geometry:{type:"Point",coordinates:c}}));
+  if(E&&k!=="point"&&E.mode==="move")for(let i=0;i<(k==="area"?p.length:p.length-1);i++){const a=p[i],b=p[(i+1)%p.length];   // + between two points
+    f.push({type:"Feature",properties:{mid:i},geometry:{type:"Point",coordinates:[(a[0]+b[0])/2,(a[1]+b[1])/2]}})}
   if(k==="area"&&p.length>2)f.push({type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[[...p,p[0]]]}});
   else if(p.length>1)f.push({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:p}});
   MV.map.getSource("draft").setData({type:"FeatureCollection",features:f})}
-function mkCursor(){if(MV.map)MV.map.getCanvas().style.cursor=MK.draw&&MK.draw!=="pick"?"crosshair":"";
+function mkCursor(){const E=MK.edit;if(MV.map)MV.map.getCanvas().style.cursor=E?(E.mode==="all"?"move":E.kind==="point"?"crosshair":E.mode==="remove"?"pointer":""):MK.draw&&MK.draw!=="pick"?"crosshair":"";
   if(MV.map){if(MK.draw==="line"||MK.draw==="area")MV.map.doubleClickZoom.disable();else MV.map.doubleClickZoom.enable()}}
-function mkStop(){MK.draw=null;MK.pts=[];MK.form=null;MK.msg=null;mkDraft();mkUI()}
+function mkStop(){const was=MK.edit;MK.draw=null;MK.pts=[];MK.form=null;MK.msg=null;MK.edit=null;if(MV.map)MV.map.dragPan.enable();mkDraft();if(was)mkShow();mkUI()}
 function mkClick(e){                                   // a click on the map while marking: true when it was ours
   const c=[+e.lngLat.lng.toFixed(6),+e.lngLat.lat.toFixed(6)];
   if(MK.draw==="point"){MK.pts=[c];MK.draw=null;MK.form={kind:"point",geometry:{type:"Point",coordinates:c},name:"",note:"",status:""};mkDraft();mkUI();return true}
   if(MK.draw==="line"||MK.draw==="area"){MK.pts.push(c);mkDraft();mkUI();return true}
+  if(MK.edit){if(MK.edit.kind==="point"&&MK.edit.mode!=="all"){mkSnap();MK.edit.pts[0]=c;mkDraft();mkUI()}return true}   // a place: the new spot
   if(MK.draw||MK.form)return true;
   if(!MV.map.getLayer("marks-pt"))return false;
   const f=MV.map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:["marks-pt","marks-line","marks-fill"]})[0];
   if(!f)return false;
   const p=f.properties||{},ll=e.lngLat;if(MV.popup)MV.popup.remove();
   MV.popup=new MV.ml.Popup({maxWidth:"320px"}).setLngLat(ll).setHTML(`<b>${MKI[p.kind]||""} ${esc(p.name||"")}</b><div class="muted">Your mark (${esc(MKN[p.kind]||"")}), kept on this PC</div>${p.status?`<div><span class="muted">Status:</span> ${esc(p.status)}</div>`:""}${p.note?`<div><span class="muted">Note:</span> ${esc(p.note)}</div>`:""}<div class="muted" style="margin-top:4px">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</div>
-    <div class="row" style="margin-top:6px;gap:4px;display:flex;flex-wrap:wrap"><button class="small" data-mka="edit" data-mki="${esc(p.id)}">Edit</button><button class="small primary" data-mka="sendone" data-mki="${esc(p.id)}">Send to a station…</button><button class="small linkish" data-mka="delete" data-mki="${esc(p.id)}">Delete</button></div>`).addTo(MV.map);
+    <div class="row" style="margin-top:6px;gap:4px;display:flex;flex-wrap:wrap"><button class="small" data-mka="edit" data-mki="${esc(p.id)}">Edit</button><button class="small" data-mka="reshape" data-mki="${esc(p.id)}">Move / reshape</button><button class="small primary" data-mka="sendone" data-mki="${esc(p.id)}">Send to a station…</button><button class="small linkish" data-mka="delete" data-mki="${esc(p.id)}">Delete</button></div>`).addTo(MV.map);
   MV.popup.getElement().addEventListener("click",ev=>{const b=ev.target.closest("[data-mka]");if(b){MV.popup.remove();mkAct(b.dataset.mka,b.dataset.mki)}});
   return true}
 function mkFinish(){const k=MK.draw,p=MK.pts;if(p.length<(k==="area"?3:2))return;
   MK.draw=null;MK.form={kind:k,geometry:k==="area"?{type:"Polygon",coordinates:[[...p,p[0]]]}:{type:"LineString",coordinates:p.slice()},name:"",note:"",status:""};mkDraft();mkUI()}
+// ----- Move / reshape a mark (2026-12-08; Phase 2 could only rename one): the mark is drawn as handles; a place is
+// dragged or clicked to its new spot; a line's or area's points are dragged, a small point between two adds one,
+// Remove points (or a right-click / long-press) takes one away (a line keeps 2, an area 3), Move all drags the whole
+// shape. Undo steps back; Cancel or Esc puts it back as it was; Save keeps the id, name, note and status.
+function mkEditStart(f){if(!MV.map||!MV.ready)return;mkStop();if(MV.popup)MV.popup.remove();const g=f.geometry;
+  const pts=g.type==="Point"?[g.coordinates.slice()]:(g.type==="LineString"?g.coordinates:g.coordinates[0].slice(0,-1)).map(c=>c.slice());
+  MK.edit={id:f.properties.id,kind:f.properties.kind,props:f.properties,pts,mode:"move",drag:null,hist:[]};
+  mkShow();mkDraft();mkUI();const b=mapBoundsOf({features:[f]});if(!b)return;   // framed below this panel (a phone's
+  const top=(($("mapDraw").offsetHeight)||0)+24,c=MV.map.getContainer(),pad=b[0]===b[2]&&b[1]===b[3]?0.004:0;  // map is short)
+  const room=Math.max(40,Math.min(c.clientHeight-top-30,c.clientWidth-60));
+  MV.map.fitBounds([[b[0]-pad,b[1]-pad],[b[2]+pad,b[3]+pad]],{padding:{top:Math.min(top,c.clientHeight-room-30),bottom:30,left:30,right:30},maxZoom:16,duration:0})}
+function mkGeom(E){const p=E.pts.map(c=>[+c[0].toFixed(6),+c[1].toFixed(6)]);
+  return E.kind==="point"?{type:"Point",coordinates:p[0]}:E.kind==="line"?{type:"LineString",coordinates:p}:{type:"Polygon",coordinates:[[...p,p[0]]]}}
+function mkSnap(){const E=MK.edit;E.hist.push(E.pts.map(c=>c.slice()));if(E.hist.length>50)E.hist.shift()}
+function mkHit(e,layer){const r=e.originalEvent&&e.originalEvent.touches?20:12,x=e.point.x,y=e.point.y;   // a finger is wider
+  const fs=MV.map.queryRenderedFeatures([[x-r,y-r],[x+r,y+r]],{layers:[layer]});if(!fs.length)return null;
+  const d=f=>{const q=MV.map.project(f.geometry.coordinates);return Math.hypot(q.x-x,q.y-y)};return fs.sort((a,b)=>d(a)-d(b))[0].properties}
+function mkRemove(i){const E=MK.edit,need=E.kind==="area"?3:2;
+  if(E.pts.length<=need){MK.msg={bad:true,text:E.kind==="area"?"An area keeps at least 3 points.":"A line keeps at least 2 points."};mkUI();return}
+  mkSnap();E.pts.splice(i,1);MK.msg=null;mkDraft();mkUI()}
+function mkDown(e){const E=MK.edit,t=e.originalEvent&&e.originalEvent.touches;if(!E||(t&&t.length>1))return;
+  if(e.originalEvent&&e.originalEvent.button>0)return;                  // right button: the context menu removes
+  const c=[e.lngLat.lng,e.lngLat.lat];let drag=null;
+  if(E.mode==="all")drag={all:true,from:c,base:E.pts.map(p=>p.slice())};
+  else{const v=mkHit(e,"draft-pt");
+    if(v&&v.i!=null){if(E.mode==="remove"&&E.kind!=="point"){e.preventDefault();mkRemove(+v.i);return}
+      drag={i:+v.i,at:[e.point.x,e.point.y]}}
+    else if(E.mode==="move"&&E.kind!=="point"){const m=mkHit(e,"draft-mid");
+      if(m&&m.mid!=null){mkSnap();const i=+m.mid+1,a=E.pts[+m.mid],b=E.pts[i%E.pts.length];E.pts.splice(i,0,[(a[0]+b[0])/2,(a[1]+b[1])/2]);drag={i,added:true}}}}
+  if(!drag)return;
+  if(!drag.added)mkSnap();
+  e.preventDefault();MV.map.dragPan.disable();E.drag=drag;
+  if(t&&drag.i!=null&&!drag.added&&E.kind!=="point")E.hold=setTimeout(()=>{if(E.drag===drag&&!drag.moved){E.drag=null;MV.map.dragPan.enable();E.hist.pop();mkRemove(drag.i)}},700)}   // long-press: remove
+function mkMove(e){const E=MK.edit;if(!E||!E.drag)return;const d=E.drag,c=[e.lngLat.lng,e.lngLat.lat];
+  if(d.at&&!d.moved&&Math.hypot(e.point.x-d.at[0],e.point.y-d.at[1])<4)return;d.moved=true;
+  if(d.all)E.pts=d.base.map(p=>[p[0]+c[0]-d.from[0],p[1]+c[1]-d.from[1]]);else E.pts[d.i]=c;mkDraft()}
+function mkUp(){const E=MK.edit;if(!E||!E.drag)return;clearTimeout(E.hold);const d=E.drag;E.drag=null;MV.map.dragPan.enable();
+  if(!d.moved&&!d.added&&E.hist.length)E.hist.pop();                   // a press without a move changed nothing
+  mkDraft();mkUI()}
 function mkVaraRadios(){return ((VA.d&&VA.d.modems)||[]).filter(m=>m.channel)}
 function mkUI(){const box=$("mapDraw");if(!box)return;mkCursor();
   const msg=MK.msg?`<div class="${MK.msg.bad?"bad":"ok"}" style="margin-top:6px">${esc(MK.msg.text)}</div>`:"";
@@ -4713,6 +4760,15 @@ function mkUI(){const box=$("mapDraw");if(!box)return;mkCursor();
   else if(MK.draw==="point")h=`<b>📍 A place</b><div>Click (or tap) the map where it is.</div><div class="row">${cancel}</div>`;
   else if(MK.draw==="line"||MK.draw==="area"){const n=MK.pts.length,need=MK.draw==="area"?3:2;
     h=`<b>${MK.draw==="area"?"⬠ An area":"〰 A line"}</b><div>${MK.draw==="area"?"Click (or tap) each corner around it":"Click (or tap) each point along it"}: ${n} so far.${n<need?` At least ${need}.`:""}</div><div class="row"><button type="button" class="small primary" data-mkd="finish"${n<need?" disabled":""}>Finish</button><button type="button" class="small" data-mkd="undo"${n?"":" disabled"}>Undo last point</button>${cancel}</div>`}
+  else if(MK.edit){const E=MK.edit,n=E.pts.length,md=(m,l)=>`<button type="button" class="small${E.mode===m?" primary":""}" data-mkd="mode-${m}" aria-pressed="${E.mode===m}">${l}</button>`;
+    h=`<b>Move / reshape: ${MKI[E.kind]} ${esc(E.props.name||"")}</b>
+      <div>${E.kind==="point"?"Drag the place to where it is, or click (tap) the new spot."
+        :E.mode==="remove"?`Click (tap) a point to remove it: ${n} points (${E.kind==="area"?"an area keeps 3":"a line keeps 2"}).`
+        :E.mode==="all"?"Drag anywhere on the map: the whole "+MKN[E.kind]+" moves with it."
+        :`Drag a point to move it. Drag a small point between two to add one there. Right-click (or long-press) a point to remove it. ${n} points.`}</div>
+      ${E.kind==="point"?"":`<div class="row">${md("move","Move points")}${md("remove","Remove points")}${md("all","Move all")}</div>`}
+      <div class="row"><button type="button" class="small primary" data-mkd="esave">Save</button><button type="button" class="small" data-mkd="eundo"${E.hist.length?"":" disabled"}>Undo</button>${cancel}</div>
+      <div class="muted" style="margin-top:4px">Esc or Cancel puts it back as it was.</div>`}
   else if(MK.form&&MK.form.send){const f=MK.form,rs=mkVaraRadios(),r=rs.find(x=>x.radio===f.radio)||rs[0];
     const calls=r?((r.channel&&r.channel.roster)||[]).slice().sort((a,b)=>(a.state==="here"?0:1)-(b.state==="here"?0:1)).map(x=>x.call):[];
     const list=f.ids.length?f.ids.map(id=>(MV.marks||[]).find(x=>x.properties.id===id)).filter(Boolean):(MV.marks||[]);
@@ -4741,6 +4797,13 @@ $("mapDraw").addEventListener("click",async e=>{const t=e.target.closest("[data-
   if(a==="point"||a==="line"||a==="area"){MK.draw=a;MK.pts=[];mkDraft();mkUI();return}
   if(a==="undo"){MK.pts.pop();mkDraft();mkUI();return}
   if(a==="finish"){mkFinish();return}
+  if(MK.edit){const E=MK.edit;
+    if(a.startsWith("mode-")){E.mode=a.slice(5);mkDraft();mkUI();return}
+    if(a==="eundo"){if(E.hist.length){E.pts=E.hist.pop();MK.msg=null;mkDraft();mkUI()}return}
+    if(a==="esave"){const P=E.props,g=mkGeom(E);
+      try{await post("/api/maps/marks",{id:E.id,name:P.name,note:P.note||"",status:P.status||"",geometry:g});const nm=P.name,k=E.kind;mkStop();await mkLoad();renderMapSide();toast(`${MKI[k]} ${esc(nm)}: moved and saved.`)}
+      catch(err){MK.msg={bad:true,text:err.message};mkUI()}return}
+    return}
   mkRead();const f=MK.form;
   if(a==="save"){try{await post("/api/maps/marks",Object.assign({name:f.name,note:f.note,status:f.status},f.id?{id:f.id}:{geometry:f.geometry}));
       mkStop();await mkLoad();renderMapSide()}catch(err){MK.msg={bad:true,text:err.message};mkUI()}return}
@@ -4754,18 +4817,20 @@ async function mkAct(a,id){const f=(MV.marks||[]).find(x=>x.properties.id===id);
   if(a==="new"){if(!MV.map||!MV.ready){toast("No area map on this station yet: Settings → Maps builds it.");return}mkStop();MK.draw="pick";mkUI();return}
   if(a==="zoom"&&f){mapFit(mapBoundsOf({features:[f]}),16);return}
   if(a==="edit"&&f){mkStop();MK.form=Object.assign({id},f.properties,{kind:f.properties.kind});mkUI();return}
+  if(a==="reshape"&&f){mkEditStart(f);return}
   if(a==="delete"&&f){if(!confirm(`Delete the mark “${f.properties.name}” from this station?`))return;
     try{await post("/api/maps/marks/delete",{id});MK.sel.delete(id);await mkLoad();renderMapSide()}catch(err){toast(`<span class="bad">${esc(err.message)}</span>`)}return}
   if(a==="send"||a==="sendone"){if(!(MV.marks||[]).length)return;await varaLoad();mkStop();
     const ids=a==="sendone"?[id]:[...MK.sel],r=mkVaraRadios()[0];MK.form={send:true,ids,radio:r&&r.radio,to:"",title:""};mkUI();return}}
 function mkSide(){const ms=MV.marks||[];
   const row=f=>{const p=f.properties;return `<div class="mprow mk"><label><input type="checkbox" data-mks="${esc(p.id)}"${MK.sel.has(p.id)?" checked":""} aria-label="Choose ${esc(p.name)} to send"><b>${MKI[p.kind]||""} ${esc(p.name)}</b></label>${p.status?` <span class="badge">${esc(p.status)}</span>`:""}${p.note?`<div class="muted">${esc(p.note)}</div>`:""}
-    <div class="acts"><button class="small" data-mka="zoom" data-mki="${esc(p.id)}">Zoom to it</button><button class="small" data-mka="edit" data-mki="${esc(p.id)}">Edit</button><button class="small linkish" data-mka="delete" data-mki="${esc(p.id)}">Delete</button></div></div>`};
+    <div class="acts"><button class="small" data-mka="zoom" data-mki="${esc(p.id)}">Zoom to it</button><button class="small" data-mka="edit" data-mki="${esc(p.id)}">Edit</button><button class="small" data-mka="reshape" data-mki="${esc(p.id)}">Move / reshape</button><button class="small linkish" data-mka="delete" data-mki="${esc(p.id)}">Delete</button></div></div>`};
   const n=MK.sel.size;
   return `<h4>My marks${ms.length?` (${ms.length})`:""}</h4>`+(ms.length?ms.map(row).join("")+`<div class="row" style="margin-top:8px"><button class="small primary" data-mka="send">${n?`Send the ${n} ticked`:`Send ${ms.length===1?"it":"all "+ms.length}`} to a station…</button></div>`
     :`<p class="muted">Put your own on the map with <b>✏ Mark</b>: a place, a line (a road you cleared) or an area (a flooded field). They stay on this PC until you send them to another station.</p>`)}
 $("mapSide").addEventListener("change",e=>{const c=e.target.closest("[data-mks]");if(!c)return;if(c.checked)MK.sel.add(c.dataset.mks);else MK.sel.delete(c.dataset.mks);renderMapSide()});
 $("mapMark").onclick=()=>mkAct("new");
+$("mapDlg").addEventListener("cancel",e=>{if(MK.edit||MK.draw||MK.form){e.preventDefault();mkStop()}});   // Esc: stop marking, keep the map
 $("openMap").onclick=()=>openMap();
 $("mapClose").onclick=()=>{mkStop();$("mapDlg").close()};
 $("mapTerrain").onchange=e=>{if(MV.map&&MV.map.getLayer("terrain"))MV.map.setLayoutProperty("terrain","visibility",e.target.checked?"visible":"none")};

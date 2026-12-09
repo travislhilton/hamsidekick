@@ -462,7 +462,10 @@ file. Dashed or hollow places are *approximate*: the sender typed them, its map 
 **Your own marks** (2026-12-07): **✏ Mark** above the map → **📍 A place** (click where it is), **〰 A line** or
 **⬠ An area** (click each point, **Undo last point** if one is wrong, then **Finish**). Give it a name, a status if
 it has one (closed, open, caution, staging, shelter, hazard) and a note, then **Save**. Your marks are orange and
-stay on this PC. Click one on the map, or use **My marks** in the side panel, to **Edit** or **Delete** it. Tick the
+stay on this PC. Click one on the map, or use **My marks** in the side panel, to **Edit**, **Move / reshape** or
+**Delete** it. **Move / reshape** shows its points as handles: drag a place or a point; drag the small point between
+two to add one; right-click or long-press a point (or **Remove points**) to take one away; **Move all** drags the
+whole shape; **Undo**, **Cancel** or **Esc** to put it back, **Save** to keep it. Tick the
 ones to send (none ticked = all), **Send to a station…**, pick or type the call: they go as one map file over VARA,
 like any file you send (when the link is free, and only while you are at the dashboard). The other station accepts
 it before it goes on its map.

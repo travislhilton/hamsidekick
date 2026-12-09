@@ -117,8 +117,20 @@ Each place in a map Einstein makes carries `source`:
    caution, staging, shelter, hazard) and write a **note**. **Save**.
 
 Your marks are **orange** on the map, kept on this PC only (`data\maps\marks.json`, up to 300; a line or an area up
-to 500 points). Click one for what it is, **Edit** (name, status, note) or **Delete**; the side panel's **My marks**
-lists them with **Zoom to it** too.
+to 500 points). Click one for what it is, **Edit** (name, status, note), **Move / reshape** or **Delete**; the side
+panel's **My marks** lists them with **Zoom to it** too.
+
+**Move / reshape** (2026-12-08) draws the mark as handles:
+
+* **A place**: drag it, or click (tap) the new spot.
+* **A line or an area**, three buttons:
+  * **Move points** (the default): drag a point to move it; drag a small point halfway between two to add one there;
+    right-click (on a phone, long-press) a point to remove it.
+  * **Remove points**: click (tap) a point to remove it. A line keeps at least 2 points, an area 3.
+  * **Move all**: drag anywhere on the map and the whole shape moves with it.
+* **Undo** steps back one change; **Cancel** or **Esc** puts the mark back as it was (Esc leaves the map open);
+  **Save** keeps its name, note and status. A place stays a place, a line a line: to change what it is, delete it and
+  mark it again.
 
 **Send to a station…** (the side panel, or a mark's pop-up): the ticked marks, or all of them when none is ticked,
 become one GeoJSON map file, the same format Einstein's make_map sends, with each place marked `source: marked` and

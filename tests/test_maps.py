@@ -589,6 +589,30 @@ def test_marks_are_points_lines_and_areas_kept_on_this_pc(tmp_path):
         m.delete_mark(ln["id"])
 
 
+def test_a_mark_is_moved_and_reshaped_and_keeps_what_it_is(tmp_path):
+    """Move / reshape (2026-12-08): a new shape for the same id keeps its id, name, note and status; a line keeps 2
+    points, an area 3; a place stays a place."""
+    st = _fake_station(tmp_path)
+    m = M.Maps(st, clock=lambda: 1_800_000_000.0)
+    ln = _mk(m, "Detour", "LineString", [[-89.65, 39.80], [-89.64, 39.81]], status="open", note="One lane")
+    ar = _mk(m, "Flooded", "Polygon", [[[-89.66, 39.78], [-89.65, 39.78], [-89.65, 39.79]]])
+    new = [[-89.651, 39.801], [-89.645, 39.805], [-89.64, 39.81]]                  # a point added, one moved
+    got = m.save_mark({"id": ln["id"], "name": "Detour", "note": "One lane", "status": "open",
+                       "geometry": {"type": "LineString", "coordinates": new}})["mark"]
+    assert got["id"] == ln["id"] and got["geometry"]["coordinates"] == new
+    assert (got["name"], got["note"], got["status"], got["kind"]) == ("Detour", "One lane", "open", "line")
+    ring = [[-89.67, 39.77], [-89.65, 39.77], [-89.65, 39.80], [-89.67, 39.80]]
+    got = m.save_mark({"id": ar["id"], "name": "Flooded", "geometry": {"type": "Polygon", "coordinates": [ring]}})["mark"]
+    assert got["geometry"]["coordinates"][0] == ring + [ring[0]] and [x["id"] for x in m.marks()] == [ln["id"], ar["id"]]
+    with pytest.raises(ValueError, match="at least 2"):
+        m.save_mark({"id": ln["id"], "name": "Detour", "geometry": {"type": "LineString", "coordinates": [new[0]]}})
+    with pytest.raises(ValueError, match="at least 3"):
+        m.save_mark({"id": ar["id"], "name": "Flooded", "geometry": {"type": "Polygon", "coordinates": [ring[:2]]}})
+    with pytest.raises(ValueError, match="a line stays a line"):
+        m.save_mark({"id": ln["id"], "name": "Detour", "geometry": {"type": "Point", "coordinates": [-89.6, 39.7]}})
+    assert m.marks()[0]["geometry"]["coordinates"] == new                           # a refused change keeps the old
+
+
 def test_a_mark_is_checked(tmp_path):
     m = M.Maps(_fake_station(tmp_path))
     for body, why in [({"name": "", "geometry": {"type": "Point", "coordinates": [-89.6, 39.8]}}, "name"),
@@ -645,6 +669,11 @@ def test_marks_that_cannot_fit_one_file_are_refused(tmp_path):
 def test_the_map_window_can_mark_draw_and_send():
     page = (ROOT / "station" / "static" / "index.html").read_text(encoding="utf-8")
     for needle in ('id="mapMark"', "/api/maps/marks", "/api/maps/marks/file", '"csend"', "My marks"):
+        assert needle in page
+    # Move / reshape (2026-12-08): handles, a point between two, remove, move all, undo; Esc stops marking, not the map
+    for needle in ('data-mka="reshape"', "function mkEditStart(", 'data-mkd="mode-${m}"', 'md("remove","Remove points")', 'md("all","Move all")',
+                   'data-mkd="eundo"', 'id:"draft-mid"', 'map.on("touchstart",mkDown)', 'map.on("contextmenu"',
+                   '$("mapDlg").addEventListener("cancel"'):
         assert needle in page
 
 
