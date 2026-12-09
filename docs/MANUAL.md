@@ -378,7 +378,7 @@ you chose is remembered. Each column shows:
   station on the channel answers with its own announcement within about a minute (FM; HF up to 1½ min), each in its
   own slot, and the bar says who answered; each answer also updates how well you hear that station (▼ S/N, from
   VARA's measurement of the announcement; ▲ still needs a link). A station whose operator is away answers only through its assistant, where
-  the assistant may announce; one on an older build does not answer and shows at its next keep-alive. The left of the
+  the assistant may announce; one on an older build does not answer and shows at its next keep-alive. Every link also says who each station hears (2026-12-08): a station you cannot hear yourself, only the station you linked to, is listed muted as *heard by W9XYZ-7 · 3 min ago*, with **Try via W9XYZ-7** under its Path (a link through W9XYZ-7 works only if its VARA FM is a digipeater). The left of the
   window lists the stations heard: **● here**, **○ quiet** (grey: no keep-alive heard for
   the interval plus 3 min, so it may have left), **Earlier** after three intervals, **🔗** the one linked now, **⏳**
   waiting, **⚠** not sent. Click a station to chat with it (Enter sends, Shift+Enter a new line; 📎 a file; **quick

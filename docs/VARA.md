@@ -22,6 +22,7 @@ The bytes may arrive in any size of piece: a receiver buffers until a header lin
 |---|---|
 | `HSK1 <call>\n` | Sent once by each side right after `CONNECTED`: "I speak HSK1". |
 | `RPT <sn> <rx> <tx>\n` | The signal report, sent by itself right after `ID`: the S/N in dB this station's VARA measured of the other on this link, and the speed in bit/s it is receiving and sending at (`-` = not known). The receiver keeps it on that station's row ("they hear you"). Sent only to a station whose handshake says `+RPT`. |
+| `HERE <call>,<age_s>,<sn> ...\n` | Who this station hears itself (an announcement or a link in the last 30 minutes; never one it only heard of), up to 8, newest first, not the receiver and not itself: each a call, seconds since it was last heard, and the S/N in dB it measured (`-` = not known). Sent once a link, right after the first `ID`, only to a station whose handshake says `+HERE` (last in the handshake, so a build that keeps 8 words drops it and gets nothing). Call signs only, never a place. The receiver lists a station it does not hear itself as *heard by \<sender\>*; see *Who's here? through a link* below. |
 | `RE <ref>\n` | "The message that follows answers an earlier one." `<ref>` is the first 10 hex digits of the SHA-256 of that earlier message's text (line ends as `\n`, outer spaces trimmed), so both stations can name a message without sharing ids. The receiver shows the reply with the message it answers. Sent only to a station whose handshake says `+RE`; any other station gets the quote in the words (`> first 70 characters`). |
 | `ID <call>\n` | Station identification (47 CFR 97.119(a)): the sender's call, after whatever it has just sent and every 9 minutes on an open link, so the last thing a station sends on a link is its call. Recorded by the receiver, not shown. Sent only to a station whose handshake says `+ID`; a plain terminal gets the text line `de <call>`. See [PART97.md](PART97.md). |
 | `MSG <seq> <len>\n` then `<len>` bytes | A chat message: UTF-8 text, line breaks as LF, at most 4000 characters. |
@@ -129,6 +130,14 @@ facts; it adds nothing to the framing above.
   follows 6 s later (HF 10 s) so that the pair reads as a question. Answers follow the rules of every announcement:
   the operator's call only with the operator at a dashboard; with the operator away, only the assistant's own call
   where its announcements are allowed. Stations on an older build do not answer; they show at their next keep-alive.
+* **Who's here? through a link** (2026-12-08): a station that reaches the others only through a digipeater hears
+  none of their announcements, and none of them hears its question. On every link the two stations exchange one
+  `HERE` line (with the first `ID`, so nothing is transmitted for it alone): who each hears itself. A station the
+  receiver hears itself keeps its own row as it was (the sighting is kept beside it); any other is listed as
+  *heard by \<the sender\> · N min ago* (muted), ages out like any other row, is never passed on in a `HERE` line of
+  ours, and counts as new when its own announcement is first heard here (so it is answered as a question). Its
+  **Path** offers **Try via \<the sender\>**: a link through that station works only if its VARA FM is set up as a
+  digipeater (VARA FM → Settings → VARA Setup), which a station cannot see of another.
 * **Signal from an announcement** (2026-12-06): VARA reports `SN <dB>` just before each `CQFRAME` it hears, so every
   keep-alive and every answer to **Who's here?** updates **▼ how you hear that station** (shown as from its last
   announcement). **▲ how it hears you** still comes from a link (`RPT`): a CQ frame carries a call sign and a path,

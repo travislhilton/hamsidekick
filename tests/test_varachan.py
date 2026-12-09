@@ -874,3 +874,49 @@ def test_what_a_restart_cut_off_mid_send_goes_again(tmp_path):
     m.chan.tick()
     got = {it["id"]: it["status"] for it in m.chan.view()["threads"]["K7ABC"]}
     assert got["f1"] == "held" and got["c1"] == "queued"
+
+
+def test_who_is_here_through_a_link(tmp_path):
+    """A station heard only through a digipeater hears none of the others' announcements; on a link the station at
+    the other end says who it hears (HERE line, docs/VARA.md). Shown as "heard by <peer>", never more than that."""
+    st, m, v, clk = _chan(tmp_path)
+    me = m.call().upper()
+    m._event("cq_heard", {"call": "K7ABC", "sn": 9.0})                    # heard here, first hand
+    clk.t += 60
+    m._event("cq_heard", {"call": "N0CALL-7"})
+    got = m.chan.here_list(me, "N0CALL-7")                                # not the peer, not us
+    assert [x["call"] for x in got] == ["K7ABC"] and got[0]["age_s"] == 60 and got[0]["sn"] == 9.0
+    _link(m, v, "N0CALL-7")
+    m._event("here_list", {"peer": "N0CALL-7", "stations": [
+        {"call": "K7ABC", "age_s": 5, "sn": 20.0},                         # we hear it ourselves: row untouched
+        {"call": "W9XYZ-9", "age_s": 90, "sn": None},                     # only heard by N0CALL-7
+        {"call": me, "age_s": 1, "sn": None}]})                           # ourselves: ignored
+    ros = {r["call"]: r for r in m.chan.view()["roster"]}
+    k = ros["K7ABC"]
+    assert k["how"] == "announce" and k["age_s"] == 60 and k["seen_by"]["by"] == "N0CALL-7"
+    s = ros["W9XYZ-9"]
+    assert s["how"] == "shared" and s["seen_by"]["by"] == "N0CALL-7" and s["age_s"] == 90 and s["state"] == "here"
+    assert me not in ros
+    assert "W9XYZ-9" not in [x["call"] for x in m.chan.here_list(me, "K7ABC")]   # never passed on second hand
+    m._event("here_list", {"peer": "N0CALL-7", "stations": [{"call": "W9XYZ-9", "age_s": 600, "sn": None}]})
+    assert {r["call"]: r for r in m.chan.view()["roster"]}["W9XYZ-9"]["age_s"] == 90   # an older sighting: ignored
+    clk.t += 4 * 3600                                                      # ages out like any other row
+    assert {r["call"]: r for r in m.chan.view()["roster"]}["W9XYZ-9"]["state"] == "gone"
+    m.act("channel", {"via_for": "W9XYZ-9", "via": "N0CALL-7"})            # the page's "Try via N0CALL-7"
+    assert {r["call"]: r for r in m.chan.view()["roster"]}["W9XYZ-9"]["via"] == ["N0CALL-7"]
+    m._event("cq_heard", {"call": "W9XYZ-9"})                              # then heard here itself: first hand
+    assert {r["call"]: r for r in m.chan.view()["roster"]}["W9XYZ-9"]["how"] == "announce"
+
+
+def test_a_station_known_only_second_hand_is_new_when_it_announces(tmp_path):
+    st, m, v, clk = _chan(tmp_path)
+    m.act("join", {})
+    clk.t += 1000
+    m.chan.tick()
+    m.chan.answer, m.chan.second_at = None, None
+    with m.chan.lock:
+        d = m.chan.load()
+        m.chan._shared(d, "N0CALL-7", [{"call": "K7ABC", "age_s": 10, "sn": None}])
+        m.chan.save(d)
+    m._event("cq_heard", {"call": "K7ABC"})                                # its first announcement we hear: answered
+    assert m.chan.answer and m.chan.answer["by"] == ["K7ABC"]

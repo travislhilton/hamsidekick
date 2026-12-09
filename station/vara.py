@@ -79,6 +79,8 @@ def msg_ref(text: str) -> str:
 
 ID_EVERY_S = 540.0                  # 97.119(a): the call at least every 10 minutes during a communication
 CAPS = "+TEST +ID +RPT +RE"                      # after our call in the handshake: what this build understands beyond MSG / FILE
+HERE_CAP = "+HERE"   # last in every handshake: an older build keeps 8 caps and drops it (it knows no HERE line)
+HERE_MAX = 8         # stations in one HERE line
 TEST_S, TEST_MIN_S, TEST_MAX_S = 60, 15, 180
 TEST_MAX_BYTES = 400_000
 TEST_STALE_S = 6.0
@@ -96,6 +98,38 @@ def _same_call(a: str, b: str) -> bool:
 
 
 SN_FRAME_S = 5       # an "SN" this close before a CQFRAME was measured on that frame (logs: 0-2 s apart)
+
+
+def here_line(stations) -> str | None:
+    """`HERE <call>,<age_s>,<sn|-> ...`: up to HERE_MAX stations this station heard itself (docs/VARA.md)."""
+    out = []
+    for x in stations or []:
+        c = str(x.get("call") or "").upper()
+        if not CALL_RE.fullmatch(c):
+            continue
+        age = max(0, int(x.get("age_s") or 0))
+        sn = x.get("sn")
+        out.append(f"{c},{age},{'-' if sn is None else round(float(sn))}")
+        if len(out) >= HERE_MAX:
+            break
+    return ("HERE " + " ".join(out) + "\n") if out else None
+
+
+def parse_here(words) -> list[dict]:
+    """A HERE line's stations, checked: a call, an age 0..86400 s, an S/N -60..99 dB or none; anything else dropped."""
+    got = []
+    for t in list(words)[:HERE_MAX]:
+        p = t.split(",")
+        if len(p) != 3 or not CALL_RE.fullmatch(p[0].upper()) or not p[1].isdigit() or int(p[1]) > 86400:
+            continue
+        try:
+            sn = None if p[2] == "-" else float(p[2])
+        except ValueError:
+            continue
+        if sn is not None and not -60 <= sn <= 99:
+            sn = None
+        got.append({"call": p[0].upper(), "age_s": int(p[1]), "sn": sn})
+    return got
 
 class VaraRefused(RuntimeError):
     """An action refused before anything was sent (no transmit permission, not connected, a bad argument)."""
@@ -116,7 +150,7 @@ class Vara:
                  data_port: int = DATA_PORT, tx_allowed=None, ptt=None, ptt_mode: str = "vara",
                  winlink_open=None, on_event=None, bw: int | None = None, max_file: int = MAX_FILE,
                  watchdog_s: float = WATCHDOG_S, reconnect_s: float = RECONNECT_S, clock=time.time,
-                 tick_s: float = 0.5, log_dir=None, aux_calls=(), caps=None):
+                 tick_s: float = 0.5, log_dir=None, aux_calls=(), caps=None, here=None):
         call = str(mycall or "").strip().upper()
         if not CALL_RE.match(call):
             raise ValueError("set your callsign first (3-7 letters and digits, an optional -SSID)")
@@ -135,6 +169,7 @@ class Vara:
         self.calls = [call] + [str(c).upper() for c in aux_calls or () if CALL_RE.match(str(c).upper())]
         self._want_calls = None
         self.caps = caps or (lambda local: CAPS)        # the handshake's words after the call, per local call
+        self.here = here or (lambda local, peer: [])  # stations we heard ourselves, for a +HERE peer (HERE line)
         self.tx_allowed = tx_allowed or (lambda: (False, "transmitting is not allowed"))
         self.ptt, self.ptt_mode = ptt, ptt_mode
         if winlink_open is None:
@@ -577,10 +612,21 @@ class Vara:
             if sn is not None or b.get("rx") or b.get("tx"):
                 f = lambda x: "-" if x is None else (f"{x:.1f}" if isinstance(x, float) else str(x))
                 line += f"RPT {f(sn)} {f(b.get('rx'))} {f(b.get('tx'))}\n"
+        here = None
+        if proto == "HSK1" and HERE_CAP in caps and not self.here_sent:   # the stations we hear, once a link: rides
+            try:                                                          # with the ID, never a transmission of its own
+                here = here_line(self.here(local, st["peer"]))
+            except Exception:  # noqa: BLE001
+                here = None
+            line += here or ""
         with self.wlock:
             sock.sendall(line.encode())
         self.id_at, self.unid = self.clock(), False
+        if proto == "HSK1" and HERE_CAP in caps:
+            self.here_sent = True
         self._log({"kind": "id", "dir": "out", "peer": st["peer"], "call": local})
+        if here:
+            self._log({"kind": "here", "dir": "out", "peer": st["peer"], "line": here.strip()})
         return True
 
     def _open(self) -> bool:
@@ -717,7 +763,7 @@ class Vara:
             except Exception:  # noqa: BLE001
                 caps = CAPS
             try:
-                self._data(f"HSK1 {local} {caps}\n".encode())
+                self._data(f"HSK1 {local} {caps} {HERE_CAP}\n".encode())
                 self.id_at, self.unid = self.clock(), False
             except VaraRefused:
                 pass
@@ -867,6 +913,7 @@ class Vara:
         self.rx_test = None                     # ... or receiving
         self.id_at = None                       # when our call last went out on this link (the handshake carries it)
         self.unid = False                       # something of ours went out after it: the call follows (97.119(a))
+        self.here_sent = False                  # our HERE line went on this link (once, with the first ID)
         self.sn_link = None                     # the S/N VARA measured on this link (never an earlier station's)
         self.re_next = None                     # "RE <ref>" just read: the message that follows is a reply to it
 
@@ -950,7 +997,7 @@ class Vara:
         try:
             if k == "HSK1":
                 with self.lock:
-                    self.st["peer_caps"] = [x.upper() for x in w[2:] if x.startswith("+")][:8]
+                    self.st["peer_caps"] = [x.upper() for x in w[2:] if x.startswith("+")][:12]
                     self.st["peer_proto"] = "HSK1"
                 self._emit("handshake", {"peer": w[1].upper() if len(w) > 1 else None, "caps": self.st["peer_caps"]})
             elif k == "ID" and len(w) == 2:                        # the other station's call (97.119(a)): for the record
@@ -968,6 +1015,10 @@ class Vara:
                     rep["sn"] = None
                 self._log({"kind": "report", "dir": "in", "peer": self.st["peer"], **rep})
                 self._emit("report", dict(rep, peer=self.st["peer"]))
+            elif k == "HERE":                                      # stations the other station hears itself
+                got = parse_here(w[1:])
+                self._log({"kind": "here", "dir": "in", "peer": self.st["peer"], "line": line[:300]})
+                self._emit("here_list", {"peer": self.st["peer"], "stations": got})
             elif k == "AUTH" and len(w) == 2:                      # the operator's answer to Einstein's challenge
                 self._emit("auth", {"token": w[1][:64], "peer": self.st["peer"]})
             elif k == "LOC" and len(w) == 2:                       # the asker's grid square, for an AI station's "near me"

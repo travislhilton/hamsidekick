@@ -363,7 +363,7 @@ def test_a_link_test_times_random_bytes_and_the_receiver_throws_them_away(pair, 
     monkeypatch.setattr(V, "TEST_STALE_S", 0.2)                        # the fake modem says BUFFER at once, then nothing
     A, B = pair
     _link(A, B)
-    assert A.v.state()["peer_caps"] == ["+TEST", "+ID", "+RPT", "+RE"]                # said in the handshake: HSK1 <call> +TEST +ID
+    assert A.v.state()["peer_caps"] == ["+TEST", "+ID", "+RPT", "+RE", "+HERE"]       # said in the handshake: HSK1 <call> +TEST +ID
     A.fake.push("BITRATE (1)  566 bps TX")
     assert wait(lambda: A.v.state()["bitrate"].get("tx") == 566)
     seq = A.v.link_test(0.5)
@@ -606,3 +606,38 @@ def test_a_reply_reference_travels_in_front_of_its_message(pair):
     B.v.st["peer_caps"] = ["+TEST"]                                           # an older program: the message alone
     B.v.send_chat("plain", re=ref)
     assert wait(lambda: len(A.got("chat")) == 3) and A.got("chat")[2]["re"] is None and not A.got("protocol")
+
+
+def test_the_stations_we_hear_go_once_with_the_first_call_of_a_link(pair):
+    """Who's here? through a link (docs/VARA.md): a station heard only through a digipeater never hears the others'
+    announcements; the station it links to says who it hears, once, in a HERE line riding with its ID."""
+    A, B = pair
+    A.v.here = lambda local, peer: [{"call": "K7ABC", "age_s": 125, "sn": 12.4},
+                                    {"call": "N0CALL-7", "age_s": 30, "sn": None},
+                                    {"call": "not a call!", "age_s": 1, "sn": None}]
+    _link(A, B)
+    assert "+HERE" in A.v.state()["peer_caps"]
+    wrote = []
+    real = A.v.data_sock
+
+    class Tap:
+        def sendall(self, b):
+            wrote.append(b)
+            real.sendall(b)
+    A.v.data_sock = Tap()
+    A.v.send_chat("hello")
+    assert A.v.send_id() and wrote[-1] == b"ID W9XYZ\nHERE K7ABC,125,12 N0CALL-7,30,-\n"
+    assert wait(lambda: B.got("here_list"))
+    assert B.got("here_list")[-1] == {"peer": "W9XYZ", "stations": [{"call": "K7ABC", "age_s": 125, "sn": 12.0},
+                                                                      {"call": "N0CALL-7", "age_s": 30, "sn": None}]}
+    assert not B.got("protocol")
+    A.v.send_chat("more")
+    assert A.v.send_id() and b"HERE" not in wrote[-1]                         # once a link
+    A.v.data_sock = real
+    B.v._on_data(b"HERE K7ABC,99999,1 X,1,1 W9XYZ-3,5,700 K7ABC,1\n")        # too old, not a call, bad S/N, short
+    assert B.got("here_list")[-1]["stations"] == [{"call": "W9XYZ-3", "age_s": 5, "sn": None}]
+
+
+def test_a_here_line_is_capped_and_empty_says_nothing():
+    assert V.here_line([]) is None
+    assert V.here_line([{"call": "K7ABC", "age_s": 1, "sn": None}] * 12).count("K7ABC") == V.HERE_MAX

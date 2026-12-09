@@ -120,6 +120,7 @@ EINSTEIN_IDLE_S = 120          # Einstein lets a link go after this long with no
 #                                may be waiting for it (it serves one station at a time); what was said is kept an hour
 REFUSED_PER_TRY = 10           # ... but every 10 such drops count as one try
 REFUSED_S = 3                  # a call VARA drops within this long never went on the air: not a try
+SHARE_S = 30 * 60              # a HERE line lists stations heard in the last 30 min
 AI_WAIT_S = 150                # the asker keeps its link open this long for an AI station's answer
 
 
@@ -239,6 +240,53 @@ class Channel:
         r = d["roster"].setdefault(call, {"call": call, "first_at": self.clock(), "unread": 0})
         r.update(heard_at=self.clock(), how=how, **kw)
 
+    # ----- "Who's here?" through a link (HERE line, docs/VARA.md) -----
+    def here_list(self, local: str, peer: str) -> list[dict]:
+        """For the HERE line on a link with `peer`: the stations this station heard ITSELF (an announcement or a link,
+        never one only shared with it) in the last SHARE_S, newest first, not the peer, not our own calls."""
+        now = self.clock()
+        mine = {str(local or "").upper(), str(self.m.call() or "").upper()}
+        try:
+            e = self.m.einstein()
+            if e is not None:
+                mine.add(str(e.call(self.m.rid) or "").upper())
+        except Exception:  # noqa: BLE001
+            pass
+        with self.lock:
+            d = self.load()
+            rows = [r for c, r in d["roster"].items() if c not in mine and c != str(peer or "").upper()
+                    and r.get("how") in ("announce", "link") and r.get("heard_at") and now - r["heard_at"] <= SHARE_S]
+        rows.sort(key=lambda r: -r["heard_at"])
+        return [{"call": r["call"], "age_s": round(now - r["heard_at"]),
+                 "sn": r.get("sn") if r.get("sn_at") and now - r["sn_at"] <= SHARE_S else None} for r in rows]
+
+    def _shared(self, d: dict, peer: str, stations: list):
+        """A HERE line from `peer`: who it hears. A station we heard ourselves keeps its own row as it is (the shared
+        sighting is kept beside it, `seen_by`); one we did not hear becomes a row "heard by <peer>" (how "shared"),
+        aged like any other, and never more than that: nothing else is believed of it."""
+        now, peer = self.clock(), (peer or "").upper()
+        mine = {str(self.m.call() or "").upper(), str(self.local or "").upper()}
+        try:
+            e = self.m.einstein()
+            if e is not None:
+                mine.add(str(e.call(self.m.rid) or "").upper())
+        except Exception:  # noqa: BLE001
+            pass
+        for x in stations or []:
+            c, at = x["call"], now - x["age_s"]
+            if c in mine or c == peer or not peer:
+                continue
+            seen = {"by": peer, "at": at, "sn": x.get("sn")}
+            r = d["roster"].get(c)
+            if r is not None and r.get("how") != "shared":
+                if at > ((r.get("seen_by") or {}).get("at") or 0):
+                    r["seen_by"] = seen                          # first-hand row untouched
+                continue
+            if r is not None and (r.get("heard_at") or 0) >= at:
+                continue                                         # an older sighting than the one we have
+            r = d["roster"].setdefault(c, {"call": c, "first_at": now, "unread": 0})
+            r.update(heard_at=at, how="shared", seen_by=seen)
+
     def _guess_ai(self, d: dict):
         """A station heard only by its announcement says nothing about itself: a VARA CQ frame carries a call and no
         more, and what a station is ("+AI") comes with a link's handshake. Owner 2026-11-30: two stations on one
@@ -353,7 +401,8 @@ class Channel:
         if not call or call in mine:
             return
         r = d["roster"].get(call)
-        new = r is None or not r.get("heard_at") or self.presence(r, d["every_min"], now) != "here"
+        new = r is None or not r.get("heard_at") or r.get("how") == "shared" or \
+            self.presence(r, d["every_min"], now) != "here"                # only heard of through another: new to us
         quick = bool(r and r.get("ann_at") and now - r["ann_at"] < ASK_GAP_S)
         if not (new or quick):
             return                                       # a keep-alive
@@ -623,6 +672,9 @@ class Channel:
                     r["heard_via"] = back
                     if r.get("via_by") != "you" and (r.get("via") or []) != back:
                         r.update(via=back, via_by="heard" if back else None, speed=None)
+                self._guess_ai(d)
+            elif name == "here_list" and peer:                     # who the linked station hears (HERE line)
+                self._shared(d, peer, data.get("stations") or [])
                 self._guess_ai(d)
             elif name == "connected":
                 self.linked = True

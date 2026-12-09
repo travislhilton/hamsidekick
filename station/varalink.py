@@ -324,7 +324,7 @@ class Modem:
                    host=c["host"], cmd_port=c["cmd_port"], data_port=c["data_port"], tx_allowed=self.tx_allowed,
                    bw=c["bw"] if c["kind"] == "hf" else None, on_event=self._event,
                    winlink_open=(lambda: self.link._express()) if shared else (lambda: False),
-                   aux_calls=self._einstein_calls(), caps=self._caps)
+                   aux_calls=self._einstein_calls(), caps=self._caps, here=self.chan.here_list)
         except ValueError as e:
             self.last_event = {"name": "error", "error": str(e)}
             self.link._publish("error", self.rid)
