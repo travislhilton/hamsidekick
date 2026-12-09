@@ -65,6 +65,7 @@ SSIDS = (15, 14, 13, 12, 11, 10, 9)
 REPLY_CHARS = 1500            # one reply on the air (a file for anything longer)
 PER_STATION_HOUR = 20         # questions from one station per hour
 FILES_PER_HOUR = 8            # files to one station per hour
+FILE_WAIT_S = 60        # how long an asker is asked to keep the link for a file that follows an answer
 PER_DAY = 300                 # questions answered per day, all stations
 FILE_MAX = 64 * 1024          # one file Einstein makes
 ID_EVERY_S = 600              # 97.119(a)
@@ -1554,6 +1555,10 @@ class Einstein:
             if Path(f["name"]).suffix.lower() not in SAFE_EXT:
                 continue
             s["files"].append(now)
+            # A file follows the answer: say so, or the asker lets the link go in the quiet before the file's first
+            # bytes reach it (on the air 2026-12-09: a map queued behind another file was cut 15 s in, and reached
+            # the asker only at its next link, five hours later).
+            send(note=f"WORKING {FILE_WAIT_S}")
             send(name=f["name"], data=f["data"])
 
     def _direct(self, rid, peer, s, text, send, say, t0) -> bool:

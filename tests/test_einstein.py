@@ -301,6 +301,7 @@ def test_a_session_discloses_answers_and_sends_a_chirp_file(tmp_path):
     assert f[1].startswith("CHIRP-my-plan") and b"446.000000" in f[2] and b"+" in f[2] and b"100.0" in f[2]
     assert not any(c == ("chat", "operator's own message") for c in v.calls)
     assert "WORKING 30" in v.notes
+    assert v.notes[-1] == "WORKING 60"                          # a file follows the answer: the asker keeps the link
     th = m.chan.view()["threads"]["K7ABC"]
     assert th[1]["to"] == "einstein" and all(it.get("by") == "einstein" for it in th[2:] if it["dir"] == "out")
 

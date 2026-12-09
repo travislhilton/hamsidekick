@@ -66,7 +66,7 @@ Two more header lines (ignored by a program that does not know them):
 | From | Line | Meaning |
 |---|---|---|
 | the asker | `AUTH <32 hex>\n` | "I am this station's operator": the first 32 hex digits of HMAC-SHA256(owner key, `<NONCE>:<my call>`), sent by a station with the same base call that holds the same owner key. It proves the key without saying it and hides nothing (Part 97: authentication, not encryption). The AI station then also takes STATUS, MESSAGES, PAUSE and RESUME. |
-| the AI station | `WORKING <seconds>\n` | "Working on your question": the asker keeps the link open (up to about 2½ minutes) for the answer instead of letting it go after its usual quiet time. |
+| the AI station | `WORKING <seconds>\n` | "Working on your question": the asker keeps the link open (up to about 2½ minutes) for the answer instead of letting it go after its usual quiet time. Said again (`WORKING 60`) before each file that follows an answer, so the link is not let go before the file starts to arrive. |
 
 The asker keeps the link open until every question it sent in that link has its own answer (an answer names its question with `RE`; one that does not answers the oldest), up to about 2½ minutes, and never lets a link go while a file is still arriving (2026-12-07: two questions in one link, the first answer closed it, and the second answer and a map file were lost).
 
