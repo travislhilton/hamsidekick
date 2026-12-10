@@ -347,7 +347,8 @@ class Tools:
               "not on the map, ref '' with name + lat + lon the asker or a named source gave (marked approximate). "
               "The map shows only the name and ident; the rest shows when the place is clicked (owner 2026-12-07). "
               "name: the place itself ('Water Tower'), never frequencies or call signs. ident: one short identifier "
-              "shown beside the name ('W9XYZ' for a repeater's call sign, 'SR-30' for a road), or ''. "
+              "shown beside the name ('W9XYZ' for a repeater's call sign, 'SR-30' for a road), or ''; never the status "
+              "('Closed' goes in status). "
               "note: what the asker wants to see when they click it, e.g. for a repeater its output frequency, "
               "offset and tone ('146.720 MHz, -0.600 offset, tone 103.5 Hz') and the source. title: what the map "
               "shows, with the date for anything that changes.",
@@ -776,7 +777,7 @@ class Tools:
         for it in items or []:
             ref = str(it.get("ref") or "").strip()
             note, status = str(it.get("note") or "")[:200], str(it.get("status") or "")[:30]
-            ident = " ".join(str(it.get("ident") or "").split())[:24]
+            ident = M.clean_ident(it.get("ident"), status)              # never its status ("Closed")
             if ref and ref in found:
                 e_ = found[ref]
                 x = {"name": e_["name"], "ident": ident, "kind": e_["kind"], "note": note, "status": status, "source": "map",

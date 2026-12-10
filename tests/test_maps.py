@@ -743,6 +743,12 @@ def test_a_map_label_is_the_name_and_one_identifier():
     assert not any("MHz" in x or "tone" in x for x in lab)              # details only in the click pop-up
     assert len(lab) == 6 and lab[-1] == "+4 more: zoom in or click"
     assert '["ID",p.ident]' in page
+    # a status is not an identifier (on the air 2026-12-09: "<road> · Closed" on every road, merged into one line)
+    roads = [pt({"name": n, "ident": "Closed", "status": "closed"}, 0.0001 * i) for i, n in enumerate(("Mill Road", "Gate Road"))]
+    roads.append(pt({"name": "Canyon Road", "ident": "SR-30", "status": "closed"}, 0.0003))
+    assert run({"features": roads}, "fc.features.map(f=>mapLabel(f.properties))") == ["Mill Road", "Gate Road", "Canyon Road · SR-30"]
+    lab = run({"type": "FeatureCollection", "features": roads}, "mapSites(fc,10).features.map(f=>f.properties.label)")
+    assert lab == ["Mill Road\nGate Road\nCanyon Road · SR-30"]
 
 
 def test_a_map_file_keeps_each_places_identifier():
@@ -751,3 +757,8 @@ def test_a_map_file_keeps_each_places_identifier():
                                      "source": "approximate", "point": [-89.6437, 39.8017]}], "Repeaters", "W9XYZ-15")
     p = json.loads(data)["features"][0]["properties"]
     assert p["name"] == "Water Tower" and p["ident"] == "W9XYZ" and p["note"] == "146.940 MHz"
+    data, _ = M.feature_collection([{"name": "Mill Road", "ident": "Closed", "status": "closed", "kind": "road",
+                                     "source": "approximate", "point": [-89.6437, 39.8017]}], "Closures", "W9XYZ-15")
+    p = json.loads(data)["features"][0]["properties"]
+    assert "ident" not in p and p["status"] == "closed"                    # its status is not an identifier
+    assert M.clean_ident("SR-30", "closed") == "SR-30" and M.clean_ident(" closed ") == "" and M.clean_ident("Open", "") == ""

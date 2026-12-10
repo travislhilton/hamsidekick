@@ -87,7 +87,7 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
 3. **On the map** a received map is drawn thick in magenta with a white edge (points red with a white ring), so it
    reads on relief or streets alike. Opening one fades the area map and zooms to it. Each place is labelled with its name and one identifier only, e.g. "Water Tower · W9XYZ" (owner 2026-12-07);
    everything else (frequency, offset, tone, status, source) shows when you click it. Einstein's map files carry the
-   identifier as `ident`; for an older file it is the call sign in the name or note. Places too close to label apart
+   identifier as `ident` (never a status: an `ident` such as "Closed" or "Open" is dropped, the status shows when clicked); for an older file it is the call sign in the name or note. Places too close to label apart
    share one label, one line each (the same call sign at one spot once), at most 5 lines then "+N more: zoom in or
    click"; they part as you zoom in.
 

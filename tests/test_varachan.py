@@ -886,6 +886,20 @@ def test_who_is_here_through_a_link(tmp_path):
     m._event("cq_heard", {"call": "N0CALL-7"})
     got = m.chan.here_list(me, "N0CALL-7")                                # not the peer, not us
     assert [x["call"] for x in got] == ["K7ABC"] and got[0]["age_s"] == 60 and got[0]["sn"] == 9.0
+    # the peer's own Einstein / operator are not told back to it (on the air 2026-12-09: every HERE line was only those)
+    m._event("cq_heard", {"call": "N0CALL-14"})
+    m._event("cq_heard", {"call": "N0CALL-3"})
+    with m.chan.lock:
+        d = m.chan.load()
+        d["roster"]["N0CALL-7"]["einstein"] = "N0CALL-14"                  # its handshake said +AI=N0CALL-14
+        m.chan.save(d)
+    assert [x["call"] for x in m.chan.here_list(me, "N0CALL-7")] == ["N0CALL-3", "K7ABC"]
+    with m.chan.lock:
+        d = m.chan.load()
+        d["roster"]["N0CALL-14"]["ai"] = {"of": "N0CALL-7", "name": "Einstein"}
+        m.chan.save(d)
+    assert "N0CALL-7" not in [x["call"] for x in m.chan.here_list(me, "N0CALL-14")]   # the Einstein's operator
+    assert "N0CALL-14" in [x["call"] for x in m.chan.here_list(me, "K7ABC")]           # a third station still hears of it
     _link(m, v, "N0CALL-7")
     m._event("here_list", {"peer": "N0CALL-7", "stations": [
         {"call": "K7ABC", "age_s": 5, "sn": 20.0},                         # we hear it ourselves: row untouched

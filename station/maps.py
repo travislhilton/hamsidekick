@@ -477,6 +477,18 @@ def _round(pts):
     return [[round(x, 5), round(y, 5)] for x, y in pts]
 
 
+# A place's status is not its identifier: on the air 2026-12-09 every road on a closures map was labelled
+# "<road> · Closed" (and the map merged all labels at one spot into one, since it lists one line per identifier).
+STATUS_WORDS = {"closed", "open", "caution", "staging", "shelter", "hazard", "closure", "seasonal closure", "blocked",
+                "restricted", "unknown", "none", "n/a"}
+
+
+def clean_ident(ident, status="") -> str:
+    """The identifier shown beside a place's name, or "" when it only repeats a status."""
+    i = " ".join(str(ident or "").split())[:24]
+    return "" if i.lower() in STATUS_WORDS or (status and i.lower() == str(status).strip().lower()) else i
+
+
 def feature_collection(items: list[dict], title: str, made_by: str, area: str = "", now: float | None = None,
                        budget: int = SEND_BUDGET) -> tuple[bytes, dict]:
     """A GeoJSON FeatureCollection for the air. items: {name, kind ("road", "place", ...), note, source ("map" =
@@ -493,6 +505,8 @@ def feature_collection(items: list[dict], title: str, made_by: str, area: str = 
         feats = []
         for it in items:
             props = {k: it[k] for k in ("name", "ident", "kind", "note", "source", "status", "county", "near") if it.get(k)}
+            if "ident" in props and not clean_ident(props["ident"], props.get("status")):
+                del props["ident"]
             if it.get("polygon"):                    # an area the operator drew: one closed ring
                 ring = _round(_dp([tuple(p) for p in it["polygon"]], tol_m / 111_000))
                 if len(ring) < 4:

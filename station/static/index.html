@@ -4573,12 +4573,14 @@ function mapSites(fc,zoom){const gs=[],R=60*156543.03/Math.pow(2,zoom==null?12:z
     t=ls.slice(0,SITE_MAX).join("\n")+more(ls.length-SITE_MAX);
     return {type:"Feature",geometry:{type:"Point",coordinates:g.c},properties:{short:t,label:t}}})}}
 const CALL_RE=/\b[AKNW][A-Z]?\d[A-Z]{1,3}\b/;
-function mapIdent(p){const nm=String(p.name||p.title||"").trim();if(p.ident)return String(p.ident).trim();
+const MAP_STATUS=new Set(["closed","open","caution","staging","shelter","hazard","closure","seasonal closure","blocked","restricted","unknown","none","n/a"]);
+function mapIdent(p){const nm=String(p.name||p.title||"").trim(),pi=String(p.ident||"").trim();   // a status is no identifier (12-09: "<road> · Closed")
+  if(pi&&!MAP_STATUS.has(pi.toLowerCase())&&pi.toLowerCase()!==String(p.status||"").trim().toLowerCase())return pi;
   const inName=nm.toUpperCase().match(CALL_RE),inNote=String(p.note||"").toUpperCase().match(CALL_RE);
   if(inName&&(/\d{2,3}\.\d/.test(nm)||/[()]/.test(nm)||nm.toUpperCase()===inName[0]||nm.toUpperCase().startsWith(inName[0]+" ")))return inName[0];
   return !inName&&inNote?inNote[0]:""}
 function mapLabel(p){const id=mapIdent(p);let nm=String(p.name||p.title||"").trim();
-  if(id&&!p.ident){nm=nm.replace(new RegExp("\\b"+id+"\\b","i"),"").replace(/\b\d{2,4}\.\d{1,4}\s*(MHz)?\s*[+-]?/gi,"")
+  if(id&&id!==String(p.ident||"").trim()){nm=nm.replace(new RegExp("\\b"+id+"\\b","i"),"").replace(/\b\d{2,4}\.\d{1,4}\s*(MHz)?\s*[+-]?/gi,"")
     .replace(/\bMHz\b/gi,"").replace(/&/g,"").replace(/\(\s*(repeater)?\s*\)/gi,"").replace(/\s+/g," ").replace(/^[\s,/·-]+|[\s,/·(-]+$/g,"").trim()}
   return nm&&id?nm+" · "+id:nm||id}
 function mapSet(src,fc){if(!MV.map)return;MV.map.getSource(src).setData(fc);(MV.fc=MV.fc||{})[src]=fc;mapRegroup(src)}

@@ -255,13 +255,32 @@ class Channel:
                 mine.add(str(e.call(self.m.rid) or "").upper())
         except Exception:  # noqa: BLE001
             pass
+        peer = str(peer or "").upper()
         with self.lock:
             d = self.load()
-            rows = [r for c, r in d["roster"].items() if c not in mine and c != str(peer or "").upper()
+            theirs = self._own_calls(d, peer)
+            rows = [r for c, r in d["roster"].items() if c not in mine and c not in theirs
                     and r.get("how") in ("announce", "link") and r.get("heard_at") and now - r["heard_at"] <= SHARE_S]
         rows.sort(key=lambda r: -r["heard_at"])
         return [{"call": r["call"], "age_s": round(now - r["heard_at"]),
                  "sn": r.get("sn") if r.get("sn_at") and now - r["sn_at"] <= SHARE_S else None} for r in rows]
+
+    @staticmethod
+    def _own_calls(d: dict, peer: str) -> set:
+        """The linked station's own calls: itself, its operator's Einstein (+AI=<call>) and, when it is an Einstein, its
+        operator (+OF=<call>); a guess counts too. It drops them from a HERE line anyway (on the air 2026-12-09/10 every
+        HERE line named only the other side's own Einstein or operator: bytes for nothing)."""
+        ros = d.get("roster") or {}
+        r = ros.get(peer) or {}
+        out = {peer}
+        if r.get("einstein"):
+            out.add(str(r["einstein"]).upper())
+        if (r.get("ai") or {}).get("of"):
+            out.add(str(r["ai"]["of"]).upper())
+        for c, x in ros.items():                       # an Einstein whose operator is the peer
+            if str((x.get("ai") or {}).get("of") or "").upper() == peer:
+                out.add(c)
+        return out
 
     def _shared(self, d: dict, peer: str, stations: list):
         """A HERE line from `peer`: who it hears. A station we heard ourselves keeps its own row as it is (the shared
