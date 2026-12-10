@@ -230,8 +230,11 @@ class Channel:
         (owner 2026-12-06: a map that answers your own question goes on the map by itself; any other is accepted)."""
         from .maps import ASK_WINDOW_S
         now = self.clock()
-        return any(x.get("dir") == "out" and x.get("kind") in ("chat", None) and now - (x.get("at") or 0) <= ASK_WINDOW_S
-                   for x in self._thread(d, peer))
+        # Only what the OPERATOR wrote: Einstein's own answers to that station live in the same thread (by "einstein"),
+        # and on the air 2026-12-09 an answer Einstein had sent the other station twenty minutes before made that station's unasked
+        # map go on this operator's map by itself.
+        return any(x.get("dir") == "out" and x.get("kind") in ("chat", None) and x.get("by") != "einstein"
+                   and now - (x.get("at") or 0) <= ASK_WINDOW_S for x in self._thread(d, peer))
 
     def _heard(self, d: dict, call: str, how: str, **kw):
         if not call:

@@ -328,6 +328,20 @@ def test_a_map_arriving_over_vara_goes_to_maps(tmp_path, monkeypatch):
     assert got == [(p.name, "K7ABC", False)]                     # nothing asked of K7ABC: it waits to be accepted
     th = m.chan.load()["threads"]["K7ABC"]
     assert th[-1]["map"] is True
+    with m.chan.lock:                                            # Einstein answered K7ABC here: that is not OUR question
+        d = m.chan.load()
+        d["threads"]["K7ABC"].append({"id": "e1", "dir": "out", "kind": "chat", "text": "an answer", "at": clk.t,
+                                      "status": "delivered", "by": "einstein"})
+        m.chan.save(d)
+    got.clear()
+    e = p.with_name("20261206-120500-K7ABC-marks.geojson")
+    e.write_text("{}")
+    m._event("file_received", {"peer": "K7ABC", "name": "marks.geojson", "path": str(e), "size": 2})
+    for _ in range(50):
+        if got:
+            break
+        threading.Event().wait(0.02)
+    assert got == [(e.name, "K7ABC", False)]                     # still waits for Accept
     m.chan.send("K7ABC", "Which roads are closed? Send me a map")    # we asked: its answer goes on the map by itself
     got.clear()
     q = p.with_name("20261206-121000-K7ABC-roads2.geojson")
