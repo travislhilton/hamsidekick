@@ -459,7 +459,7 @@ def make_handler(station):
             routes = {"/api/radio-list", "/api/settings", "/api/position/lookup", "/api/winlink/preview", "/api/winlink/send",
                       "/api/winlink/helper/poll", "/api/winlink/helper/done", "/api/accurate", "/api/test",
                       "/api/history/minutes", "/api/history/summary", "/api/learned", "/api/local-names", "/api/local-names/import",
-                      "/api/pc/measure", "/api/page/reload", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/area", "/api/maps/marks", "/api/maps/marks/delete", "/api/maps/marks/file", "/api/settings-pack/preview", "/api/settings-pack/apply",
+                      "/api/pc/measure", "/api/page/reload", "/api/pc/seen", "/api/pc/saver", "/api/maps/settings", "/api/maps/build", "/api/maps/received", "/api/maps/reopen", "/api/maps/area", "/api/maps/marks", "/api/maps/marks/delete", "/api/maps/marks/file", "/api/settings-pack/preview", "/api/settings-pack/apply",
                       "/api/nets/assign", "/api/netfind/settings", "/api/netfind/search", "/api/netfind/add",
                       "/api/aicost", "/api/aicost/refresh", "/api/localplans/settings", "/api/localplans/search",
                       "/api/localplans/keep", "/api/localplans/drop", "/api/localplans/file", "/api/localplans/net",
@@ -680,6 +680,12 @@ def make_handler(station):
                     import base64
                     name, data, info = station.maps.marks_file(body.get("ids") or [], str(body.get("title") or ""))
                     return self._json(dict(info, name=name, data=base64.b64encode(data).decode("ascii")))
+                if u.path == "/api/maps/reopen":                  # {name}: a declined / removed map, back for a decision
+                    f = station.vara.inbox_file(str(body.get("name") or ""))
+                    if f is None:
+                        raise ValueError("that file is no longer on this station")
+                    station.maps.reopen(f)
+                    return self._json(station.maps.view())
                 if u.path == "/api/maps/received":                # {name, action}: accept / decline / show / hide / remove
                     return self._json(station.maps.act(str(body.get("name") or ""), str(body.get("action") or "")))
                 if u.path == "/api/pc/saver":                     # header: Performance mode off to save the battery

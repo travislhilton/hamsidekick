@@ -92,8 +92,9 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
    click"; they part as you zoom in.
 
 The Map window's side panel lists what is on your map (**Zoom to it**, **Hide**, **Remove**) and what waits for you
-(**Accept and show**, **Preview**, **Decline**). The file's bubble in the VARA chat has **🗺 Show on map** too. The
-last 200 received maps are kept.
+(**Accept and show**, **Preview**, **Decline**). The file's bubble in the VARA chat has **🗺 Show on map** too: on a
+map you declined or removed it brings the map back, waiting for your decision again (shown in blue as a preview; the
+file stays in the VARA inbox). The last 200 received maps are kept.
 
 ### Solid or dashed: how far to trust a place
 

@@ -153,6 +153,19 @@ def test_receiving_rule_asked_goes_on_the_map_unasked_waits(tmp_path):
     assert {f["properties"]["_map"] for f in m.features()["features"]} == {"second.geojson"}
     m.act("second.geojson", "decline")
     assert not (m.received_dir() / "second.geojson").exists() and [r["name"] for r in m.received()] == [src.name]
+    # the chat's "Show on map" after a decline: the inbox file comes back waiting for a decision, without the toast
+    inbox = _gj(tmp_path, "20261210-101500-W9XYZ-3-Marks-test.geojson")
+    m.intake(inbox, "W9XYZ-3")
+    m.act(inbox.name, "decline")
+    told = len(st.bus.sent)
+    back = m.reopen(inbox)
+    assert back["state"] == "pending" and back["peer"] == "W9XYZ-3" and not back["asked"] and m.view()["pending"] == 1
+    assert not [k for k, _ in st.bus.sent[told:] if k == "map"]
+    assert m.reopen(inbox)["state"] == "pending"                            # still there: left as it is
+    m.act(inbox.name, "accept")
+    assert m.reopen(inbox)["state"] == "shown"
+    with pytest.raises(ValueError):
+        m.reopen(tmp_path / "notes.txt")
     with pytest.raises(ValueError):
         m.act("../../operator.json", "accept")
     with pytest.raises(ValueError):

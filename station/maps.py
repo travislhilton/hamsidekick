@@ -1183,7 +1183,24 @@ class Maps:
     def is_map(self, name: str) -> bool:
         return Path(str(name or "")).suffix.lower() in MAP_EXT
 
-    def intake(self, path, peer: str = "", asked: bool = False) -> dict | None:
+    def reopen(self, path, peer: str = "") -> dict:
+        """The chat's "Show on map" for a map that is no longer in the Map window (declined or removed): the file is
+        still in the VARA inbox, so it comes back waiting for the operator's decision (owner 2026-12-10: "if a person
+        clicks on the link in the message to open it on the map we should restore it for a decision on the map")."""
+        p = Path(path)
+        try:
+            return self._load_meta(p.name)                       # still here: nothing to restore
+        except ValueError:
+            pass
+        if not peer:                                             # inbox names are <date>-<time>-<call>-<name>
+            m = re.match(r"\d{8}-\d{6}-([A-Z0-9]+(?:-\d{1,2})?)-", p.name)
+            peer = m.group(1) if m else ""
+        meta = self.intake(p, peer, asked=False, tell=False)
+        if not meta or meta.get("error"):
+            raise ValueError((meta or {}).get("error") or "that file is not a map")
+        return meta
+
+    def intake(self, path, peer: str = "", asked: bool = False, tell: bool = True) -> dict | None:
         """A file that arrived over VARA: when it is a map, keep a copy (data/maps/received) with what it holds and
         tell the dashboards. One that answers a question this station asked (`asked`: it wrote to that station within
         the hour) goes on the map by itself; any other waits for the operator to accept it."""
@@ -1207,7 +1224,8 @@ class Maps:
         self._trim()
         print(f"maps: received {dest.name} from {peer}: {info['title']} ({info['count']} places, {meta['state']})",
               flush=True)
-        self.st.bus.publish("map", {"map": meta})
+        if tell:                                                 # the toast "… sent you a map: Accept it?"
+            self.st.bus.publish("map", {"map": meta})
         self._publish()
         return meta
 

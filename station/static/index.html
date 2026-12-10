@@ -4846,7 +4846,11 @@ $("mapHits").addEventListener("click",e=>{const b=e.target.closest("[data-mph]")
   if(!MV.map||!MV.ready)return;
   const feats=(h.lines||[]).length?[{type:"Feature",properties:{},geometry:{type:"MultiLineString",coordinates:h.lines}}]:[{type:"Feature",properties:{},geometry:{type:"Point",coordinates:h.center}}];
   MV.map.getSource("hl").setData({type:"FeatureCollection",features:feats});mapFit(h.bbox,15)});
-async function mapShow(name,b){const r=((MP&&MP.received)||[]).find(x=>x.name===name||x.inbox===name);
+async function mapShow(name,b){let r=((MP&&MP.received)||[]).find(x=>x.name===name||x.inbox===name);
+  if(!r){                                // declined or removed: the file is still in the inbox, so it comes back
+    try{MP=await post("/api/maps/reopen",{name});mapBadge()}   // waiting for a decision (owner 2026-12-10)
+    catch(e){toast(`🗺 ${esc(e.message)}`);return}
+    r=((MP&&MP.received)||[]).find(x=>x.name===name||x.inbox===name)}
   openMap(r&&r.state==="pending"?{preview:r.name}:{show:r?r.name:name})}
 function renderShare(){
   const box=$("shareSet");if(!box)return;

@@ -453,7 +453,8 @@ Census. **🗺 Map** in the header opens it: roads, tracks, trails, towns, hospi
 * one that answers what you asked that station (you wrote to it within the hour) goes on the map by itself
   (*🗺 Map from … on your map*, **Show on map**);
 * any other waits: *… sent you a map. Accept it?* with **Accept and show**, **Preview** (in blue, not kept) and
-  **Decline**; the 🗺 Map button shows how many wait.
+  **Decline**; the 🗺 Map button shows how many wait. Changed your mind? **🗺 Show on map** on the file in the VARA
+  chat brings a declined or removed map back, waiting for you to decide again.
 
 Received maps are magenta over the area map; **Fade map** dims the area map. Ask an Einstein station "send me a map
 of the closed roads": it finds each road on its own map (never a guessed coordinate) and sends one small GeoJSON
