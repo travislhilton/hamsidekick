@@ -343,11 +343,29 @@ class Ardop(Vara):
             self.listening = self.st["listening"] = bool(on)
         self._emit("status", self.state())
 
+    def _operator_here(self) -> bool:
+        r = self._allowed("operator")
+        return bool(r if isinstance(r, bool) else r[0])
+
+    def watchdog(self):
+        """... and relaying follows the operator: off within seconds of the operator leaving (with Einstein answering
+        under automatic control the modem still listens, but it never digipeats then), back on when they return."""
+        super().watchdog()
+        now = time.monotonic()
+        if self.kind != "fm" or not self.digi or now - getattr(self, "_digi_at", 0) < 3:
+            return
+        self._digi_at = now
+        with self.lock:
+            up, listening, have = self.st.get("link") == "up", self.listening, bool(self.st.get("digi"))
+        if up and have != bool(listening and self._operator_here()):
+            self._digi(listening)
+
     def _digi(self, on: bool):
-        """Relaying for other stations (ARDOP FM): only when ticked, and only while this modem may answer calls."""
+        """Relaying for other stations (ARDOP FM): only when ticked, only while this modem answers calls, and only
+        with the operator present (never under automatic control: docs/PART97.md)."""
         if self.kind != "fm":
             return
-        want = bool(on and self.digi)
+        want = bool(on and self.digi and self._operator_here())
         try:
             self._cmd(f"DIGIPEATER {self.calls[0]}" if want else "DIGIPEATER NONE")
         except (OSError, VaraRefused):

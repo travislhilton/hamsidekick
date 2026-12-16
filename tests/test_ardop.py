@@ -437,3 +437,27 @@ def test_drive_level_comes_from_the_copied_setup_and_the_level_test_sets_it(pair
     t = A.Tnc(tmp_path / "none-fm", "fm", 8525, sources=lambda: [])      # nothing to copy from
     t.write_ini()
     assert A.ini_read((tmp_path / "none-fm" / A.INI).read_text())["FM ARDOP_Win TNC"]["DriveLevel"] == "50"
+
+
+def test_relaying_is_never_on_under_automatic_control(tmp_path):
+    """Seen on a station 2026-12-16: with the operator away and Einstein answering, the modem listened (allowed) and
+    had turned the digipeater on too. Relaying needs the operator present; it follows them within seconds."""
+    f = FakeTnc()
+    here = [False]
+    v = A.Ardop(tmp_path / "x", "W9XYZ-7", kind="fm", host="127.0.0.1", cmd_port=f.ports[0], data_port=f.ports[1],
+                tx_allowed=lambda p=None: (True, "") if p == "listen" or here[0] else (False, "the operator is away"),
+                on_event=lambda n, d: None, reconnect_s=0.1, tick_s=0.05, digi=True)
+    v.start()
+    try:
+        assert wait(lambda: v.state()["link"] == "up")
+        v.listen(True)                                              # automatic control: answering is allowed
+        assert wait(lambda: f.cmds[-2:] == ["LISTEN TRUE", "DIGIPEATER NONE"]) and not v.state()["digi"]
+        here[0] = True
+        v._digi_at = 0
+        assert wait(lambda: f.cmds[-1] == "DIGIPEATER W9XYZ-7" and v.state()["digi"], 5)
+        here[0] = False
+        v._digi_at = 0
+        assert wait(lambda: f.cmds[-1] == "DIGIPEATER NONE" and not v.state()["digi"], 5)
+    finally:
+        v.stop()
+        f.close()
