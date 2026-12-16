@@ -873,7 +873,9 @@ class Link:
     def _publish(self, name: str, rid: str | None = None):
         try:
             m = self.modems.get(rid) if rid else None
-            self.st.publish("vara", {"event": name, "radio": rid, "modem": m.view(transcript=False) if m else None})
+            # st.bus.publish: until 2026-12-16 this said st.publish (no such thing on the station), and the error was
+            # swallowed below, so no live VARA event (a chat, a file, a link) ever reached an open dashboard
+            self.st.bus.publish("vara", {"event": name, "radio": rid, "modem": m.view(transcript=False) if m else None})
         except Exception:  # noqa: BLE001
             pass
 

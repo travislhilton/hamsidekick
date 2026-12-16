@@ -412,3 +412,28 @@ def test_a_received_file_opens_or_shows_in_its_folder_only_on_the_station_pc(tmp
     with pytest.raises(ValueError, match="no longer"):
         st.vara.open_received("../../secrets.env", "file", local=True, run=ran.append)
     assert len(ran) == 3
+
+
+def test_vara_events_reach_the_dashboards(tmp_path):
+    """Found 2026-12-16: Link._publish called st.publish, which the station does not have, and swallowed the error,
+    so no live VARA event (a chat, a file, a link) ever reached an open dashboard. They go on the station's bus."""
+    st, rid = _st(tmp_path)
+    assert not hasattr(st, "publish")                          # the station's events go through st.bus only
+    q = st.bus.subscribe()
+    st.vara.settings({"enabled": True})
+    st.vara._publish("chat", rid)
+    got = []
+    while not q.empty():
+        got.append(q.get_nowait())
+    vara = [d for k, d in got if k == "vara"]
+    assert vara and vara[-1]["event"] == "chat" and vara[-1]["radio"] == rid and vara[-1]["modem"]["radio"] == rid
+
+
+def test_no_module_calls_a_publish_the_station_does_not_have():
+    """Two modules called st.publish for weeks (VARA events, a new Winlink channel list), each error swallowed."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "station"
+    bad = [f"{p.name}:{i}" for p in root.glob("*.py") for i, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+           if re.search(r"\b(self\.)?st\.publish\(|\bstation\.publish\(", ln)]
+    assert bad == []

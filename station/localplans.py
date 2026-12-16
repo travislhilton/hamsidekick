@@ -368,9 +368,11 @@ class Plans:
                 changed = self.express_gateways()
                 note = self.list_note()
                 sig = (note or {}).get("ask"), tuple((k["kind"], k["at"]) for k in (note or {}).get("kinds", []))
-                if changed or (last is not None and sig != last):
-                    self.st.publish("localplans", {"gateways": True})
-                last = sig
+                tell = changed or (last is not None and sig != last)
+                last = sig                                   # before telling: a failed tell must not repeat every minute
+                if tell:
+                    self.st.bus.publish("localplans", {"gateways": True})   # was st.publish (no such thing): 11-16 to 12-16
+                                                             # no dashboard heard of a new list, and the log filled
             except Exception as e:  # noqa: BLE001
                 print(f"localplans: watching the Winlink Express channel list: {e}", flush=True)
 

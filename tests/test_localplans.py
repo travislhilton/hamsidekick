@@ -172,3 +172,25 @@ def test_a_typed_alias_is_kept_by_frequency_and_clears_back_to_the_smart_one(tmp
     assert ",SPFD RPT,146.940000," in csv_
     p.radio_set({"alias": {"freq_mhz": 146.94, "offset_mhz": -0.6, "alias": ""}})
     assert ch()["alias"] == "SPRNGFLD" and not ch()["alias_own"]
+
+
+def test_a_new_winlink_express_list_tells_the_dashboards_once(tmp_path):
+    """On the stations 2026-12-16: the watcher called st.publish (the station has st.bus.publish), so a new channel
+    list never reached an open dashboard and the error was logged every minute, thousands of times."""
+    st, p, _, _ = _plans(tmp_path)
+    told = []
+
+    class Bus:
+        def publish(self, k, d):
+            told.append((k, d))
+    st.bus = Bus()
+    notes = iter([{"ask": None, "kinds": []}, {"ask": "fm", "kinds": []}] + [{"ask": "fm", "kinds": []}] * 5)
+    p.express_gateways = lambda: False
+    p.list_note = lambda: next(notes)
+    ticks = iter(range(7))
+
+    class Stop:
+        def wait(self, _s):
+            return next(ticks, None) is None
+    p.watch_express(Stop())
+    assert told == [("localplans", {"gateways": True})]                     # once, for the one change

@@ -111,7 +111,7 @@ def test_a_new_list_from_express_is_picked_up_by_itself(tmp_path, monkeypatch):
     st, p, _, _ = _plans(tmp_path)
     st.where = lambda: HERE
     told = []
-    st.publish = lambda kind, data: told.append((kind, data))
+    st.bus.publish = lambda kind, data: told.append((kind, data))       # the bus, as on a station (it has no st.publish)
     monkeypatch.setattr(p, "_installs", lambda: [str(inst)])
     p.state()
     vhf = next(inst.glob("*/Data/" + wc.VHF_FILE))
