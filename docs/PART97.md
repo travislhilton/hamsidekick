@@ -22,6 +22,8 @@ keyboard, mouse or touch on the station's page within the last 3 minutes.
 | **VARA at the assistant's own call** (W9XYZ-14) | Automatic control (97.109(d), 97.221), or local with you watching | same | Automatic control, only where §3 allows |
 | **Keep-alive announcements** on a VARA channel, and the answers to **Who's here?** | Local control | Remote control | Only the assistant's, only where 97.221(b) allows (§3) |
 | **Winlink Express** using the same VARA modem | Winlink Express is its own program; the station only gets out of its way | | |
+| **ARDOP chat and files** ([ARDOP.md](ARDOP.md)): the same rows as VARA, on the station's own copy of the ARDOP TNC | as VARA | as VARA | as VARA |
+| **Relaying for other stations** (an ARDOP FM digipeater), only when you tick it | Local control: on only while this modem may answer calls for you | Remote control | **Never.** `DIGIPEATER NONE` goes with every `LISTEN FALSE` |
 
 Voice is never automatic: 97.109(d) allows automatic control only for stations "specifically designated elsewhere in
 this part", and an ordinary voice contact is not one of them. The station cannot be configured around this.
@@ -202,6 +204,14 @@ Said plainly, so you can decide with your eyes open:
   the station sets VARA HF no wider than VARA offers (2750 Hz at most). Above 50 MHz, 97.307(f)(5)–(6) and 97.309(b)
   also allow unspecified codes, which may not be used to obscure meaning and not with a country that has no
   agreement with the US permitting them.
+* **ARDOP.** ARDOP is a published protocol (its specification is public, which is what 97.309(a)(4) asks for on
+  HF); the Burst Mode and ARDOP FM modes of the current ARDOP_Win are its maintainers' newer work, in daily use by
+  Winlink. The station sets ARDOP no wider than 2400 Hz on HF, and you can choose 500 Hz there (Modem setup), which
+  is what 97.221(c) asks of an automatically controlled station outside the 97.221(b) segments. The TNC adds its own
+  ID frame and a Morse ID (`CWID TRUE`) to what the station sends as text (§4). No grid square is given to the TNC,
+  so its ID frames carry none. Two modems on one radio (VARA and ARDOP listening together) never transmit at once:
+  the second waits for the first (`varalink.Modem.air_taken`,
+  `tests/test_varalink.py::test_one_radio_one_transmission_the_other_modem_waits`).
 * **How VARA identifies on its own.** We could not find a published statement of which of VARA's own frames carry
   the call sign. That is why §4 does not depend on it: the station sends its call as text.
 * **Announcements under automatic control.** We read an occasional CQ frame from a 97.221(b) station as a data

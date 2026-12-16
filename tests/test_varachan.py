@@ -303,7 +303,7 @@ def test_a_station_is_reached_through_vara_fm_digipeaters(tmp_path):
             clean_via(bad)
     with pytest.raises(ValueError, match="one end"):
         clean_via("K7ABC", me="W9XYZ", to="K7ABC")
-    with pytest.raises(ValueError, match="VARA FM only"):
+    with pytest.raises(ValueError, match="FM modems only"):
         clean_via("K7ABC-4", kind="hf")
     st, m, v, clk = _chan(tmp_path)
     cqs = []

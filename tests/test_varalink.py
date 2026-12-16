@@ -437,3 +437,85 @@ def test_no_module_calls_a_publish_the_station_does_not_have():
     bad = [f"{p.name}:{i}" for p in root.glob("*.py") for i, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
            if re.search(r"\b(self\.)?st\.publish\(|\bstation\.publish\(", ln)]
     assert bad == []
+
+
+# ----- ARDOP beside VARA on one radio (owner 2026-12-16) -----
+def test_a_radio_can_have_a_vara_modem_and_an_ardop_modem_listening_together(tmp_path):
+    st, rid = _st(tmp_path, freq=145.05)
+    FakeVara.made.clear()
+    st.vara.settings({"radio": rid, "kind": "fm", "use": "chat", "enabled": True})
+    v = st.vara.settings({"radio": rid, "modem": "ardop", "kind": "fm", "enabled": True, "call": "W9XYZ-7"})
+    aid = rid + varalink.ARDOP_SEP
+    assert [m["radio"] for m in v["modems"]] == [rid, aid] and [m["modem"] for m in v["modems"]] == ["vara", "ardop"]
+    assert v["modems"][1]["radio_id"] == rid and v["radios"][0]["modem"] and v["radios"][0]["ardop"]
+    fv, fa = FakeVara.made[-2], FakeVara.made[-1]
+    assert fv.started and fa.started and fa.kw["mycall"] == "W9XYZ-7" and fa.kw["fm_width"] == "narrow"
+    assert fa.kw["digi"] is False and fa.kw["tnc"] is None            # a test's fake: no copy of ARDOP_Win is started
+    ca, cv = v["modems"][1]["cfg"], v["modems"][0]["cfg"]
+    assert (ca["cmd_port"], ca["data_port"]) == (8525, 8526) and ca["use"] == "chat"   # clear of Express's 8515-8518
+    assert {ca["cmd_port"], ca["data_port"]}.isdisjoint({cv["cmd_port"], cv["data_port"]})
+    assert st.vara.modem(aid).dir() == st.vara.modem(rid).dir() / "ardop"              # its own log and inbox
+    st.vara.act("listen", {"radio": rid, "on": True})
+    st.vara.act("listen", {"radio": aid, "on": True})
+    assert fv.st["listening"] and fa.st["listening"]                   # both answer calls at once
+
+
+def test_one_radio_one_transmission_the_other_modem_waits(tmp_path):
+    st, rid = _st(tmp_path, freq=145.05)
+    FakeVara.made.clear()
+    st.vara.settings({"radio": rid, "kind": "fm", "use": "chat", "enabled": True})
+    st.vara.settings({"radio": rid, "modem": "ardop", "kind": "fm", "enabled": True})
+    aid = rid + varalink.ARDOP_SEP
+    fv, fa = FakeVara.made[-2], FakeVara.made[-1]
+    fv.st.update(session="connected", peer="K7ABC")                    # VARA has a link up
+    with pytest.raises(ValueError, match="VARA modem has the frequency with K7ABC: ARDOP waits"):
+        st.vara.act("connect", {"radio": aid, "call": "N0CALL"})
+    with pytest.raises(ValueError, match="ARDOP waits"):
+        st.vara.act("cq", {"radio": aid})
+    assert fa.calls == []
+    assert st.vara.modem(rid).tx_allowed() == (True, "")              # the modem that has the link carries on
+    fv.st.update(session="idle", peer=None)
+    st.vara.act("connect", {"radio": aid, "call": "N0CALL"})
+    assert fa.calls == [("connect", "N0CALL", [])]
+    fa.st.update(session="connecting", peer="N0CALL")                  # ... and now VARA waits for ARDOP
+    with pytest.raises(ValueError, match="ARDOP modem has the frequency with N0CALL: VARA waits"):
+        st.vara.act("connect", {"radio": rid, "call": "K7ABC"})
+
+
+def test_ardop_settings_are_ardops_own(tmp_path, monkeypatch):
+    st, rid = _st(tmp_path, freq=7.103)
+    FakeVara.made.clear()
+    monkeypatch.setattr(st.vara, "winlink_call", lambda: "W9XYZ")
+    v = st.vara.settings({"radio": rid, "modem": "ardop", "kind": "hf", "enabled": True})
+    m = v["modems"][0]
+    assert m["modem"] == "ardop" and m["cfg"]["use"] == "shared"       # Winlink Express's own call: they take turns
+    aid = m["radio"]
+    with pytest.raises(ValueError, match="500, 1000, 2000 or 2400"):
+        st.vara.settings({"radio": aid, "bw": 2300})
+    assert st.vara.settings({"radio": aid, "bw": 500})["modems"][0]["cfg"]["bw"] == 500
+    assert FakeVara.made[-1].kw["bw"] == 500
+    with pytest.raises(ValueError, match="Winlink Express starts its own"):
+        st.vara.settings({"radio": aid, "use": "winlink"})
+    v = st.vara.settings({"radio": aid, "call": "W9XYZ-7", "use": "chat", "digi": True})
+    assert v["modems"][0]["cfg"]["digi"] is True and FakeVara.made[-1].kw["digi"] is True and not v["modems"][0]["warn"]
+    v = st.vara.settings({"radio": aid, "call": "W9XYZ"})              # chat-only under Express's call: both would answer
+    assert "Same call as Winlink Express" in v["modems"][0]["warn"]
+    monkeypatch.setattr(st.vara, "_express_ardop", lambda kind: True)  # Express opens its own ARDOP HF window
+    st.vara.settings({"radio": aid, "use": "shared"})
+    assert FakeVara.made[-1].kw["winlink_open"]() is True
+    st.set_stopped(rid, True) if hasattr(st, "set_stopped") else st.vara.radio_stopped(rid, True)
+    assert FakeVara.made[-1].stopped
+    v = st.vara.settings({"radio": aid, "remove": True})
+    assert v["modems"] == [] and not v["radios"][0]["ardop"]
+
+
+def test_einstein_answers_on_the_modem_the_question_came_in_on(tmp_path):
+    st, rid = _st(tmp_path, freq=145.05)
+    FakeVara.made.clear()
+    st.vara.settings({"radio": rid, "kind": "fm", "use": "chat", "enabled": True})
+    st.vara.settings({"radio": rid, "modem": "ardop", "kind": "fm", "enabled": True})
+    aid = rid + varalink.ARDOP_SEP
+    e = st.einstein
+    assert e._modem(rid) is st.vara.modem(rid)
+    FakeVara.made[-1].st.update(session="connected", peer="K7ABC")
+    assert e._modem(rid) is st.vara.modem(aid)

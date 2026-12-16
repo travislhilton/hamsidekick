@@ -334,6 +334,15 @@ you chose is remembered. Each column shows:
   with a line saying what is inside; click a row to open it, and it stays open in that browser. Each section says how
   it saves ("Save below", "Save below, or its own button", "changes at once"; **Save** at the bottom also saves a section that has its own button, such as the station agent form with your license class, a pasted key, the voice or the AI budget, and the bar names what is unsaved). Every reference card (Help) has a QR code to the
   project page on its front ("New here? Get the station") and one to its own PDF on its back ("Share this card").
+- **Radio chat over ARDOP** (2026-12-16): the same chat and files run over **ARDOP HF / ARDOP FM** as well as VARA.
+  On a data radio: **Modem setup…** → the **ARDOP** tab → **Add this modem**. The station starts its own copy of the
+  ARDOP TNC that comes with Winlink Express (own ports 8525/8526, sound card and PTT copied once from the ARDOP setup
+  in Winlink Express, so test ARDOP there first). A radio can have both modems: both listen, they never transmit at
+  once, and the chat's head has a **VARA | ARDOP** switch (the other one shows its unread count). Give the chat
+  modem its own call (W9XYZ-7) so it and Winlink Express's ARDOP (W9XYZ) can both be open; with the same call choose
+  **Shared with Winlink Express** and they take turns. ARDOP FM: paths through up to two digipeaters, and **Relay for
+  other stations** makes this station a digipeater while you are at it. HF: choose the bandwidth (500 to 2400 Hz).
+  Two stations chat only when both use the same modem. Details: [ARDOP.md](ARDOP.md).
 - **VARA chat and files** (owner 2026-11-15; several modems 2026-11-16): on a radio's card set **Used for** to
   **Data (Winlink / VARA)**. The radio's column then becomes its **VARA workspace**: instead of the nets strip, the
   Coach / Net board tabs and the voice log, **VARA chat and files** sits under the radio's card (the stations on the

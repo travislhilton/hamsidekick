@@ -35,7 +35,24 @@ from . import bandplan
 
 USES = ("chat", "shared", "winlink")
 MODEM = {"radio": None, "kind": "hf", "host": "127.0.0.1", "cmd_port": 8300, "data_port": 8301, "bw": None,
-         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None}
+         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None,
+         "modem": "vara", "digi": False}
+# A radio can have TWO modems that listen together (owner 2026-12-16: "allow VARA and ARDOP to listen together on one
+# radio from the start"): its VARA modem is kept under the radio's own id, as before; its ARDOP modem (station/ardop.py)
+# under the radio's id + ARDOP_SEP. Everything keyed "by radio" in the modem list (settings, the dashboard's panels,
+# the folders) is keyed by that modem id; Modem.rid stays the radio (its Transmit switch, frequency, Einstein).
+ARDOP_SEP = "__ardop"
+
+
+def radio_of(mid: str) -> str:
+    mid = str(mid or "")
+    return mid[:-len(ARDOP_SEP)] if mid.endswith(ARDOP_SEP) else mid
+
+
+def is_ardop(mid: str) -> bool:
+    return str(mid or "").endswith(ARDOP_SEP)
+
+
 PORTS = (8300, 8310, 8320, 8330, 8340, 8350)       # suggested pairs: cmd, cmd + 1
 CHECK_S = 5
 
@@ -134,10 +151,13 @@ def vara_ptt_clashes(roots=None, born=None) -> dict[int, str]:
 
 
 class Modem:
-    """One radio's VARA modem."""
+    """One radio's VARA modem, or its ARDOP modem (`self.vara` is then station/ardop.py's Ardop)."""
 
-    def __init__(self, link: "Link", rid: str):
-        self.link, self.rid = link, rid
+    def __init__(self, link: "Link", mid: str):
+        self.link, self.mid, self.rid = link, mid, radio_of(mid)
+        self.ardop = is_ardop(mid)
+        self.name = "ARDOP" if self.ardop else "VARA"
+        self.tnc = None
         self.vara = None
         from .varachan import Channel
         self.chan = Channel(self, clock=link.clock)
@@ -150,7 +170,27 @@ class Modem:
         return self.link.st
 
     def cfg(self) -> dict:
-        return self.link.modem_cfg(self.rid)
+        return self.link.modem_cfg(self.mid)
+
+    def siblings(self) -> list["Modem"]:
+        """The other modem on this radio (VARA beside ARDOP), when it has been made."""
+        return [m for k, m in list(self.link.modems.items()) if m is not self and m.rid == self.rid]
+
+    def air_taken(self) -> str | None:
+        """The radio's other modem has the frequency now (a link up, a call going out, its transmitter on): this one
+        starts nothing until it is done. One radio, one transmission at a time."""
+        for m in self.siblings():
+            v = m.vara
+            if not v:
+                continue
+            try:
+                s = v.state()
+            except Exception:  # noqa: BLE001
+                continue
+            if s.get("session") in ("connected", "connecting", "pending") or s.get("ptt"):
+                who = f" with {s['peer']}" if s.get("peer") else ""
+                return f"this radio's {m.name} modem has the frequency{who}: {self.name} waits until it is done"
+        return None
 
     def call(self) -> str:
         """The call this modem's VARA uses: the one typed for it (with its SSID, as in Winlink Express), else the
@@ -166,6 +206,8 @@ class Modem:
     def dir(self) -> Path:
         c = self.cfg()
         base = Path(self.st.data) / "vara"
+        if self.ardop:
+            return base / "radios" / self.rid / "ardop"
         return base if c.get("legacy_dir") else base / "radios" / self.rid
 
     # ----- transmit permission -----
@@ -176,6 +218,15 @@ class Modem:
         """Every transmission: the operator at a dashboard (local or remote: 97.213), or, for Einstein's own call
         only, automatic control as a data station (97.221; station/einstein.py). purpose: None / "operator", "listen",
         "ptt", "cq:<call>", "data:<our call on the link>"."""
+        if purpose in (None, "operator") or str(purpose).startswith("cq:"):
+            v = self.vara                                # starting something (a call, an announcement), not a link
+            try:                                         # already ours: wait for the radio's other modem
+                idle = not v or v.state().get("session") == "idle"
+            except Exception:  # noqa: BLE001
+                idle = True
+            taken = self.air_taken() if idle else None
+            if taken:
+                return False, taken
         ok, why = self.operator_ok()
         if ok:
             return True, ""
@@ -251,7 +302,7 @@ class Modem:
         agent = getattr(self.st, "agent", None)
         sender = getattr(agent, "sender", None)
         if not (sender and sender.present()):
-            return False, "you are not at the dashboard (VARA transmits only with you here)"
+            return False, f"you are not at the dashboard ({self.name} transmits only with you here)"
         return True, ""
 
     def base_ok(self) -> tuple[bool, str]:
@@ -259,7 +310,7 @@ class Modem:
         class with data privileges at its frequency."""
         r = (getattr(self.st, "radios", {}) or {}).get(self.rid)
         if not r or r.get("role") != "winlink":
-            return False, "the VARA radio is not a data (Winlink) radio"
+            return False, f"the {self.name} radio is not a data (Winlink) radio"
         if r.get("stopped"):
             return False, "this radio is stopped (press Start on its card)"
         if self.cfg().get("use") == "winlink":
@@ -313,21 +364,38 @@ class Modem:
                 pass
         c = self.cfg()
         if not self.runs():
-            self.link._publish("status", self.rid)
+            if self.tnc is not None:                     # switched off, stopped or handed over: our ARDOP copy closes
+                self.tnc.stop()
+            self.link._publish("status", self.mid)
             return
-        mk = self.link.factory
-        if mk is None:
-            from .vara import Vara as mk
         shared = c["use"] == "shared"
+        kw = dict(data_dir=self.st.data, log_dir=self.dir(), mycall=self.call(), kind=c["kind"],
+                  host=c["host"], cmd_port=c["cmd_port"], data_port=c["data_port"], tx_allowed=self.tx_allowed,
+                  bw=c["bw"] if c["kind"] == "hf" else None, on_event=self._event,
+                  aux_calls=self._einstein_calls(), caps=self._caps, here=self.chan.here_list)
+        if self.ardop:
+            mk = self.link.ardop_factory
+            if mk is None:
+                from .ardop import Ardop as mk
+            if c["host"] in ("127.0.0.1", "localhost") and self.link.own_tnc:
+                from .ardop import Tnc              # the station's own copy of ARDOP_Win, in its own folder
+                folder = Path(self.st.data) / "ardop" / f"{re.sub(r'[^A-Za-z0-9_-]', '_', self.rid)}-{c['kind']}"
+                if self.tnc is None or (self.tnc.folder, self.tnc.kind, self.tnc.port) != (folder, c["kind"], c["cmd_port"]):
+                    if self.tnc is not None:
+                        self.tnc.stop()
+                    self.tnc = Tnc(folder, c["kind"], c["cmd_port"])
+            kw.update(fm_width=c["fm_width"], digi=bool(c.get("digi")), tnc=self.tnc,
+                      winlink_open=(lambda: self.link._express_ardop(c["kind"])) if shared else (lambda: False))
+        else:
+            mk = self.link.factory
+            if mk is None:
+                from .vara import Vara as mk
+            kw.update(winlink_open=(lambda: self.link._express()) if shared else (lambda: False))
         try:
-            v = mk(data_dir=self.st.data, log_dir=self.dir(), mycall=self.call(), kind=c["kind"],
-                   host=c["host"], cmd_port=c["cmd_port"], data_port=c["data_port"], tx_allowed=self.tx_allowed,
-                   bw=c["bw"] if c["kind"] == "hf" else None, on_event=self._event,
-                   winlink_open=(lambda: self.link._express()) if shared else (lambda: False),
-                   aux_calls=self._einstein_calls(), caps=self._caps, here=self.chan.here_list)
+            v = mk(**kw)
         except ValueError as e:
             self.last_event = {"name": "error", "error": str(e)}
-            self.link._publish("error", self.rid)
+            self.link._publish("error", self.mid)
             return
         with self.lock:
             self.vara = v
@@ -387,6 +455,8 @@ class Modem:
                 v.stop()
             except Exception:  # noqa: BLE001
                 pass
+        if self.tnc is not None:
+            self.tnc.stop()
 
     def check(self) -> str | None:
         """Listening stops the moment transmitting is no longer allowed (the operator left, the switch went off)."""
@@ -412,7 +482,7 @@ class Modem:
         except Exception:  # noqa: BLE001
             pass
         self.last_event = {"name": "listen_off", "why": why}
-        self.link._publish("listen_off", self.rid)
+        self.link._publish("listen_off", self.mid)
         return why
 
     def _event(self, name: str, data: dict):
@@ -424,7 +494,7 @@ class Modem:
                     "disconnected", "abort", "watchdog", "cq_heard", "handshake"):
             self.last_event = {"name": name, **{k: v for k, v in (data or {}).items()
                                                 if isinstance(v, (str, int, float, bool, type(None)))}}
-        self.link._publish(name, self.rid)
+        self.link._publish(name, self.mid)
 
     # ----- the view -----
     def view(self, transcript: bool = True) -> dict:
@@ -438,9 +508,20 @@ class Modem:
                 s = v.state()
             except Exception:  # noqa: BLE001
                 s = None
-        out = {"radio": self.rid, "name": r.get("name") or self.rid, "freq_mhz": r.get("freq_mhz"), "cfg": c,
+        out = {"radio": self.mid, "radio_id": self.rid, "modem": "ardop" if self.ardop else "vara",
+               "name": r.get("name") or self.rid, "freq_mhz": r.get("freq_mhz"), "cfg": c,
                "call": self.call(), "tx_ok": ok, "tx_why": why, "state": s, "last": self.last_event, "status": self._status(c, s),
-               "warn": self.link.ptt_clashes().get(c["cmd_port"]) if c["host"] in ("127.0.0.1", "localhost") else None}
+               "warn": self.link.ptt_clashes().get(c["cmd_port"])
+               if not self.ardop and c["host"] in ("127.0.0.1", "localhost") else None}
+        if self.ardop and c["enabled"] and c["use"] == "chat":   # two copies answering one call would both transmit
+            try:
+                wl = self.link.winlink_call()
+                if wl and wl.upper() == self.call().upper():
+                    out["warn"] = (f"Same call as Winlink Express ({wl}): when Express has its own ARDOP session open, "
+                                   "both copies answer a call to it at once. Give this modem its own call (an SSID, "
+                                   f"{wl.split('-')[0]}-7), or choose Shared with Winlink Express so they take turns")
+            except Exception:  # noqa: BLE001
+                pass
         try:                                  # the radio card names who is on the channel (owner 2026-11-18)
             out["on_channel"] = self.chan.summary() if self.runs() else None
         except Exception:  # noqa: BLE001
@@ -467,10 +548,18 @@ class Modem:
         if not s:
             return {"key": "off", "text": "Starting…"}
         if s.get("link") != "up":
+            if self.ardop:
+                if c["use"] == "shared" and self.link._express_ardop(c["kind"]):
+                    return {"key": "express", "text": "Winlink Express's turn: its own ARDOP session is open (chat "
+                                                      "carries on here when that window closes)"}
+                why = (self.tnc.error if self.tnc is not None else None) or s.get("error") or "ARDOP is starting…"
+                return {"key": "down", "text": why}
             if c["use"] == "shared" and self.link._express():
                 return {"key": "express", "text": "Winlink Express's turn: it is open (this station takes VARA "
                                                   "back when it closes)"}
             return {"key": "down", "text": self.link.down_text(c)}
+        if self.ardop and s.get("soundcard_ok") is False and s.get("error"):
+            return {"key": "down", "text": s["error"]}
         if s.get("session") == "connected":
             return {"key": "connected", "text": f"Connected to {s.get('peer')}"}
         if s.get("session") == "connecting":
@@ -514,13 +603,13 @@ class Modem:
         if c["use"] == "winlink":
             raise ValueError("this modem is for Winlink Express only: choose Chat & files or Shared to use it here")
         if not c["enabled"]:
-            raise ValueError("switch this VARA modem on first")
+            raise ValueError(f"switch this {self.name} modem on first")
         if self.stopped():
             raise ValueError("this radio is stopped: press Start on its card first")
         if c["handed_off"]:
-            raise ValueError("this VARA modem is with Winlink Express: take it back first")
+            raise ValueError(f"this {self.name} modem is with Winlink Express: take it back first")
         if not self.vara:
-            raise ValueError("VARA is not running")
+            raise ValueError(f"{self.name} is not running")
         return self.vara
 
     def act(self, what: str, body: dict):
@@ -574,7 +663,7 @@ class Modem:
                     c.close_link()
                 else:
                     c.settings(body)
-                self.link._publish("channel", self.rid)
+                self.link._publish("channel", self.mid)
             elif what == "adhoc":                    # my reserved ad hoc channels to the station I am connected to
                 from .server import _plans
                 rows = _plans(self.link.st).adhoc()
@@ -586,15 +675,15 @@ class Modem:
             elif what == "handoff":                  # a shared modem: Winlink Express's turn now
                 if self.cfg()["use"] != "shared":
                     raise ValueError("only a modem shared with Winlink Express is handed over")
-                self.link._update(self.rid, handed_off=True)
+                self.link._update(self.mid, handed_off=True)
                 self.restart()
             elif what == "takeback":
-                if self.link._express():
+                if not self.ardop and self.link._express():
                     raise ValueError("Winlink Express is still open: close it first")
-                self.link._update(self.rid, handed_off=False)
+                self.link._update(self.mid, handed_off=False)
                 self.restart()
             else:
-                raise ValueError("unknown VARA action")
+                raise ValueError("unknown modem action")
         except VaraRefused as e:
             raise ValueError(str(e)) from None
 
@@ -605,6 +694,10 @@ class Link:
     def __init__(self, st, factory=None, clock=time.time):
         self.st = st
         self.factory = factory            # (**kwargs) -> a Vara-like object; None = station.vara.Vara
+        self.ardop_factory = factory      # ... and for an ARDOP modem; None = station.ardop.Ardop
+        self.own_tnc = factory is None    # start the station's own copy of ARDOP_Win (never under a test's fake)
+        self._xardop: dict = {}           # kind -> (when asked, Winlink Express's own ARDOP of that kind is open)
+        self._wl_call = (-1e9, None)
         self.clock = clock
         self.lock = threading.RLock()
         self.modems: dict[str, Modem] = {}
@@ -639,7 +732,44 @@ class Link:
         tmp.replace(self._path())
 
     def modem_cfg(self, rid: str) -> dict:
-        return MODEM | (self._load()["modems"].get(rid) or {}) | {"radio": rid}
+        c = MODEM | (self._load()["modems"].get(rid) or {}) | {"radio": rid}
+        if is_ardop(rid):
+            c["modem"] = "ardop"
+            if c["cmd_port"] == MODEM["cmd_port"]:          # never VARA's: an ARDOP modem not yet saved
+                c["cmd_port"], c["data_port"] = 8525, 8526
+            if (self._load()["modems"].get(rid) or {}).get("use") is None:
+                c["use"] = "chat"
+        return c
+
+    def _express_ardop(self, kind: str) -> bool:
+        """Winlink Express has its own ARDOP session window open for this kind (asked at most every 10 s)."""
+        now = time.monotonic()
+        at, val = self._xardop.get(kind, (-1e9, False))
+        if now - at > 10:
+            try:
+                from .ardop import express_tnc_open
+                ours = [str(m.tnc.folder) for m in list(self.modems.values()) if m.tnc is not None]
+                val = bool(express_tnc_open(kind, ours))
+            except Exception:  # noqa: BLE001
+                val = False
+            self._xardop[kind] = (now, val)
+        return val
+
+    def winlink_call(self) -> str | None:
+        """The callsign Winlink Express is set to (its active account), kept a minute."""
+        now = time.monotonic()
+        if now - self._wl_call[0] > 60:
+            call = None
+            try:
+                from .winlink import active_callsign, find_installs
+                for inst in find_installs():
+                    call = active_callsign(inst)
+                    if call:
+                        break
+            except Exception:  # noqa: BLE001
+                call = None
+            self._wl_call = (now, call)
+        return self._wl_call[1]
 
     def _update(self, rid: str, **kw):
         with self.lock:
@@ -660,8 +790,8 @@ class Link:
                 rid = next(iter(mods))
             else:
                 raise ValueError("say which radio's VARA modem")
-        if rid not in mods and rid not in {r["id"] for r in self.data_radios()}:
-            raise ValueError("no VARA modem on that radio")
+        if rid not in mods and radio_of(rid) not in {r["id"] for r in self.data_radios()}:
+            raise ValueError("no modem on that radio")
         with self.lock:
             if rid not in self.modems:
                 self.modems[rid] = Modem(self, rid)
@@ -708,9 +838,12 @@ class Link:
         return (f"{head}: no copy of VARA on this PC is set to {port} ({have}). In the copy for this radio: "
                 f"VARA Setup → TCP port {port}, then close and reopen VARA")
 
-    def suggest_ports(self) -> tuple[int, int]:
+    def suggest_ports(self, ardop: bool = False) -> tuple[int, int]:
         used = {m.get("cmd_port") for m in self._load()["modems"].values()} | \
                {m.get("data_port") for m in self._load()["modems"].values()}
+        if ardop:                             # clear of Winlink Express's own ARDOP (8515-8518)
+            from .ardop import PORTS as APORTS
+            return next(((p, p + 1) for p in APORTS if p not in used and p + 1 not in used), (8595, 8596))
         for p in self.copies():               # another copy of VARA on this PC (Winlink Express's 8300) is not free
             used |= {p, p + 1}
         for p in PORTS:
@@ -724,11 +857,14 @@ class Link:
         rid = body.get("radio")
         if not rid:
             if len(data) != 1:
-                raise ValueError("choose the data radio this VARA modem is connected to")
+                raise ValueError("choose the data radio this modem is connected to")
             rid = next(iter(data))
+        if body.get("modem") == "ardop" and not is_ardop(rid):     # {radio: the radio, modem: "ardop"}: its ARDOP modem
+            rid = rid + ARDOP_SEP
+        ardop = is_ardop(rid)
         mods = self._load()["modems"]
-        if rid not in data and not (body.get("remove") and rid in mods):
-            raise ValueError("VARA runs only on a data radio: Radios… → the radio → Role: Winlink / data")
+        if radio_of(rid) not in data and not (body.get("remove") and rid in mods):
+            raise ValueError("A radio modem runs only on a data radio: Radios… → the radio → Role: Winlink / data")
         if body.get("remove"):
             self.modem(rid).stop()
             with self.lock:
@@ -741,14 +877,23 @@ class Link:
         new = rid not in mods
         c = self.modem_cfg(rid)
         if new and "cmd_port" not in body:
-            c["cmd_port"], c["data_port"] = self.suggest_ports()
+            c["cmd_port"], c["data_port"] = self.suggest_ports(ardop)
+        if new and ardop and "use" not in body:              # the same call as Winlink Express: take turns with it
+            wl = self.winlink_call()
+            typed = re.sub(r"\s+", "", str(body.get("call") or "")).upper()
+            c["use"] = "shared" if wl and wl.upper() == (typed or self.modem(rid).call().upper()) else "chat"
         if "kind" in body:
             if body["kind"] not in ("hf", "fm"):
-                raise ValueError("VARA HF or VARA FM")
+                raise ValueError("ARDOP HF or ARDOP FM" if ardop else "VARA HF or VARA FM")
             c["kind"] = body["kind"]
+        if "digi" in body:                                   # ARDOP FM: relay other stations' links while here
+            c["digi"] = bool(body["digi"]) and ardop
         if "use" in body:
             if body["use"] not in USES:
-                raise ValueError("a VARA modem is for chat & files, shared with Winlink Express, or Winlink Express")
+                raise ValueError("a modem is for chat & files, shared with Winlink Express, or Winlink Express")
+            if ardop and body["use"] == "winlink":
+                raise ValueError("this is the station's own copy of ARDOP: Winlink Express starts its own. Choose "
+                                 "Chat & files, or Shared with Winlink Express (they take turns)")
             c["use"] = body["use"]
             if c["use"] != "shared":
                 c["handed_off"] = False
@@ -771,9 +916,15 @@ class Link:
                 raise ValueError("the VARA host is a name or address")
             c["host"] = h
         if "bw" in body:
-            if body["bw"] not in (None, "", 500, 2300, 2750):
+            if ardop:
+                from .ardop import HF_BW
+                if body["bw"] not in (None, "") + HF_BW:
+                    raise ValueError("ARDOP bandwidth is 500, 1000, 2000 or 2400 Hz")
+            elif body["bw"] not in (None, "", 500, 2300, 2750):
                 raise ValueError("VARA HF bandwidth is 500, 2300 or 2750 Hz")
             c["bw"] = body["bw"] or None
+        if ardop and c["kind"] == "hf" and c["bw"] not in (None, 500, 1000, 2000, 2400):
+            c["bw"] = None                                   # a VARA bandwidth left from a copied form
         if "fm_width" in body:                               # VARA FM narrow / wide, as set in VARA FM itself
             if body["fm_width"] not in ("narrow", "wide"):
                 raise ValueError("VARA FM is narrow or wide")
@@ -800,9 +951,11 @@ class Link:
         for orid, o in mods.items():                         # two modems never share a port on one host
             if orid != rid and o.get("host", "127.0.0.1") == c["host"] and \
                     {o.get("cmd_port"), o.get("data_port")} & {c["cmd_port"], c["data_port"]}:
-                name = next((r["name"] for r in self.data_radios() if r["id"] == orid), orid)
-                raise ValueError(f"ports {c['cmd_port']}/{c['data_port']} are already {name}'s VARA modem: each copy "
-                                 f"of VARA needs its own (try {self.suggest_ports()[0]}/{self.suggest_ports()[1]})")
+                name = next((r["name"] for r in self.data_radios() if r["id"] == radio_of(orid)), orid)
+                sp = self.suggest_ports(ardop)
+                raise ValueError(f"ports {c['cmd_port']}/{c['data_port']} are already {name}'s "
+                                 f"{'ARDOP' if is_ardop(orid) else 'VARA'} modem: each modem needs its own "
+                                 f"(try {sp[0]}/{sp[1]})")
         with self.lock:
             d = self._load()
             d["modems"][rid] = {k: c[k] for k in list(MODEM) + (["legacy_dir"] if c.get("legacy_dir") else [])
@@ -816,7 +969,7 @@ class Link:
     def restart(self):
         """Start every modem that is switched on (the station's start)."""
         for rid in list(self._load()["modems"]):
-            if rid in {r["id"] for r in self.data_radios()}:
+            if radio_of(rid) in {r["id"] for r in self.data_radios()}:
                 self.modem(rid).restart()
         self._ensure_checker()
 
@@ -827,15 +980,14 @@ class Link:
 
     def radio_stopped(self, rid: str, stopped: bool):
         """Station.set_stopped: the radio's modem drops its link and lets go of VARA; Start connects again."""
-        if rid not in self._load()["modems"]:
-            return
-        m = self.modem(rid)
-        if stopped:
-            m.halt()
-        else:
-            m.restart()
-            self._ensure_checker()
-        self._publish("status", rid)
+        for mid in [k for k in self._load()["modems"] if radio_of(k) == rid]:     # its VARA modem and its ARDOP modem
+            m = self.modem(mid)
+            if stopped:
+                m.halt()
+            else:
+                m.restart()
+                self._ensure_checker()
+            self._publish("status", mid)
 
     def _ensure_checker(self):
         if self._checker and self._checker.is_alive():
@@ -883,9 +1035,11 @@ class Link:
     def view(self, transcript: bool = True) -> dict:
         mods = self._load()["modems"]
         data = self.data_radios()
-        out = [self.modem(rid).view(transcript) for rid in mods if rid in {r["id"] for r in data}]
-        return {"modems": out, "radios": [r | {"modem": r["id"] in mods} for r in data],
+        out = [self.modem(rid).view(transcript) for rid in mods if radio_of(rid) in {r["id"] for r in data}]
+        return {"modems": out, "radios": [r | {"modem": r["id"] in mods, "ardop": r["id"] + ARDOP_SEP in mods}
+                                          for r in data],
                 "express_running": self._express(), "suggest_ports": list(self.suggest_ports()),
+                "suggest_ardop_ports": list(self.suggest_ports(True)), "ardop_sep": ARDOP_SEP,
                 "mycall": str(getattr(self.st, "me", "") or "").upper().split("-")[0]}
 
     def inbox_file(self, name: str) -> Path | None:

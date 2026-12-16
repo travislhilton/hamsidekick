@@ -1,5 +1,8 @@
 # HSK1: keyboard chat and file transfer over VARA
 
+> The same framing (HSK1, below) runs unchanged over **ARDOP** links: what differs there (the TNC, its commands,
+> announcements as ID frames, VARA and ARDOP on one radio) is in [ARDOP.md](ARDOP.md).
+
 HAM Sidekick Station chats and sends files over a VARA HF or VARA FM link (`station/vara.py`). This is the framing
 it puts on VARA's data port, published so any program can talk to it. It is this project's own protocol: it is not
 VarAC's (whose protocol is unpublished) and makes no claim to work with it.

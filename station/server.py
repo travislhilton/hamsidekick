@@ -561,6 +561,9 @@ def make_handler(station):
                     if what == "presence":
                         return self._json(r.presence_all(body.get("idx")))
                     return self._json(r.act(int(body.get("i", -1)), "stop"))
+                if u.path.startswith("/api/einstein/") and body.get("radio"):   # Einstein is per radio: a radio's
+                    from .varalink import radio_of                              # ARDOP modem id names the same radio
+                    body["radio"] = radio_of(str(body["radio"]))
                 if u.path == "/api/einstein/settings":           # {"radio", "on", "call"} / {"share_library"}
                     return self._json(station.einstein.settings(body))
                 if u.path == "/api/einstein/notes":              # {"radio", "read": [ids] | null = all}

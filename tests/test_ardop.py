@@ -1,0 +1,387 @@
+"""Radio chat over ARDOP (station/ardop.py) against fake ARDOP_Win TNCs: real localhost sockets, two of them bridged.
+The host interface is the one in docs/ARDOP.md; what goes over the link is HSK1 (docs/VARA.md), unchanged."""
+import socket
+import threading
+from pathlib import Path
+import time
+
+import pytest
+
+from station import ardop as A
+from station import vara as V
+
+
+class FakeTnc:
+    """ARDOP_Win's host interface: commands (CR lines) on one port, framed data on the next."""
+
+    def __init__(self):
+        self.cmds, self.partner, self.listening, self.linked = [], None, False, False
+        self.mycall, self.aux, self.answer = None, [], True
+        self.cmd_conn = self.data_conn = None
+        self.ls = [socket.socket(), socket.socket()]
+        for s in self.ls:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("127.0.0.1", 0))
+            s.listen(4)
+            s.settimeout(0.2)
+        self.ports = [s.getsockname()[1] for s in self.ls]
+        self.stop = threading.Event()
+        for i in (0, 1):
+            threading.Thread(target=self._accept, args=(i,), daemon=True).start()
+
+    def _accept(self, i):
+        while not self.stop.is_set():
+            try:
+                c, _ = self.ls[i].accept()
+            except OSError:
+                continue
+            if i == 0:
+                self.cmd_conn = c
+                threading.Thread(target=self._read_cmd, args=(c,), daemon=True).start()
+            else:
+                self.data_conn = c
+                threading.Thread(target=self._read_data, args=(c,), daemon=True).start()
+
+    def push(self, line):
+        for _ in range(100):
+            if self.cmd_conn:
+                break
+            time.sleep(0.01)
+        try:
+            self.cmd_conn.sendall((line + "\r").encode())
+        except OSError:                                   # the station closed first (a test's teardown)
+            pass
+
+    def data(self, tag: bytes, body: bytes):
+        for _ in range(100):
+            if self.data_conn:
+                break
+            time.sleep(0.01)
+        try:
+            self.data_conn.sendall((len(body) + 3).to_bytes(2, "big") + tag + body)
+        except OSError:
+            pass
+
+    def _read_cmd(self, c):
+        buf = b""
+        while True:
+            try:
+                b = c.recv(4096)
+            except OSError:
+                return
+            if not b:
+                return
+            buf += b
+            while b"\r" in buf:
+                line, buf = buf.split(b"\r", 1)
+                self._cmd(line.decode())
+
+    def _cmd(self, line):
+        self.cmds.append(line)
+        w = line.split()
+        k = w[0]
+        if k == "LISTEN":
+            self.listening = w[1] == "TRUE"
+            self.push(f"LISTEN NOW {w[1]}")
+        elif k == "MYCALL":
+            self.mycall = w[1]
+        elif k == "MYAUX":
+            self.aux = w[1].split(",")
+        elif k in ("ARQCALL", "BURSTCALL"):
+            dest = w[1]
+            via = w[w.index("VIA") + 1:-1] if "VIA" in w else []
+            self.push("NEWSTATE ISS")
+            p = self.partner
+            if p and p.listening and self.answer and dest in [p.mycall] + p.aux:
+                self.linked = p.linked = True
+                tail = (" VIA " + " ".join(via)) if via else ""
+                p.push(f"TARGET {dest}")
+                p.push(f"CONNECTED {self.mycall} 2400{tail}")
+                self.push(f"CONNECTED {dest} 2400{tail}")
+            else:
+                self.push(f"STATUS CONNECT TO {dest} FAILED!")
+                self.push("NEWSTATE DISC")
+        elif k in ("DISCONNECT", "ABORT") and self.linked:
+            self.linked = self.partner.linked = False
+            self.push("DISCONNECTED")
+            self.partner.push("DISCONNECTED")
+        elif k == "SENDID":
+            self.data(b"IDF", f" {self.mycall}:[] ".encode())            # the TNC's echo of what it sent
+            if self.partner:
+                self.partner.data(b"IDF", f"ID:{self.mycall} []:".encode())
+        elif k == "VERSION":
+            self.push("VERSION ARDOP_WIN_1.9.2.608 BURSTCALL=1 DIGI=1")
+
+    def _read_data(self, c):
+        buf = b""
+        while True:
+            try:
+                b = c.recv(65536)
+            except OSError:
+                return
+            if not b:
+                return
+            buf += b
+            while len(buf) >= 2 and len(buf) >= 2 + int.from_bytes(buf[:2], "big"):
+                n = int.from_bytes(buf[:2], "big")
+                body, buf = buf[2:2 + n], buf[2 + n:]
+                if self.linked and self.partner:
+                    self.push(f"BUFFER {len(body)}")
+                    self.partner.data(b"ARQ", body)
+                    self.push("BUFFER 0")
+
+    def close(self):
+        self.stop.set()
+        for s in [*self.ls, self.cmd_conn, self.data_conn]:
+            if s:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+
+def wait(cond, t=3.0):
+    end = time.time() + t
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class Station:
+    def __init__(self, tmp, call, fake, kind="fm", **kw):
+        self.events, self.tx, self.fake = [], [True], fake
+        self.v = A.Ardop(tmp / call, call, kind=kind, host="127.0.0.1", cmd_port=fake.ports[0],
+                         data_port=fake.ports[1], tx_allowed=lambda *a: (self.tx[0], "the operator is away"),
+                         on_event=lambda n, d: self.events.append((n, d)), reconnect_s=0.1, tick_s=0.05, **kw)
+
+    def got(self, name):
+        return [d for n, d in self.events if n == name]
+
+
+@pytest.fixture
+def pair(tmp_path, monkeypatch):
+    monkeypatch.setattr(V, "OFFER_WAIT_S", 0.1)
+    a, b = FakeTnc(), FakeTnc()
+    a.partner, b.partner = b, a
+    A_, B_ = Station(tmp_path, "W9XYZ-7", a), Station(tmp_path, "K7ABC", b)
+    A_.v.start()
+    B_.v.start()
+    assert wait(lambda: A_.v.state()["link"] == "up" and B_.v.state()["link"] == "up")
+    yield A_, B_
+    for s in (A_, B_):
+        s.v.stop()
+    a.close()
+    b.close()
+
+
+def _link(A_, B_, via=()):
+    B_.v.listen(True)
+    assert wait(lambda: B_.fake.listening)
+    A_.v.connect(B_.v.mycall, via)
+    assert wait(lambda: A_.v.state()["session"] == "connected" and B_.v.state()["session"] == "connected")
+    assert wait(lambda: A_.v.state()["peer_proto"] == "HSK1" and B_.v.state()["peer_proto"] == "HSK1")
+
+
+def test_setup_is_ardops_own_and_never_listens_or_relays_by_itself(pair):
+    A_, _ = pair
+    assert wait(lambda: "VERSION" in A_.fake.cmds)
+    c = A_.fake.cmds
+    assert c[:4] == ["INITIALIZE", "LISTEN FALSE", "PROTOCOLMODE ARQ", "MYCALL W9XYZ-7"]
+    assert "ARQBW 2400MAX" in c and "FMBANDWIDTH NARROW" in c and "DIGIPEATER NONE" in c and "CWID TRUE" in c
+    assert not any(x.startswith(("GRIDSQUARE", "ENCRYPT", "COMPRESSION", "CHAT")) for x in c)   # no grid on the air
+    assert wait(lambda: A_.v.state()["version"] == "ARDOP_WIN_1.9.2.608")
+    assert A_.v.state()["modem"] == "ardop" and not A_.v.state()["listening"]
+
+
+def test_chat_and_a_file_cross_an_ardop_fm_link(pair, tmp_path):
+    A_, B_ = pair
+    _link(A_, B_)
+    assert any(x == "BURSTCALL K7ABC 5" for x in A_.fake.cmds)          # ARDOP FM calls in Burst Mode
+    assert A_.v.state()["peer"] == "K7ABC" and A_.v.state()["bw"] == 2400 and A_.v.state()["local"] == "W9XYZ-7"
+    assert B_.v.state()["peer"] == "W9XYZ-7" and B_.v.state()["local"] == "K7ABC"
+    A_.v.send_chat("hello over ARDOP")
+    assert wait(lambda: B_.got("chat") and B_.got("chat")[-1]["text"] == "hello over ARDOP")
+    B_.v.send_chat("copy")
+    assert wait(lambda: A_.got("chat"))
+    body = bytes(range(256)) * 40                                        # more than one frame to the TNC
+    A_.v.send_file(name="plan.bin", data=body)
+    assert wait(lambda: B_.got("file_received"), 5) and wait(lambda: A_.got("file_sent"), 5)
+    assert open(B_.got("file_received")[-1]["path"], "rb").read() == body
+    A_.v.disconnect()
+    assert wait(lambda: A_.v.state()["session"] == "idle" and B_.v.state()["session"] == "idle")
+    assert wait(lambda: "LISTEN FALSE" in A_.fake.cmds[-3:])             # the caller was not listening: it is not now
+
+
+def test_a_call_goes_through_up_to_two_digipeaters_on_fm_only(pair, tmp_path):
+    A_, B_ = pair
+    _link(A_, B_, via=["W9DIG-1", "W9DIG-2"])
+    assert "BURSTCALL K7ABC VIA W9DIG-1 W9DIG-2 5" in A_.fake.cmds
+    assert A_.v.state()["via"] == ["W9DIG-1", "W9DIG-2"] and B_.v.state()["via"] == ["W9DIG-1", "W9DIG-2"]
+    with pytest.raises(V.VaraRefused, match="two digipeaters"):
+        A_.v.connect("K7ABC", ["A1AAA", "A1AAB", "A1AAC"])
+    f = FakeTnc()
+    H = Station(tmp_path, "W9XYZ", f, kind="hf", bw=500)
+    H.v.start()
+    try:
+        assert wait(lambda: H.v.state()["link"] == "up") and wait(lambda: "ARQBW 500MAX" in f.cmds)
+        assert not any(x.startswith(("FMBANDWIDTH", "DIGIPEATER")) for x in f.cmds)
+        with pytest.raises(V.VaraRefused, match="ARDOP FM only"):
+            H.v.connect("K7ABC", ["W9DIG-1"])
+        H.v.connect("K7ABC")
+        assert wait(lambda: "ARQCALL K7ABC 5" in f.cmds)                 # HF: the call every ARDOP station answers
+    finally:
+        H.v.stop()
+        f.close()
+
+
+def test_a_call_nobody_answers_ends_as_a_failed_call(pair):
+    A_, B_ = pair                                                        # K7ABC is not listening
+    A_.v.connect("K7ABC")
+    assert wait(lambda: A_.got("disconnected"))
+    assert A_.got("disconnected")[-1]["why"] == "no answer" and A_.v.state()["session"] == "idle"
+
+
+def test_an_announcement_is_an_id_frame_and_the_other_station_hears_it(pair):
+    A_, B_ = pair
+    A_.v.cq()
+    assert "SENDID" in A_.fake.cmds
+    assert wait(lambda: B_.got("cq_heard")) and B_.got("cq_heard")[-1]["call"] == "W9XYZ-7"
+    time.sleep(0.1)
+    assert not A_.got("cq_heard")                                        # its own frame, echoed, is not a station heard
+    with pytest.raises(V.VaraRefused, match="ARDOP announces W9XYZ-7"):
+        A_.v.cq(call="W9XYZ-14")
+
+
+def test_nothing_transmits_without_permission_and_relaying_follows_listening(tmp_path):
+    f = FakeTnc()
+    S = Station(tmp_path, "W9XYZ-7", f, digi=True)
+    S.v.start()
+    try:
+        assert wait(lambda: S.v.state()["link"] == "up")
+        S.tx[0] = False
+        for act in (lambda: S.v.listen(True), lambda: S.v.connect("K7ABC"), S.v.cq):
+            with pytest.raises(V.VaraRefused, match="away"):
+                act()
+        assert not any(x.startswith(("LISTEN TRUE", "BURSTCALL", "SENDID")) for x in f.cmds)
+        S.tx[0] = True
+        S.v.listen(True)
+        assert wait(lambda: f.cmds[-2:] == ["LISTEN TRUE", "DIGIPEATER W9XYZ-7"]) and S.v.state()["digi"]
+        S.v.listen(False)
+        assert wait(lambda: f.cmds[-2:] == ["LISTEN FALSE", "DIGIPEATER NONE"]) and not S.v.state()["digi"]
+        with pytest.raises(V.VaraRefused, match="97.113"):
+            S.v._cmd("ENCRYPTION RANDOM")
+    finally:
+        S.v.stop()
+        f.close()
+
+
+def test_einsteins_call_is_an_auxiliary_call_and_the_link_knows_which_was_called(tmp_path, monkeypatch):
+    monkeypatch.setattr(V, "OFFER_WAIT_S", 0.1)
+    a, b = FakeTnc(), FakeTnc()
+    a.partner, b.partner = b, a
+    A_, B_ = Station(tmp_path, "K7ABC", a), Station(tmp_path, "W9XYZ-7", b, aux_calls=["W9XYZ-14"])
+    for s in (A_, B_):
+        s.v.start()
+    try:
+        assert wait(lambda: A_.v.state()["link"] == "up" and B_.v.state()["link"] == "up")
+        assert wait(lambda: "MYAUX W9XYZ-14" in b.cmds) and "MYCALL W9XYZ-7" in b.cmds
+        B_.v.listen(True)
+        A_.v.connect("W9XYZ-14")
+        assert wait(lambda: B_.v.state()["session"] == "connected")
+        assert wait(lambda: B_.got("connected")) and B_.got("connected")[-1]["dir"] == "in"
+        assert B_.v.state()["local"] == "W9XYZ-14"
+        A_.v.disconnect()
+        assert wait(lambda: B_.v.state()["session"] == "idle")
+        B_.v.set_calls(["W9XYZ-14"])                                     # the operator left: only Einstein answers
+        assert wait(lambda: "MYCALL W9XYZ-14" in b.cmds) and B_.v.state()["calls"] == ["W9XYZ-14"]
+    finally:
+        for s in (A_, B_):
+            s.v.stop()
+        a.close()
+        b.close()
+
+
+def test_stopping_never_leaves_the_tnc_answering_calls(pair):
+    A_, _ = pair
+    A_.v.listen(True)
+    A_.v.stop()
+    assert wait(lambda: "LISTEN FALSE" in A_.fake.cmds[-2:])
+
+
+# ----- the station's own copy of ARDOP_Win -----
+def _express(root, port=8517):
+    d = root / "RMS Express"
+    d.mkdir()
+    (d / A.EXE).write_bytes(b"MZ-1")
+    (d / "nsoftware.IPWorks.dll").write_bytes(b"dll")
+    (d / A.INI).write_text(
+        "[FM ARDOP_Win TNC]\r\nTCPIP Port=%d\r\nCallsign=W9XYZ\r\nStartMinimized=False\r\n"
+        "CaptureDevice=USB Audio (Interface)\r\nPlaybackDevice=USB Audio (Interface)\r\nDriveLevel=54\r\n"
+        "[FM Radio]\r\nPTT Control Port=CMedia\r\n[FM]\r\nPTT=EXAMPLE-PTT\r\nTX Delay=500\r\nDigipeating=True\r\n"
+        "[ARDOP_Win TNC]\r\nCaptureDevice=HF Codec\r\n" % port, encoding="latin-1")
+    return d
+
+
+def test_our_copy_is_installed_from_winlink_express_with_its_own_settings(tmp_path):
+    src = _express(tmp_path)
+    started = []
+
+    class P:
+        def poll(self):
+            return None
+
+        def terminate(self):
+            started.append("terminated")
+
+    def popen(args, cwd):
+        started.append((args, cwd))
+        return P()
+
+    t = A.Tnc(tmp_path / "ours", "fm", 8525, sources=lambda: [src], popen=popen)
+    assert t.ensure() and (tmp_path / "ours" / A.EXE).read_bytes() == b"MZ-1"
+    assert (tmp_path / "ours" / "nsoftware.IPWorks.dll").is_file()
+    args, cwd = started[0]
+    assert args[1:] == ["TCPIP", "8525", "127.0.0.1", "FM"] and cwd == str(tmp_path / "ours")
+    ini = A.ini_read((tmp_path / "ours" / A.INI).read_text(encoding="latin-1"))
+    main = ini["FM ARDOP_Win TNC"]
+    assert main["TCPIP Port"] == "8525" and main["Callsign"] == "" and main["StartMinimized"] == "True"
+    assert main["CaptureDevice"] == "USB Audio (Interface)" and main["DriveLevel"] == "54"   # the operator's tested setup
+    assert ini["FM"]["PTT"] == "EXAMPLE-PTT" and ini["FM"]["Digipeating"] == "False"            # never relays by itself
+    assert "ARDOP_Win TNC" not in ini or "CaptureDevice" not in ini.get("ARDOP_Win TNC", {})  # FM copy: FM settings only
+    assert A.ini_read((src / A.INI).read_text(encoding="latin-1"))["FM"]["Digipeating"] == "True"   # Express's untouched
+    assert not t.ensure()                                                # already running: not started twice
+    (src / A.EXE).write_bytes(b"MZ-22")                                  # Winlink Express updated ARDOP
+    t.proc = None
+    t.started_at = 0
+    assert t.ensure() and (tmp_path / "ours" / A.EXE).read_bytes() == b"MZ-22"
+    t.stop()
+    assert started[-1] == "terminated"
+
+
+def test_no_winlink_express_says_what_to_install(tmp_path):
+    t = A.Tnc(tmp_path / "ours", "hf", 8535, sources=lambda: [], popen=lambda a, c: None)
+    assert not t.ensure() and "install Winlink Express" in t.error
+
+
+def test_winlink_expresss_own_ardop_window_is_told_from_ours():
+    lines = ('"C:\\RMS Express\\ARDOP_Win.exe" TCPIP 8517 127.0.0.1 FM\n'
+             '"C:\\HAM-Sidekick-Station\\data\\ardop\\r1-fm\\ARDOP_Win.exe" TCPIP 8525 127.0.0.1 FM\n')
+    ours = ["C:\\HAM-Sidekick-Station\\data\\ardop\\r1-fm"]
+    assert A.express_tnc_open("fm", ours, run=lambda s: lines)
+    assert not A.express_tnc_open("hf", ours, run=lambda s: lines)
+    assert not A.express_tnc_open("fm", ours, run=lambda s: lines.splitlines()[1])
+
+
+def test_the_installer_and_the_page_offer_both_modems():
+    """Owner 2026-12-16: "our setup and installation include both VARA and ARDOP install options"."""
+    root = Path(__file__).resolve().parent.parent
+    ps = (root / "install" / "windows" / "install.ps1").read_text(encoding="utf-8")
+    assert "[ValidateSet('', 'vara', 'ardop', 'both', 'none')][string]$Modems" in ps and "$ArdopFrom" in ps
+    assert "modems-asked.txt" in ps                                  # asked once: a second run stays silent
+    assert "IsInputRedirected" in ps.split('Step "Radio chat modems')[1].split('Step "What the station changes')[0]
+    page = (root / "station" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'const ASEP="__ardop"' in page and "Set up the ARDOP modem" in page and "Set up the VARA modem" in page
+    assert "data-vpm" in page and "suggest_ardop_ports" in page
+    assert "GRIDSQUARE" not in (root / "station" / "ardop.py").read_text().replace("never sends GRIDSQUARE", "")

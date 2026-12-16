@@ -10,6 +10,9 @@ Python packages, four Whisper models, the FCC license database; more with an NVI
               [-Remeasure]                         (measure this PC again on an update)
               [-ModelsFrom <folder>]               (copy the Whisper models from another station's models folder, a USB drive or a
                                                     network share instead of downloading them: same folder names, e.g. D:\models)
+              [-Modems vara|ardop|both|none]       (the radio modems for chat and files over the radio; answers the question)
+              [-ArdopFrom <folder>]                (a folder that holds ARDOP_Win.exe, for a PC without Winlink Express:
+                                                    another station's C:\RMS Express, a USB drive or a network share)
 #>
 param(
   [string]$InstallDir = '',
@@ -21,7 +24,9 @@ param(
   [string]$AreaPack = '',
   [ValidateSet('', 'traffic', 'listening', 'always', 'off')][string]$KeepAwake = '',
   [switch]$Remeasure,
-  [string]$ModelsFrom = ''
+  [string]$ModelsFrom = '',
+  [ValidateSet('', 'vara', 'ardop', 'both', 'none')][string]$Modems = '',
+  [string]$ArdopFrom = ''
 )
 $ErrorActionPreference = 'Stop'
 # A PC installed before the 2026-11 rename (as ham-net-speech-to-text) keeps its folder: moving a 4 GB environment, the models and
@@ -304,6 +309,63 @@ if (-not $SkipModels) {
     finally { if ($task) { Enable-ScheduledTask -TaskName 'HAM Sidekick Station' | Out-Null } }   # re-registered + started below
   } else {
     Step "This PC was measured before (kept; -Remeasure or Settings -> This PC measures again)"
+  }
+}
+
+# ----- Radio chat modems: VARA and ARDOP (owner 2026-12-16: "our setup and installation include both VARA and ARDOP install
+# options"). Chat and files over the radio run over VARA (HF / FM), over ARDOP (HF / FM), or over both on one radio. The
+# station does not ship either program: VARA is its author's (EA5HVK) and is installed with his installer; ARDOP_Win comes
+# with Winlink Express, and the station runs ITS OWN COPY of it (data\ardop\<radio>, made when an ARDOP modem is switched
+# on), so Winlink Express keeps the copy it starts itself. This step says what is on the PC, asks once which the operator
+# wants, and for ARDOP on a PC without Winlink Express takes the program from -ArdopFrom.
+Step "Radio chat modems: VARA and ARDOP (optional)"
+$varaDirs = @(Get-ChildItem 'C:\' -Directory -Filter 'VARA*' -ErrorAction SilentlyContinue | Where-Object { Get-ChildItem $_.FullName -Filter 'VARA*.exe' -ErrorAction SilentlyContinue })
+foreach ($pf in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) { if ($pf) { $varaDirs += @(Get-ChildItem $pf -Directory -Filter 'VARA*' -ErrorAction SilentlyContinue) } }
+$express = @('C:\RMS Express', "$env:ProgramFiles\RMS Express", "${env:ProgramFiles(x86)}\RMS Express") | Where-Object { $_ -and (Test-Path "$_\RMS Express.exe") } | Select-Object -First 1
+$ardopSrc = "$InstallDir\data\ardop\_source"
+if ($ArdopFrom) {
+  if (-not (Test-Path "$ArdopFrom\ARDOP_Win.exe")) { throw "-ArdopFrom: no ARDOP_Win.exe in $ArdopFrom" }
+  New-Item -ItemType Directory -Force $ardopSrc | Out-Null
+  foreach ($f in @('ARDOP_Win.exe', 'ARDOP_Win TNC.chm', 'nsoftware.IPWorks.dll', 'nsoftware.IPWorks.System.dll', 'Microsoft.DirectX.dll', 'Microsoft.DirectX.DirectSound.dll')) {
+    if (Test-Path "$ArdopFrom\$f") { Copy-Item -Force "$ArdopFrom\$f" $ardopSrc }
+  }
+  Write-Host "  ARDOP_Win copied from $ArdopFrom"
+}
+$haveArdop = ($express -and (Test-Path "$express\ARDOP_Win.exe")) -or (Test-Path "$ardopSrc\ARDOP_Win.exe")
+Write-Host "  VARA:  $(if ($varaDirs) { 'found: ' + (($varaDirs | ForEach-Object { $_.Name }) -join ', ') } else { 'not on this PC' })"
+Write-Host "  ARDOP: $(if ($express -and (Test-Path "$express\ARDOP_Win.exe")) { "found with Winlink Express ($express): the station makes its own copy" } elseif ($haveArdop) { 'found (copied by -ArdopFrom): the station makes its own copy' } else { 'not on this PC (it comes with Winlink Express)' })"
+$want = $Modems
+$askedModems = Test-Path "$InstallDir\data\modems-asked.txt"
+if (-not $want -and -not $askedModems -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+  Write-Host '  Chat and files over the radio use a modem program. Which will this station use?'
+  Write-Host '    1  VARA  (VARA HF / VARA FM, by EA5HVK: fastest on FM; full speed needs its license key)'
+  Write-Host '    2  ARDOP (ARDOP HF / ARDOP FM, free, comes with Winlink Express; FM digipeaters)'
+  Write-Host '    3  Both: they listen together on one radio and take turns transmitting (recommended)'
+  Write-Host '    4  Neither now (add one later on the dashboard: a data radio > Set up the modem)'
+  $ans = (Read-Host '  Choose 1-4 [3]').Trim()
+  $want = @{ '1' = 'vara'; '2' = 'ardop'; '4' = 'none' }[$ans]; if (-not $want) { $want = 'both' }
+}
+if ($want) {
+  New-Item -ItemType Directory -Force "$InstallDir\data" | Out-Null
+  Set-Content -Path "$InstallDir\data\modems-asked.txt" -Value $want -Encoding ascii
+  $canAsk = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
+  if ($want -in @('vara', 'both')) {
+    if ($varaDirs) { Write-Host '  VARA: on the dashboard, a data radio > Set up the VARA modem (a second copy of VARA in its own folder for a second radio).' }
+    else {
+      Write-Host '  VARA is not installed. Get VARA HF and/or VARA FM from its author (EA5HVK): https://rosmodem.wordpress.com/'
+      Write-Host '  Install it, set its sound card and PTT in VARA, then on the dashboard: a data radio > Set up the VARA modem.'
+      if ($canAsk -and (Read-Host '  Open that page now? (y/N)') -match '^[yY]') { Start-Process 'https://rosmodem.wordpress.com/' }
+    }
+  }
+  if ($want -in @('ardop', 'both')) {
+    if ($haveArdop) { Write-Host '  ARDOP: on the dashboard, a data radio > Set up the ARDOP modem. The station starts its own copy; the sound card,'
+                      Write-Host '  PTT and levels are taken the first time from the ARDOP setup in Winlink Express, so set ARDOP up and test it there first.' }
+    else {
+      Write-Host '  ARDOP is not installed. It comes with Winlink Express: https://winlink.org/WinlinkExpress'
+      Write-Host '  Install Winlink Express, open an ARDOP session in it once (that sets its sound card and PTT), then on the'
+      Write-Host '  dashboard: a data radio > Set up the ARDOP modem. (Or run this installer again with -ArdopFrom <folder>.)'
+      if ($canAsk -and (Read-Host '  Open that page now? (y/N)') -match '^[yY]') { Start-Process 'https://winlink.org/WinlinkExpress' }
+    }
   }
 }
 

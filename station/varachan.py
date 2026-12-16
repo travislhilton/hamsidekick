@@ -82,9 +82,9 @@ def clean_via(v, kind: str = "fm", me: str = "", to: str = "") -> list[str]:
     if not words:
         return []
     if kind != "fm":
-        raise ValueError("digipeaters are VARA FM only")
+        raise ValueError("digipeaters are for FM modems only (VARA FM, ARDOP FM)")
     if len(words) > MAX_DIGIS:
-        raise ValueError(f"VARA FM goes through at most {MAX_DIGIS} digipeaters")
+        raise ValueError(f"a link goes through at most {MAX_DIGIS} digipeaters")
     for w in words:
         if not CALL_RE.match(w):
             raise ValueError(f"{w} is not a callsign")
@@ -1047,10 +1047,11 @@ class Channel:
         r, b = r or {}, s.get("bitrate") or {}
         sn = s.get("sn") if s.get("sn") is not None else r.get("sn")
         num = lambda x: f"{x:+.1f}".replace("+-", "-") if isinstance(x, (int, float)) else "?"
+        nm = getattr(self.m, "name", "VARA")
         parts = ([f"S/N {num(sn)} dB"] if sn is not None else []) \
-            + ([f"receiving {b['rx']} bit/s" + (f" (VARA level {b['rx_level']})" if b.get("rx_level") else "")] if b.get("rx") else []) \
-            + ([f"sending {b['tx']} bit/s" + (f" (VARA level {b['tx_level']})" if b.get("tx_level") else "")] if b.get("tx") else [])
-        kind = "VARA HF" if self.m.cfg().get("kind") == "hf" else "VARA FM"
+            + ([f"receiving {b['rx']} bit/s" + (f" ({nm} level {b['rx_level']})" if b.get("rx_level") else "")] if b.get("rx") else []) \
+            + ([f"sending {b['tx']} bit/s" + (f" ({nm} level {b['tx_level']})" if b.get("tx_level") else "")] if b.get("tx") else [])
+        kind = nm + (" HF" if self.m.cfg().get("kind") == "hf" else " FM")
         vals = {"sn": num(sn) if sn is not None else "?", "rx": str(b.get("rx") or "?"), "tx": str(b.get("tx") or "?"),
                 "report": (kind + " here: " + ", ".join(parts)) if parts else f"no {kind} figures yet"}
         return self.LINK_FILL.sub(lambda m: vals[m.group(1)], text)

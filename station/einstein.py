@@ -986,7 +986,22 @@ class Einstein:
         return getattr(a, "name", None) or "Einstein"
 
     def _modem(self, rid):
-        return self.st.vara.modem(rid)
+        """The radio's modem. A radio may have two that listen together (VARA and ARDOP, station/varalink.py): the one
+        with a link up now is the one a question came in on; else its VARA modem, else its ARDOP modem."""
+        link = self.st.vara
+        try:
+            from .varalink import ARDOP_SEP
+            mods = [m for k, m in list(link.modems.items()) if m.rid == rid]
+            for m in mods:
+                v = m.vara
+                if v and v.state().get("session") == "connected":
+                    return m
+            saved = link._load()["modems"]
+            if rid not in saved and rid + ARDOP_SEP in saved:
+                return link.modem(rid + ARDOP_SEP)
+        except Exception:  # noqa: BLE001
+            pass
+        return link.modem(rid)
 
     def of(self, rid: str) -> str:
         """The operator's call on this radio's modem (W9XYZ-7)."""

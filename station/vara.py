@@ -146,6 +146,9 @@ def clean_name(name: str) -> str:
 
 
 class Vara:
+    NAME = "VARA"                                   # the modem's name in what the operator reads (station/ardop.py: ARDOP)
+    EXPRESS_WHY = "Winlink Express is open and uses VARA"
+
     def __init__(self, data_dir, mycall: str, kind: str = "hf", host: str = "127.0.0.1", cmd_port: int = CMD_PORT,
                  data_port: int = DATA_PORT, tx_allowed=None, ptt=None, ptt_mode: str = "vara",
                  winlink_open=None, on_event=None, bw: int | None = None, max_file: int = MAX_FILE,
@@ -204,9 +207,9 @@ class Vara:
 
     def available(self) -> tuple[bool, str]:
         if self._winlink():
-            return False, "Winlink Express is open and uses VARA: close it first"
+            return False, self.EXPRESS_WHY + ": close it first"
         if self.st["link"] != "up":
-            return False, self.st["error"] or "VARA is not running (start VARA, then wait a few seconds)"
+            return False, self.st["error"] or f"{self.NAME} is not running (start {self.NAME}, then wait a few seconds)"
         return True, ""
 
     def start(self):
@@ -340,10 +343,10 @@ class Vara:
             if not p.is_file():
                 raise VaraRefused("no such file")
             if p.stat().st_size > self.max_file:
-                raise VaraRefused(f"a file is at most {self.max_file // 1024} KB over VARA")
+                raise VaraRefused(f"a file is at most {self.max_file // 1024} KB over {self.NAME}")
             data, name = p.read_bytes(), name or p.name
         if len(data) > self.max_file:
-            raise VaraRefused(f"a file is at most {self.max_file // 1024} KB over VARA")
+            raise VaraRefused(f"a file is at most {self.max_file // 1024} KB over {self.NAME}")
         name = clean_name(name or "file")
         self._need_session()
         if self.st["peer_proto"] != "HSK1":
@@ -554,7 +557,7 @@ class Vara:
             raise VaraRefused("encryption is not allowed on amateur radio (Part 97.113)")
         s = self.cmd_sock
         if s is None:
-            raise VaraRefused("VARA is not running")
+            raise VaraRefused(f"{self.NAME} is not running")
         with self.wlock:
             s.sendall((line + "\r").encode("ascii", "replace"))
         self._raw(">", line)
@@ -570,7 +573,7 @@ class Vara:
             raise VaraRefused((r[1] if not isinstance(r, bool) and len(r) > 1 else "") or "transmitting is not allowed")
         s = self.data_sock
         if s is None:
-            raise VaraRefused("VARA is not running")
+            raise VaraRefused(f"{self.NAME} is not running")
         with self.wlock:
             s.sendall(b)
         self.unid = True
@@ -635,7 +638,7 @@ class Vara:
             d = socket.create_connection((self.host, self.ports[1]), timeout=3)
         except OSError as e:
             with self.lock:
-                self.st["error"] = f"VARA is not running ({type(e).__name__})"
+                self.st["error"] = f"{self.NAME} is not running ({type(e).__name__})"
             return False
         c.settimeout(None)
         d.settimeout(None)
@@ -666,7 +669,7 @@ class Vara:
         with self.lock:
             self.st["link"] = "down"
         if self.st["session"] != "idle":
-            self._ended("VARA closed")
+            self._ended(f"{self.NAME} closed")
         if was == "up":
             self._emit("status", self.state())
 
@@ -674,7 +677,7 @@ class Vara:
         while not self.stop_ev.is_set():
             if self._winlink():
                 with self.lock:
-                    self.st["error"] = "Winlink Express is open and uses VARA"
+                    self.st["error"] = self.EXPRESS_WHY
                 self.stop_ev.wait(self.reconnect_s)
                 continue
             if not self._open():
@@ -692,7 +695,7 @@ class Vara:
                         except OSError:
                             chunk = b""
                         if not chunk:
-                            raise ConnectionError("VARA closed the connection")
+                            raise ConnectionError(f"{self.NAME} closed the connection")
                         (self._on_cmd_bytes if key.data == "cmd" else self._on_data)(chunk)
                     if time.monotonic() - last_wl > self.reconnect_s:      # Express opened while we were idle: let go
                         last_wl = time.monotonic()
@@ -738,6 +741,10 @@ class Vara:
 
     def _on_status(self, line: str):
         self._raw("<", line)
+        self._status(line)
+
+    def _status(self, line: str):
+        """One line from the modem's command port (station/ardop.py puts ARDOP's lines into these words first)."""
         w = line.split()
         k = w[0].upper()
         if k == "CONNECTED" and len(w) >= 3:
