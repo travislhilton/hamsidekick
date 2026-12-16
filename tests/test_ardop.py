@@ -111,6 +111,16 @@ class FakeTnc:
                 self.partner.data(b"IDF", f"ID:{self.mycall} []:".encode())
         elif k == "VERSION":
             self.push("VERSION ARDOP_WIN_1.9.2.608 BURSTCALL=1 DIGI=1")
+        elif k == "DRIVELEVEL":
+            if len(w) > 1:
+                self.drive = int(w[1])
+                self.push(f"DRIVELEVEL NOW {w[1]}")
+            else:
+                self.push(f"DRIVELEVEL {getattr(self, 'drive', 54)}")
+        elif k == "FMLEVELTEST":
+            self.push("FMLEVELTEST Test 1 of 4")
+            self.push("DRIVELEVEL AUTO 43")
+            self.push("FMLEVELTEST Your transmit level is good.")
 
     def _read_data(self, c):
         buf = b""
@@ -385,3 +395,45 @@ def test_the_installer_and_the_page_offer_both_modems():
     assert 'const ASEP="__ardop"' in page and "Set up the ARDOP modem" in page and "Set up the VARA modem" in page
     assert "data-vpm" in page and "suggest_ardop_ports" in page
     assert "GRIDSQUARE" not in (root / "station" / "ardop.py").read_text().replace("never sends GRIDSQUARE", "")
+
+
+def test_asking_whether_the_tnc_is_up_never_connects_to_it(tmp_path):
+    """ARDOP_Win ends itself when its host's connection closes: a connect-and-hang-up probe killed it at every start
+    (seen on a station 2026-12-16). The check binds; it never connects."""
+    a, b = socket.socket(), socket.socket()
+    a.bind(("127.0.0.1", 0))
+    port = a.getsockname()[1]
+    t = A.Tnc(tmp_path / "x", "fm", port)
+    try:
+        b.bind(("127.0.0.1", port + 1))
+    except OSError:
+        pytest.skip("the next port is taken on this machine")
+    a.listen(1); b.listen(1)
+    a.settimeout(0.3)
+    assert t.listening()
+    with pytest.raises(OSError):
+        a.accept()                                         # nobody connected
+    a.close(); b.close()
+    assert not t.listening()
+
+
+def test_drive_level_comes_from_the_copied_setup_and_the_level_test_sets_it(pair, tmp_path):
+    """Owner 2026-12-16: a working ARDOP setup is copied (only the ports change); the FM Level Test with the other
+    station then sets the drive level; a copy with nothing to copy starts at 50."""
+    A_, _ = pair
+    assert "DRIVELEVEL" in A_.fake.cmds                                  # none saved: asks the TNC for its own
+    assert wait(lambda: A_.v.state().get("drive") == 54)
+    A_.tx[0] = False
+    with pytest.raises(V.VaraRefused):
+        A_.v.level_test("K7ABC")                                         # it transmits: needs permission
+    A_.tx[0] = True
+    with pytest.raises(V.VaraRefused):
+        A_.v.level_test("not a call")
+    A_.v.level_test("k7abc")
+    assert "FMLEVELTEST K7ABC AUTO" in A_.fake.cmds
+    assert wait(lambda: A_.v.state().get("drive") == 43)
+    assert wait(lambda: any(e[0] == "drive" and e[1]["level"] == 43 for e in A_.events))
+    assert wait(lambda: "transmit level is good" in A_.v.state()["leveltest"][-1]["text"])
+    t = A.Tnc(tmp_path / "none-fm", "fm", 8525, sources=lambda: [])      # nothing to copy from
+    t.write_ini()
+    assert A.ini_read((tmp_path / "none-fm" / A.INI).read_text())["FM ARDOP_Win TNC"]["DriveLevel"] == "50"

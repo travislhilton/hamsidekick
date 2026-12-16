@@ -519,3 +519,20 @@ def test_einstein_answers_on_the_modem_the_question_came_in_on(tmp_path):
     assert e._modem(rid) is st.vara.modem(rid)
     FakeVara.made[-1].st.update(session="connected", peer="K7ABC")
     assert e._modem(rid) is st.vara.modem(aid)
+
+
+def test_ardop_drive_level_is_saved_and_a_level_test_keeps_what_it_set(tmp_path):
+    st, rid = _st(tmp_path, freq=145.05)
+    FakeVara.made.clear()
+    v = st.vara.settings({"radio": rid, "modem": "ardop", "kind": "fm", "enabled": True, "call": "W9XYZ-7"})
+    aid = v["modems"][0]["radio"]
+    assert v["modems"][0]["cfg"]["drive"] is None and FakeVara.made[-1].kw["drive"] is None   # the copied setup's own
+    with pytest.raises(ValueError, match="0 to 100"):
+        st.vara.settings({"radio": aid, "drive": 140})
+    assert st.vara.settings({"radio": aid, "drive": 50})["modems"][0]["cfg"]["drive"] == 50
+    assert FakeVara.made[-1].kw["drive"] == 50
+    n = len(FakeVara.made)
+    st.vara.modem(aid)._event("drive", {"level": 43})                   # ARDOP's FM level test set it
+    assert st.vara.modem_cfg(aid)["drive"] == 43 and len(FakeVara.made) == n   # saved, and the modem was not restarted
+    with pytest.raises(ValueError, match="ARDOP FM"):
+        st.vara.settings({"radio": rid, "kind": "fm", "enabled": True}) and st.vara.act("leveltest", {"radio": rid, "call": "K7ABC"})

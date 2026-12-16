@@ -35,7 +35,7 @@ from . import bandplan
 
 USES = ("chat", "shared", "winlink")
 MODEM = {"radio": None, "kind": "hf", "host": "127.0.0.1", "cmd_port": 8300, "data_port": 8301, "bw": None,
-         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None,
+         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None, "drive": None,
          "modem": "vara", "digi": False}
 # A radio can have TWO modems that listen together (owner 2026-12-16: "allow VARA and ARDOP to listen together on one
 # radio from the start"): its VARA modem is kept under the radio's own id, as before; its ARDOP modem (station/ardop.py)
@@ -384,7 +384,7 @@ class Modem:
                     if self.tnc is not None:
                         self.tnc.stop()
                     self.tnc = Tnc(folder, c["kind"], c["cmd_port"])
-            kw.update(fm_width=c["fm_width"], digi=bool(c.get("digi")), tnc=self.tnc,
+            kw.update(fm_width=c["fm_width"], digi=bool(c.get("digi")), tnc=self.tnc, drive=c.get("drive"),
                       winlink_open=(lambda: self.link._express_ardop(c["kind"])) if shared else (lambda: False))
         else:
             mk = self.link.factory
@@ -486,6 +486,12 @@ class Modem:
         return why
 
     def _event(self, name: str, data: dict):
+        if name == "drive" and self.ardop:                   # the level test set the drive level: keep it (no restart)
+            with self.link.lock:
+                d = self.link._load()
+                if self.mid in d["modems"]:
+                    d["modems"][self.mid]["drive"] = int(data["level"])
+                    self.link._save(d)
         try:
             self.chan.on_event(name, data)                   # the channel's roster and threads (varachan.py)
         except Exception:  # noqa: BLE001 - the channel never breaks the link
@@ -627,6 +633,10 @@ class Modem:
                 self._v().listen(bool(body.get("on")))
             elif what == "cq":
                 self._v().cq(body.get("via") or ())
+            elif what == "leveltest":                        # ARDOP FM's own level test with one station
+                if not self.ardop:
+                    raise ValueError("the level test is ARDOP FM's (VARA FM sets its level in VARA itself)")
+                self._v().level_test(str(body.get("call") or ""))
             elif what == "chat":
                 self._v().send_chat(str(body.get("text") or ""))
             elif what == "file":
@@ -886,6 +896,14 @@ class Link:
             if body["kind"] not in ("hf", "fm"):
                 raise ValueError("ARDOP HF or ARDOP FM" if ardop else "VARA HF or VARA FM")
             c["kind"] = body["kind"]
+        if "drive" in body and ardop:                        # ARDOP's sound level to the radio, 0-100 (0.5 dB a step)
+            try:
+                v = int(body["drive"])
+            except (TypeError, ValueError):
+                raise ValueError("the drive level is a number from 0 to 100") from None
+            if not 0 <= v <= 100:
+                raise ValueError("the drive level is a number from 0 to 100")
+            c["drive"] = v
         if "digi" in body:                                   # ARDOP FM: relay other stations' links while here
             c["digi"] = bool(body["digi"]) and ardop
         if "use" in body:

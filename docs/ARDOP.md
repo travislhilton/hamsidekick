@@ -35,14 +35,34 @@ FM) and is that copy's only host. The station therefore runs **its own copy**:
   minimized, and **digipeating off**. Winlink Express's settings are never changed.
 * **Its ports** are the modem's own (8525/8526 by default: clear of Winlink Express's).
 * **Started on the desktop, ended with the station.** ARDOP_Win opens its host ports only when started in the
-  desktop session (the station runs there). The station starts it as a child that Windows ends when the station
-  ends: a TNC with no host must not stay listening on the air.
+  desktop session (the station runs there). A copy started by a host **ends itself when that host's connection
+  closes** (seen on ARDOP_Win 1.9.2), and the station also starts it as a child that Windows ends with the station:
+  a TNC with no host never stays listening on the air. For the same reason the station asks "is it up yet?" without
+  connecting (a connect-and-hang-up probe ends the TNC).
+
+## Setting an ARDOP modem up
+
+1. **In Winlink Express first.** Open an ARDOP session there (ARDOP HF or ARDOP FM), and in ARDOP's window set the
+   sound card and PTT (Settings → Virtual TNC Setup, Radio Setup) until it works. This is the setup the station copies.
+2. **Add the modem.** On the data radio: **Modem setup…** → **ARDOP** → kind, ports → **Add this modem**. The station
+   copies that working setup into its own copy and changes only the ports (and clears the callsign, which it gives
+   itself). The drive level comes with it; a copy with nothing to copy starts at **50** (ARDOP's own default of 90
+   overdrives most FM radios).
+3. **Its own call** (W9XYZ-7) and **Chat & files**, or the same call as Winlink Express and **Shared** (below).
+4. **ARDOP FM: run a level test with the station you want to link with.** Modem setup → **Audio level** → its
+   callsign → **Level test** (the TNC's `FMLEVELTEST <call> AUTO`; the same test as Settings → FM Level Test in
+   ARDOP's window, which runs minimized on the taskbar). The other station needs ARDOP FM running and idle on the
+   frequency and answers by itself. Tones go both ways for about 25 s; ARDOP sets your drive level and the station
+   keeps it. Run it from the other station too, and again after changing a radio, a cable or the power. ARDOP's
+   window shows the full results and says whether Narrow or Wide suits the link.
+5. **ARDOP HF:** set **Drive level** (Audio level) so the radio gives full power with little or no ALC action.
 
 ## What the station tells the TNC
 
 On connecting: `INITIALIZE`, `LISTEN FALSE`, `PROTOCOLMODE ARQ`, `MYCALL <call>`, `MYAUX <the assistant's call>` when
-Einstein answers, `ARQBW <width>MAX` (HF: the width in Modem setup, 2400 by default; FM: 2400), on FM
-`FMBANDWIDTH NARROW|WIDE` and `DIGIPEATER NONE`, then `ARQTIMEOUT 120`, `CWID TRUE`, `CODEC TRUE`. After that:
+Einstein answers (`MYAUX NONE` otherwise), `ARQBW <width>MAX` (HF: the width in Modem setup, 2400 by default; FM: 2400), on FM
+`FMBANDWIDTH NARROW|WIDE` and `DIGIPEATER NONE`, `DRIVELEVEL <n>` when one is saved (else it asks
+the TNC for its own), then `ARQTIMEOUT 120`, `CWID TRUE`, `CODEC TRUE`. After that:
 
 | The operator's action | To the TNC |
 |---|---|
@@ -50,6 +70,7 @@ Einstein answers, `ARQBW <width>MAX` (HF: the width in Modem setup, 2400 by defa
 | A call on FM | `BURSTCALL <call> [VIA <digi1> [<digi2>]] 5` |
 | A call on HF | `ARQCALL <call> 5` (every ARDOP station answers it; the TNC offers Burst Mode once connected) |
 | An announcement, a keep-alive, **Who's here?** | `SENDID` |
+| Level test (FM), only when you press it | `FMLEVELTEST <call> AUTO` |
 | End a link / drop it | `DISCONNECT` / `ABORT` |
 
 It never sends `GRIDSQUARE`: an ID frame carries a grid square only when the TNC has one, and the station's
@@ -86,7 +107,7 @@ in the chat goes out when it is free.
 ## Not tried on the air yet
 
 As of 2026-12-16 the ARDOP modem is unit-tested against a fake TNC and its host commands were checked against a real
-ARDOP_Win 1.9.2 (`VERSION`, `STATE`, `LISTEN`, `ARQBW`, `FMBANDWIDTH`, `DIGIPEATER`, the replies' form). Not yet seen
+ARDOP_Win 1.9.2 (every setup command above is accepted, and the replies' form). Not yet seen
 between two real stations: a chat link, the `CONNECTED` / `TARGET` lines of an incoming call, how an ID frame heard is
 reported, a call through a digipeater, and the TNC's `SN` / `SPEED` reports (the station asks for them; the signal
 figures stay empty if this TNC does not give them).

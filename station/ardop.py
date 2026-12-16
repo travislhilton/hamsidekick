@@ -46,6 +46,8 @@ BESIDE = ("ARDOP_Win TNC.chm", "nsoftware.IPWorks.dll", "nsoftware.IPWorks.Syste
           "Microsoft.DirectX.dll", "Microsoft.DirectX.DirectSound.dll")
 PORTS = (8525, 8535, 8545, 8555, 8565, 8575)      # suggested command ports (data = + 1): clear of Express's 8515-8518
 HF_BW = (500, 1000, 2000, 2400)
+DRIVE = 50                         # the drive level of a copy that had no configured ARDOP to copy (owner 2026-12-16):
+                                   # ARDOP's own default of 90 overdrives most FM radios; the FM Level Test sets it
 REPEATS = 5                                        # connect requests before a call gives up (ARDOP's own default)
 ARQ_TIMEOUT_S = 120
 CHUNK = 4000                                       # bytes per frame to the TNC's data port
@@ -152,6 +154,7 @@ class Tnc:
         m.update({"TCPIP Port": str(self.port), "TCPIP Address": "127.0.0.1", "HostTCPIP": "True",
                   "HostSerial": "False", "HostBlueTooth": "False", "Callsign": "", "StartMinimized": "True"})
         m.setdefault("ARQBandwidth", "2400MAX")
+        m.setdefault("DriveLevel", str(DRIVE))              # a copy with no configured ARDOP to take it from
         m.setdefault("2400 Bandwidth Migration Complete", "True")
         if self.kind == "fm":
             mine.setdefault("FM", {})["Digipeating"] = "False"
@@ -161,11 +164,21 @@ class Tnc:
         tmp.replace(path)
 
     def listening(self) -> bool:
-        try:
-            socket.create_connection(("127.0.0.1", self.port), timeout=0.5).close()
-            return True
-        except OSError:
-            return False
+        """Has the TNC opened its two ports? Asked WITHOUT connecting: ARDOP_Win started by a host ends itself when
+        that host's connection closes, so a connect-and-hang-up probe killed it at every start (seen on a station
+        2026-12-16: "Closing" 10 ms after the probe, again and again). A port is taken when we cannot bind it."""
+        for port in (self.port, self.port + 1):
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                if os.name == "nt":
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                s.bind(("127.0.0.1", port))
+                return False                              # free: nothing listens there yet
+            except OSError:
+                pass
+            finally:
+                s.close()
+        return True
 
     def running(self) -> bool:
         p = self.proc
@@ -301,13 +314,15 @@ class Ardop(Vara):
     NAME = "ARDOP"
     EXPRESS_WHY = "Winlink Express has its own ARDOP session open on this radio"
 
-    def __init__(self, *a, bw=None, fm_width: str = "narrow", digi: bool = False, tnc: Tnc | None = None, **kw):
+    def __init__(self, *a, bw=None, fm_width: str = "narrow", digi: bool = False, tnc: Tnc | None = None,
+                 drive: int | None = None, **kw):
         if bw not in (None, "") and bw not in HF_BW:
             raise ValueError("ARDOP bandwidth is 500, 1000, 2000 or 2400 Hz")
         kw.setdefault("winlink_open", lambda: False)      # our own copy: Express's being open does not take it away
         super().__init__(*a, bw=None, **kw)
         self.abw = int(bw) if bw else 2400
         self.fm_width = "wide" if fm_width == "wide" else "narrow"
+        self.drive = None if drive is None else max(0, min(100, int(drive)))
         self.digi, self.tnc = bool(digi), tnc
         self._rx = bytearray()
         self._target = None
@@ -363,6 +378,24 @@ class Ardop(Vara):
         self._log({"kind": "call", "dir": "out", "peer": dest, "via": via})
         self._emit("status", self.state())
 
+    def level_test(self, dest: str):
+        """ARDOP FM's own level test with one other ARDOP FM station (idle, on the frequency; it answers by itself):
+        test tones both ways, about 25 s, and the TNC sets this station's drive level (AUTO). It transmits."""
+        dest = str(dest or "").strip().upper()
+        if not CALL_RE.match(dest):
+            raise VaraRefused("that is not a callsign")
+        if self.kind != "fm":
+            raise VaraRefused("the level test is for ARDOP FM (on HF set the drive level by the radio's ALC)")
+        self._need_link()
+        if self.st["session"] != "idle":
+            raise VaraRefused("a level test needs the modem idle: close the link first")
+        self._need_tx("operator")
+        with self.lock:
+            self.st["leveltest"] = [{"at": time.time(), "text": f"Level test with {dest} started"}]
+        self._cmd(f"FMLEVELTEST {dest} AUTO")
+        self._log({"kind": "leveltest", "dir": "out", "peer": dest})
+        self._emit("leveltest", {"peer": dest})
+
     def cq(self, via=(), call: str | None = None):
         """An announcement: ARDOP's ID frame, which carries the call the TNC has as MYCALL (the first of ours)."""
         call = str(call or self.calls[0]).upper()
@@ -392,9 +425,8 @@ class Ardop(Vara):
         """MYCALL is the first call; the rest (Einstein's own) are MYAUX: the TNC answers those too."""
         super()._cmd(f"MYCALL {calls[0]}")
         aux = [c for c in calls[1:] if c != calls[0]]
-        if aux or self._aux_set:
-            super()._cmd("MYAUX " + ",".join(aux or [calls[0]]))   # no way to say "none": the call itself is harmless
-            self._aux_set = bool(aux)
+        super()._cmd("MYAUX " + (",".join(aux) or "NONE"))   # always said: NONE clears one a past session left (real TNC, 12-16)
+        self._aux_set = bool(aux)
 
     def _apply_calls(self):
         with self.lock:
@@ -442,6 +474,12 @@ class Ardop(Vara):
         if self.kind == "fm":
             self._cmd(f"FMBANDWIDTH {self.fm_width.upper()}")
             self._cmd("DIGIPEATER NONE")
+        # The drive level: the one saved in Modem setup or set by a level test; else the TNC's own (copied from the
+        # ARDOP setup in Winlink Express the first time, or DRIVE), which it reports back.
+        self._cmd(f"DRIVELEVEL {self.drive}" if self.drive is not None else "DRIVELEVEL")
+        with self.lock:
+            self.st["drive"] = self.drive
+            self.st.setdefault("leveltest", [])
         for line in (f"ARQTIMEOUT {ARQ_TIMEOUT_S}", "CWID TRUE", "MONITOR TRUE", "SNREPORT TRUE", "SPEEDREPORT TRUE",
                      "CODEC TRUE", "VERSION"):
             self._cmd(line)
@@ -501,6 +539,24 @@ class Ardop(Vara):
         if len(w) > 2 and up[1] == "NOW":            # "LISTEN NOW TRUE": the answer to a setting
             with self.lock:
                 self.st["last_reply"] = "OK"
+            return
+        if k == "DRIVELEVEL" and len(w) >= 3 and up[1] == "AUTO" and w[2].isdigit():   # the level test set it
+            with self.lock:
+                self.drive = self.st["drive"] = max(0, min(100, int(w[2])))
+                self.st["leveltest"] = (self.st.get("leveltest") or [])[-19:] + [
+                    {"at": time.time(), "text": f"Drive level set to {self.drive} by the test"}]
+            self._emit("drive", {"level": self.drive})
+            return
+        if k == "DRIVELEVEL" and len(w) == 2 and w[1].isdigit():   # the answer to our question at the start
+            with self.lock:
+                self.st["drive"] = int(w[1])
+            self._emit("status", self.state())
+            return
+        if k == "FMLEVELTEST":                               # progress and results, in the TNC's own words
+            with self.lock:
+                self.st["leveltest"] = (self.st.get("leveltest") or [])[-19:] + [
+                    {"at": time.time(), "text": line[len(w[0]):].strip()}]
+            self._emit("leveltest", {})
             return
         if k == "CONNECTED" and len(w) >= 2:
             peer = up[1]

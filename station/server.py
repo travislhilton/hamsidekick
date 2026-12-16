@@ -467,7 +467,7 @@ def make_handler(station):
                       "/api/localplans/choose", "/api/adhoc", "/api/adhoc/import", "/api/adhoc/install", "/api/radio", "/api/nets/share/preview", "/api/nets/share/install", "/api/pack/build", "/api/pack/review", "/api/pack/install",
                       "/api/einstein/settings", "/api/einstein/notes", "/api/einstein/ownerkey",
                       "/api/remote/peers", "/api/remote/presence", "/api/remote/stop"} | {f"/api/vara/{w}" for w in ("settings", "connect", "disconnect", "abort",
-                      "listen", "cq", "chat", "file", "adhoc", "handoff", "takeback", "join", "leave",
+                      "listen", "cq", "leveltest", "chat", "file", "adhoc", "handoff", "takeback", "join", "leave",
                       "announce", "csend", "retry", "cancel", "closelink", "channel", "linktest", "open", "stoprx")}
             sched = re.fullmatch(r"/api/schedule(/[\w-]+(/(delete|skip|move|restore|radio|settle|keep|unheard|back|forget))?)?", u.path)   # schedule
             alert = re.fullmatch(r"/api/alerts/([\w@.%-]+)/(ready|snooze|skip|dismiss|unskip)", u.path)        # pre-net alert

@@ -23,6 +23,7 @@ keyboard, mouse or touch on the station's page within the last 3 minutes.
 | **Keep-alive announcements** on a VARA channel, and the answers to **Who's here?** | Local control | Remote control | Only the assistant's, only where 97.221(b) allows (§3) |
 | **Winlink Express** using the same VARA modem | Winlink Express is its own program; the station only gets out of its way | | |
 | **ARDOP chat and files** ([ARDOP.md](ARDOP.md)): the same rows as VARA, on the station's own copy of the ARDOP TNC | as VARA | as VARA | as VARA |
+| **ARDOP FM level test** (test tones and reports with one named station, about 25 s) | Local control, only when you press **Level test** and confirm | Remote control | **Never** |
 | **Relaying for other stations** (an ARDOP FM digipeater), only when you tick it | Local control: on only while this modem may answer calls for you | Remote control | **Never.** `DIGIPEATER NONE` goes with every `LISTEN FALSE` |
 
 Voice is never automatic: 97.109(d) allows automatic control only for stations "specifically designated elsewhere in

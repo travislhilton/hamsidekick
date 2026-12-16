@@ -2367,7 +2367,7 @@ function connect(){
     try{if($("bpDlg").open){BP.d=await api("/api/bandplan/area");renderBP()}await plansLoad();if(NV.tab==="plans"&&$("netsDlg").open)renderPlans()}catch(err){}});
   es.addEventListener("vara",e=>{const d=JSON.parse(e.data);
     if(d.modem&&VA.d){const i=VA.d.modems.findIndex(m=>m.radio===d.radio);if(i>=0)VA.d.modems[i]=Object.assign(d.modem,{transcript:VA.d.modems[i].transcript,inbox:VA.d.modems[i].inbox,channel:VA.d.modems[i].channel})}
-    const full=["chat","chat_sent","file_received","file_sent","file_failed","connected","disconnected","abort","cq_heard","listen_off","removed","channel","test_started","test_done","test_failed","test_received","file_sending","file_receiving","file_rejected","handshake","test_receiving","peer_working","einstein"].includes(d.event)||(d.event==="buffer"&&d.modem&&d.modem.state&&!d.modem.state.buffer);
+    const full=["chat","chat_sent","file_received","file_sent","file_failed","connected","disconnected","abort","cq_heard","listen_off","removed","channel","test_started","test_done","test_failed","test_received","file_sending","file_receiving","file_rejected","handshake","test_receiving","peer_working","einstein"].includes(d.event)||d.event==="leveltest"||d.event==="drive"||(d.event==="buffer"&&d.modem&&d.modem.state&&!d.modem.state.buffer);
     (full||!VA.d?varaLoad():Promise.resolve()).then(()=>{const m=vModem(d.radio);if(d.event==="listen_off"&&m&&m.last&&VA.rid===d.radio)VA.msg={bad:true,text:"Stopped listening: "+(m.last.why||"")};if($("varaDlg").open)renderVara();renderRadios()})});
   es.addEventListener("maps",e=>{MP=JSON.parse(e.data).maps||MP;if($("settings").open)renderMaps();mapBadge();if($("mapDlg").open)renderMapSide()});
   es.addEventListener("map",e=>{const d=JSON.parse(e.data).map||{};   // a map file arrived over the air (station/maps.py intake)
@@ -2973,7 +2973,17 @@ function renderVaraDlg(){
    ${heard}<details data-vkeep="dlog"${vKeep("dlog")}><summary>Log</summary><div class="vlog" id="vLog">${msgs||'<p class="muted small">Nothing yet.</p>'}</div></details>
    ${conn&&!m.channel?`<form id="vChat" class="row"><input id="vText" maxlength="4000" placeholder="Type, then Enter to send" autocomplete="off" style="flex:1"><button class="primary">Send</button><label class="small">File <input type="file" id="vFile"></label></form>`:""}</details>`;
   const ops=runs?okLine+`<p class="small">Stations on the channel, chat and files are <b>under ${esc(r.name)}</b> on the dashboard. <button class="small" data-vgopanel="${esc(VA.rid)}">Show me</button></p>`+sending+direct:"";
-  box.innerHTML=head+tabs+mtabs+status+turn+`<div class="row">${onoff}</div>`+msg+ops+inbox+setup
+  // ARDOP: the audio level. The first start copies Winlink Express's tested ARDOP setup; the drive level then comes
+  // from ARDOP FM's own level test with the station you want to reach (owner 2026-12-16).
+  const lt=(st.leveltest||[]),level=!vIsA(VA.rid)?"":`<details class="small" data-vkeep="alevel"${vKeep("alevel")||(lt.length?" open":"")}><summary><b>Audio level</b> <span class="muted">drive level ${st.drive!=null?esc(st.drive):"?"} of 100${c.kind==="fm"?" · level test with another station":""}</span></summary>
+    <ol class="small" style="margin:6px 0 6px 1.2em;padding:0"><li>Set ARDOP up and test it in <b>Winlink Express</b> first (sound card, PTT). This modem's copy took those settings the first time it started${st.drive!=null?`, with drive level <b>${esc(st.drive)}</b>`:""}; with nothing to copy it starts at 50.</li>
+    ${c.kind==="fm"?`<li>Run a <b>level test</b> with the station you want to link with. It needs ARDOP FM running and idle on this frequency; it answers by itself. Test tones go both ways for about 25 s and ARDOP sets your drive level.</li><li>Do it again from the other station, and again after changing a radio, a cable or the power.</li>`
+      :`<li>On HF set the drive level so the radio gives full power with little or no ALC action (ARDOP's window: Settings → Two tone test). It is often best well below 90.</li>`}</ol>
+    <div class="row nfrow"><label title="ARDOP's sound level to the radio: 0 to 100, half a dB a step. Too much distorts and slows or stops data.">Drive level <input data-vset="drive" type="number" min="0" max="100" value="${st.drive!=null?esc(st.drive):(c.drive!=null?esc(c.drive):"")}" style="width:5em"></label>
+    ${c.kind==="fm"?`<input id="vLvlCall" placeholder="CALLSIGN" aria-label="The station to test the level with" style="width:8em;text-transform:uppercase" autocapitalize="characters" spellcheck="false"><button data-vact="leveltest"${m.tx_ok&&st.session==="idle"?"":" disabled"} title="${m.tx_ok?"Transmits test tones to that station for about 25 s and sets your drive level":esc(m.tx_why||"")}">Level test</button>`:""}</div>
+    ${lt.length?`<div class="vlog" style="max-height:11em">${lt.map(x=>`<div>${esc(new Date(x.at*1000).toLocaleTimeString())} ${esc(x.text)}</div>`).join("")}</div>`:""}
+    <p class="muted" style="margin:4px 0 0">The full results (levels, tilt, Narrow or Wide advice) are in ARDOP's own window: it runs minimized on the taskbar; Settings → FM Level Test does the same test there.</p></details>`;
+  box.innerHTML=head+tabs+mtabs+status+turn+`<div class="row">${onoff}</div>`+msg+ops+level+inbox+setup
    +`<p class="small muted">Chat and files are sent in the clear (no encryption: Part 97). Nothing transmits while you are away from this PC: listening, keep-alives and waiting messages pause until you are back.</p>`;
   const lg=$("vLog");if(lg)lg.scrollTop=lg.scrollHeight;
   const sd=box.querySelector("[data-vsetupd]");if(sd)sd.ontoggle=()=>VA.setupOpen=sd.open&&c.enabled;
@@ -3068,7 +3078,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!t.closest)return;{co
   if(t.matches("[data-veincover]")){post("/api/einstein/settings",{radio:VA.rid,cover:t.checked}).then(()=>{VA.msg=null}).catch(err=>{VA.msg={bad:true,text:err.message}}).then(()=>varaLoad()).then(()=>renderVara());return}
   if(t.matches("[data-vtests]")){VA.tests=+t.value;t.blur();return}
   if(t.matches("[data-vevery]")){varaAct("channel",{every_min:+t.value});return}
-  if(t.dataset.vset){const k=t.dataset.vset;let v=t.value;if(k==="cmd_port"||k==="bw")v=v===""?null:Number(v);if(k==="digi")v=t.checked;varaSet({[k]:v});return}
+  if(t.dataset.vset){const k=t.dataset.vset;let v=t.value;if(k==="cmd_port"||k==="bw"||k==="drive")v=v===""?null:Number(v);if(k==="digi")v=t.checked;if(k==="drive"&&v===null)return;varaSet({[k]:v});return}
   if(t.dataset.vnew){const s=VA.setup[VA.rid]=VA.setup[VA.rid]||{};s[t.dataset.vnew]=t.dataset.vnew==="cmd_port"?Number(t.value):t.dataset.vnew==="bw"?(t.value===""?null:Number(t.value)):t.value;renderVara()}});
 document.addEventListener("click",async e=>{const t=e.target;if(!t.closest)return;
   if(t.closest("[data-vmycall]")){const vp=t.closest("[data-vpanel]");if(vp)await varaOpen(vp.dataset.vpanel);const d=$("varaBody").querySelector("[data-vsetupd]");if(d){d.open=true;VA.setupOpen=true;const s=d.querySelector('[data-vset="call"]');d.scrollIntoView({block:"center"});if(s)s.focus()}return}
@@ -3128,7 +3138,9 @@ document.addEventListener("click",async e=>{const t=e.target;if(!t.closest)retur
   const li=t.closest("[data-vlisten]");if(li){await varaAct("listen",{on:li.checked});return}
   const a=t.closest("[data-vact]");if(!a)return;const w=a.dataset.vact;
   if(w==="connect"){const call=($("vCall")||{}).value||"",via=(($("vVia")||{}).value||"").split(/[\s,]+/).filter(Boolean);if(!call.trim()){VA.msg={bad:true,text:"Type the callsign to call."};renderVara();return}await varaAct("connect",{call,via});return}
-  if(w==="cq"&&!confirm("Call CQ on VARA now? Your station transmits."))return;
+  if(w==="leveltest"){const call=(($("vLvlCall")||{}).value||"").trim();if(!call){VA.msg={bad:true,text:"Type the callsign of the station to test the level with."};renderVara();return}
+    if(!confirm("Run the ARDOP FM level test with "+call.toUpperCase()+" now? Your station transmits test tones for about 25 s."))return;await varaAct("leveltest",{call});return}
+  if(w==="cq"&&!confirm("Call CQ on "+vMN(VA.rid)+" now? Your station transmits."))return;
   if(w==="adhoc"&&!confirm("Send your reserved ad hoc channels to "+(((vModem(VA.rid)||{}).state||{}).peer||"the other station")+" over VARA now?"))return;
   await varaAct(w,{});
 });
