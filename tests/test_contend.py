@@ -36,7 +36,7 @@ def test_a_quiet_frequency_is_taken_at_once(turns):
     assert c.go("message", 100.0) and not c.pend
     c.air(True, 200.0)
     c.air(False, 210.0)
-    assert c.go("announce", 210.0 + long_s("fm"))        # clear for long again: no draw, no wait
+    assert c.go("message", 210.0 + long_s("fm"))         # clear for long again: no draw, no wait
 
 
 def test_after_it_clears_each_station_waits_its_own_slots(turns):
@@ -113,9 +113,23 @@ def test_a_station_whose_detector_keeps_saying_busy_is_not_starved(turns):
         c.air(True, t + 1.2); t += 2.7
     c.air(False, t); c.air(True, t + 0.5); t += 3.0      # (past the limit now)
     c.air(False, t)
-    assert not c.go("announce", t + BASE_S["fm"] - 0.1)  # still the gap
-    assert c.due(t) == pytest.approx(t + BASE_S["fm"])
-    assert c.go("announce", t + BASE_S["fm"])
+    q = contend.base_s("fm", "announce")
+    assert not c.go("announce", t + q - 0.1)             # still its gap
+    assert c.due(t) == pytest.approx(t + q)
+    assert c.go("announce", t + q)
+
+
+def test_a_keep_alive_waits_out_the_silence_of_an_idle_link(turns):
+    """On the air 2026-12-17: a link waiting for an answer was silent for half a minute, and another station's
+    keep-alive keyed up inside it. A message does not wait that long; a keep-alive does."""
+    c = Contention(kind=lambda: "ardop-fm", rng=Rng(slots=0))
+    c.air(False, 0.0)
+    c.air(True, 100.0)
+    assert not c.go("announce", 100.0) and not c.go("message", 100.0)
+    c.air(False, 110.0)                                  # the link's last burst; it stays up, silent
+    assert c.go("message", 110.0 + BASE_S["ardop-fm"])
+    assert not c.go("announce", 110.0 + 19.0)
+    assert c.go("announce", 110.0 + contend.QUIET_S["announce"]["fm"] + 4 * SLOT_S["ardop-fm"])
 
 
 def test_urgent_traffic_draws_from_fewer_slots_and_a_failed_call_from_more(turns):

@@ -127,6 +127,9 @@ does not send the moment the frequency clears (`station/contend.py`):
 - **Otherwise: a fixed gap, then a random number of slots.** The gap is longer than the pause between the bursts of
   a link in progress, so a third station does not start inside one. A slot is longer than the time the other
   stations need to notice that one has keyed up, so the station with the next number hears the first and holds.
+- **A keep-alive waits for 20 s of silence first** (40 s on HF), the time an idle link is kept open. A link that
+  is up with nothing to send is silent, and no other station can tell it is there: on the air a keep-alive keyed
+  up for 8.5 s inside a VARA FM link that was waiting for an answer. Messages and answers keep the short gap.
 - **The count pauses; it does not start again.** When someone else transmits first, the station keeps what is left
   of its count for the next clear moment, so the one that has waited longest tends to go next.
 - **Urgent traffic draws from fewer slots:** an operator's message 0 to 3, Einstein's call back 2 to 5, a keep-alive
@@ -164,7 +167,7 @@ squelch its detector also reports about 1.45 s of `BUSY` every few seconds with 
   did); each always holds for the other's transmitter and links;
 - a station whose detector says `BUSY` much of the time (seen: a radio with an open squelch, busy half the time,
   which waited 178 s for nine slots) is not left waiting: after 20 s for a message, 30 s for Einstein's call or an
-  answer, 60 s for a keep-alive, it goes at the next moment the frequency has been clear for the gap.
+  answer, 90 s for a keep-alive, it goes at the next moment the frequency has been clear for its gap.
 
 VARA HF and ARDOP HF use 2.5 s slots; those are estimates, not measured. A `BUSY` shorter than a quarter of a
 second (VARA reports a few milliseconds of it now and then) does not start the gap again.

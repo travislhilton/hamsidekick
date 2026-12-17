@@ -51,15 +51,24 @@ WINDOWS = {                            # slots drawn from lo..hi, by what is to 
     "answer": (0, 5),                  # our answer to "Who's here?", when its own slot found the frequency busy
     "announce": (4, 11),               # a keep-alive: the least urgent
 }
-MAX_WAIT_S = {"message": 20.0, "einstein": 30.0, "answer": 30.0, "announce": 60.0}
+# A link that is up but has nothing to send is silent, and nobody else can tell it is there (on the air 2026-12-17: a
+# keep-alive keyed up for 8.5 s inside a VARA FM link that was waiting for an answer). A keep-alive is never urgent,
+# so it needs the frequency quiet for as long as an idle link is kept (varachan.LINGER_S) before its slots count.
+QUIET_S = {"announce": {"fm": 20.0, "hf": 40.0}}
+MAX_WAIT_S = {"message": 20.0, "einstein": 30.0, "answer": 30.0, "announce": 90.0}
 MAX_SLOTS = 16
 RETRY_S = (20.0, 45.0)                 # a call that got no answer is tried again after a random time in this range
 EARLY = 0.10                           # a keep-alive goes up to this fraction of its interval early (never late)
 
 
-def long_s(kind: str) -> float:
+def base_s(kind: str, cls: str = "message") -> float:
+    """The gap after the frequency clears, before a slot of this kind of traffic counts."""
+    return max(BASE_S[kind], QUIET_S.get(cls, {}).get("hf" if kind.endswith("hf") else "fm", 0.0))
+
+
+def long_s(kind: str, cls: str = "message") -> float:
     """Clear this long: nobody can still be counting slots, so a transmission goes at once."""
-    return BASE_S[kind] + MAX_SLOTS * SLOT_S[kind]
+    return base_s(kind, cls) + MAX_SLOTS * SLOT_S[kind]
 
 
 class Contention:
@@ -86,8 +95,8 @@ class Contention:
             self.seen = True
             if busy:
                 if self.clear_at is not None:
-                    start = self.clear_at + BASE_S[self.kind()]
                     for p in self.pend.values():           # the count stops where it is
+                        start = self.clear_at + base_s(self.kind(), p["cls"])
                         p["left"] = max(0.0, p["left"] - max(0.0, now - max(start, p["since"])))
                         p["since"] = now
                     self.busy_at, self.was_clear_at = now, self.clear_at
@@ -126,11 +135,12 @@ class Contention:
                 return False
             p = self.pend.get(key)
             if p is None:
-                if now - self.clear_at >= long_s(k):
+                if now - self.clear_at >= long_s(k, cls):
                     return True                            # a quiet frequency: no wait
                 p = self._draw(cls, key, now)
-            start = max(self.clear_at + BASE_S[k], p["since"])
-            late = now - p["drawn"] >= MAX_WAIT_S[p["cls"]] and now - self.clear_at >= BASE_S[k]
+            base = base_s(k, p["cls"])
+            start = max(self.clear_at + base, p["since"])
+            late = now - p["drawn"] >= MAX_WAIT_S[p["cls"]] and now - self.clear_at >= base
             if late or now - start >= p["left"] - 1e-6:
                 self.pend.pop(key, None)
                 self.log = (self.log + [{"at": now, "key": key, "cls": cls, "slots": p["slots"],
@@ -151,9 +161,10 @@ class Contention:
         with self.lock:
             if self.clear_at is None or not self.pend:
                 return None
-            base = self.clear_at + BASE_S[self.kind()]
-            return min(min(max(base, p["since"]) + p["left"], max(base, p["drawn"] + MAX_WAIT_S[p["cls"]]))
-                       for p in self.pend.values())
+            def one(p):
+                base = self.clear_at + base_s(self.kind(), p["cls"])
+                return min(max(base, p["since"]) + p["left"], max(base, p["drawn"] + MAX_WAIT_S[p["cls"]]))
+            return min(one(p) for p in self.pend.values())
 
     def drop(self, key: str):
         with self.lock:
