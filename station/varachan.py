@@ -185,7 +185,9 @@ class Channel:
         self.link_via = None           # the path of the link that is up: [] direct, None not known
         self.ann_q: list[dict] = []    # announcement frames still to go, one per route: {via, call, until}
         self.ann_at = 0.0
-        self.cont = contend.Contention(lambda: ("ardop-" if self._ardop() else "") + self._kind())   # taking turns
+        # taking turns (contend.py): the timing goes by the detector in use, which is ARDOP's for a VARA modem with an
+        # ARDOP modem up beside it (varalink.air_busy)
+        self.cont = contend.Contention(lambda: ("" if self._noisy() else "ardop-") + self._kind())
         self.cont.noisy = self._noisy
         self.early = 1.0               # this keep-alive's interval, as a fraction (a little early, never late)
         self.poke = False              # the frequency just cleared: the fast timer looks at once

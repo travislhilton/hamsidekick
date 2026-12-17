@@ -41,7 +41,12 @@ import threading
 # A station whose only detector is VARA FM's (no ARDOP modem beside it) never sees a long silence on an open squelch:
 # there (Contention.noisy), past MAX_WAIT_S a waiting transmission goes at the next moment the frequency has been
 # clear for LATE_GAP_S. That station gives up the protection of the gap; one with ARDOP's detector never does.
-SLOT_S = {"fm": 1.5, "hf": 2.5, "ardop-fm": 1.3, "ardop-hf": 2.5}   # longer than key-up to "busy" at the others
+# One slot size for every station on a band, whatever its modem: stations count the same slots from the same moment
+# (the end of the last signal plus 11 s), or the slots separate nothing. On the air 2026-12-17 a VARA modem counting
+# 10 s + 1.5 s slots and an ARDOP modem counting 6 s + 1.3 s slots keyed up 0.5 s apart. 1.8 s = the worst chain
+# measured (command to keyed 0.63 s, keyed to BUSY elsewhere 0.44 s, the 0.1 s timer) plus the 0.4 s by which two
+# stations' detectors differ in letting go, and a margin.
+SLOT_S = {"fm": 1.8, "hf": 2.5, "ardop-fm": 1.8, "ardop-hf": 2.5}   # longer than key-up to "busy" at the others
 # The gap after the frequency clears, before a slot counts: longer than the longest silence inside a link, or a
 # third station starts in the middle of one. Measured 2026-12-17 from both ends' PTT lines: an ARDOP FM link is
 # never silent for more than 3.3 s (the TNC's own 5 s BUSY hold covers that), but a VARA FM link with nothing to
@@ -96,7 +101,7 @@ class Contention:
         """The frequency as this station hears it now: busy = someone is sending, we are, or a link is up here."""
         with self.lock:
             if not self.seen and not busy:                 # the first look: taken as clear for long (the modem
-                self.clear_at = now - long_s(self.kind())  # has been starting for longer than that)
+                self.clear_at = now - 2 * long_s(self.kind())  # has been starting for longer than that)
             self.seen = True
             if busy:
                 if self.clear_at is not None:

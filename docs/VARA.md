@@ -151,7 +151,7 @@ the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against on
 | | measured | so |
 |---|---|---|
 | the station's command to its transmitter keyed | 0.04 to 0.26 s on three PCs; up to 0.63 s on a small gateway PC running six modems | |
-| keyed to `BUSY` at the other stations | 0.23 to 0.44 s | a slot of **1.3 s** (worst case 1.07 s, the station's 0.1 s timer, and a margin) |
+| keyed to `BUSY` at the other stations | 0.23 to 0.44 s | a slot of **1.8 s** for every FM station (worst case 1.07 s, the station's 0.1 s timer, the 0.4 s by which two stations' detectors differ in letting go, and a margin) |
 | `BUSY` held after the signal ends | 5.0 to 5.4 s at every station | the gap counts from there: **6 s**, which makes 11 s of silence |
 | longest silence inside a link | 3.3 s (ARDOP FM), **10.0 s (VARA FM, idle)** | the gap |
 | an ID frame (announcement) on the air | 8.5 s | |
@@ -161,8 +161,10 @@ the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against on
 `BUSY` in 0.13 to 0.30 s and an ARDOP frame in about 0.6 s; `BUSY` held 1.0 to 1.8 s after a signal. On an open
 squelch its detector also reports about 1.45 s of `BUSY` every few seconds with nobody sending. So:
 
-- the VARA FM slot is **1.5 s** (worst ordinary case 1.0 s, the timer, a margin), and its gap is **10 s** after
-  its detector lets go;
+- **the slot is the same 1.8 s for VARA FM and ARDOP FM.** Stations must count the same slots from the same moment
+  (11 s after the last signal ended), whatever modem each runs: on the air a VARA modem counting 1.5 s slots and
+  an ARDOP modem counting 1.3 s slots keyed up 0.5 s apart. VARA's gap is **10 s** after its detector lets go
+  (about 1 s after a signal), ARDOP's 6 s after its own (5 s after a signal);
 - an announcement that is **decoded** counts as a transmission that just ended, whether or not `BUSY` was ever
   reported for it;
 - with VARA and ARDOP on one radio, the ARDOP modem's detector is the one that counts for both modems: it flags

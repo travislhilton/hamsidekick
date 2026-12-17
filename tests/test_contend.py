@@ -97,8 +97,25 @@ def test_ardop_fm_uses_its_measured_slot_and_short_gap(turns):
     c.air(True, 100.0)
     assert not c.go("message", 100.0)
     c.air(False, 110.0)
-    assert SLOT_S["ardop-fm"] == 1.3 and BASE_S["ardop-fm"] == 6.0 and BASE_S["fm"] == 10.0
-    assert not c.go("message", 118.5) and c.go("message", 118.6)
+    assert SLOT_S["ardop-fm"] == SLOT_S["fm"] == 1.8 and BASE_S["ardop-fm"] == 6.0 and BASE_S["fm"] == 10.0
+    assert not c.go("message", 119.5) and c.go("message", 119.6)
+
+
+def test_every_station_on_the_frequency_counts_the_same_slots(tmp_path, turns):
+    """On the air 2026-12-17: a VARA modem (10 s + 1.5 s slots) and an ARDOP modem (6 s + 1.3 s slots) keyed up
+    0.5 s apart. The slot is one size for a band, and each gap ends 11 s after the last signal."""
+    assert SLOT_S["fm"] == SLOT_S["ardop-fm"] and SLOT_S["hf"] == SLOT_S["ardop-hf"]
+    end = 100.0                                          # the last signal ends
+    ardop = Contention(kind=lambda: "ardop-fm", rng=Rng(slots=1))
+    vara = Contention(kind=lambda: "fm", rng=Rng(slots=2))
+    for c, hold in ((ardop, 5.2), (vara, 1.4)):          # each detector lets go in its own time
+        c.air(False, 0.0); c.air(True, 90.0); c.go("message", 95.0); c.air(False, end + hold)
+    ta, tv = ardop.due(end + 6), vara.due(end + 6)
+    assert tv - ta == pytest.approx(SLOT_S["fm"], abs=0.5)       # one slot apart, as drawn
+    st, m, v, clk = _chan(tmp_path)
+    assert m.chan.cont.kind() == "fm"                    # VARA alone: its own detector's timing
+    m.chan._noisy = lambda: False                        # an ARDOP modem up beside it: that detector's timing
+    assert m.chan.cont.kind() == "ardop-fm"
 
 
 def test_a_station_whose_detector_keeps_saying_busy_is_not_starved(turns):
