@@ -722,6 +722,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
   </div>
 </header>
 <nav id="today" class="today" aria-label="Nets today"></nav>
+<div id="attendBar" hidden style="margin:.4rem 0;padding:.45rem .7rem;border:1px solid #c80;border-radius:6px;background:#fff7e0;color:#422"></div>
 <div id="alerts" aria-live="polite"></div>
 <div id="pcNote" aria-live="polite"></div>
 <nav id="rtabs" role="tablist" aria-label="Radios"></nav>
@@ -4295,7 +4296,12 @@ async function openScan(rid,v){
 let AG=null;
 const agName=()=>((AG||{}).settings||{}).name||(AG||{}).default_name||"Einstein";
 const agMode=rid=>(((AG||{}).settings||{}).radios||{})[rid]||"off";
-async function loadAgent(){try{AG=await api("/api/agent");renderRadios()}catch(e){}}
+async function loadAgent(){try{AG=await api("/api/agent");renderRadios();renderAttend()}catch(e){}}
+// An attended test (station/sender.py attend): the operator is at the station but not at this screen. Always shown.
+function renderAttend(){const b=$("attendBar"),s=((AG||{}).send||{}).attended_s||0;if(!b)return;b.hidden=!s;
+  if(s)b.innerHTML=`🧪 <b>Attended test:</b> this station counts its control operator as present for ${Math.ceil(s/60)} more min without keyboard or mouse here (the operator is at the station, listening). It can transmit. <button type="button" class="small" id="attendEnd">End now</button>`;
+  const e=$("attendEnd");if(e)e.onclick=async()=>{try{const d=await post("/api/agent/attend",{minutes:0});if(AG)AG.send=d.send;renderAttend()}catch(err){alert(err.message)}}}
+setInterval(async()=>{try{const d=await api("/api/agent");if(AG)AG.send=d.send;else AG=d;renderAttend()}catch(e){}},30000);
 async function agPost(url,body){try{AG=await post(url,body);renderRadios();if($("settings").open)renderAgentSet()}catch(err){alert(err.message)}}
 const KINDL={check_in:"check-in",reply:"reply",acknowledge:"acknowledgement",stand_by:"stand by",say_again:"say again",working:"working on it",ready:"answer ready",answer:"the prepared answer",sign_off:"sign-off",none:"silent"};
 function draftHtml(d,alt){

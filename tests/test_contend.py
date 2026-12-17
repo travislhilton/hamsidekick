@@ -278,3 +278,23 @@ def test_an_answer_held_by_a_busy_frequency_takes_its_turn(tmp_path, turns):
     clk.t = m.chan.cont.due(clk()) + 0.01
     m.chan.tick()
     assert len([c for c in v.calls if c == ("cq",)]) == n + 1
+
+
+def test_an_attended_test_counts_the_operator_present_for_a_limited_time_and_only_from_the_station_pc(tmp_path):
+    """Owner 2026-12-17: "a testing override so that I don't have to be exactly in front of the stations ... I am
+    just a few feet away and am listening on a radio"."""
+    import inspect
+    from station import sender, server
+    t = [1000.0]
+    s = sender.Sender(type("St", (), {"data": tmp_path})(), None, clock=lambda: t[0])
+    assert not s.present()
+    assert s.attend(10)["attended_s"] == 600 and s.present()
+    t[0] += 601
+    assert not s.present() and s.view()["attended_s"] == 0          # it ends by itself
+    assert s.attend(999)["attended_s"] == sender.ATTEND_MAX_MIN * 60    # never longer than the limit
+    assert s.attend(0)["attended_s"] == 0 and not s.present()       # ended by hand
+    src = inspect.getsource(server)
+    i = src.index('u.path == "/api/agent/attend"')
+    assert "127.0.0.1" in src[i:i + 400] and "403" in src[i:i + 600]     # started only on the station PC
+    page = open("station/static/index.html", encoding="utf-8").read()
+    assert 'id="attendBar"' in page and "attendEnd" in page         # shown on the dashboard, with a way to end it

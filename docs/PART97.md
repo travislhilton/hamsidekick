@@ -15,6 +15,15 @@ Part 97 knows three kinds of control (97.3(a)(6), (31), (39); 97.109). The stati
 allow it, and decides by one question: **is the control operator at a dashboard right now?** "At a dashboard" means
 keyboard, mouse or touch on the station's page within the last 3 minutes.
 
+**An attended test** is the one exception, for a control operator who is at the station but not at its screen (in
+the room, listening to the frequency on a radio, able to reach the PC and stop it): for a time they set, at most 60
+minutes, the station counts them as present without keyboard or mouse. It can be started only on the station PC
+itself (`POST /api/agent/attend {"minutes": n}` from that PC; the station refuses the request from any other
+address), it ends by itself, every dashboard shows it in a bar with **End now**, and each start is written to the
+log. It is local control (97.109(b)): the operator is at the control point the whole time. It is not a way to run
+the station with nobody there, and the responsibility for being there is the operator's
+(`sender.attend`, `tests/test_contend.py`).
+
 | What goes on the air | You at this station's dashboard | You at another of your stations ("Control from here") | Nobody at a dashboard |
 |---|---|---|---|
 | **Voice**: Einstein's spoken check-ins and answers, the read-out, transmit tests | Local control (97.109(b)). Sent after a 3 s countdown you can stop | Remote control (97.109(c), 97.213) | **Never transmitted.** Draft only |

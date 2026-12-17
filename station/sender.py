@@ -36,6 +36,7 @@ COUNTDOWN_S = 3.0        # the operator's window to stop a transmission before i
 PRESENCE_S = 180.0       # keyboard / mouse on the dashboard within this long = the control operator is present
 LEAD_S = 0.35            # PTT on, then the voice: the transmitter's ramp and a repeater's receiver
 TAIL_S = 0.25            # after the voice, before letting go
+ATTEND_MAX_MIN = 60      # an attended test (attend()) ends by itself after at most this long
 MAX_SAY_S = 45.0         # longer than this is never sent in one transmission (the drafts are under ~30 s)
 
 
@@ -49,6 +50,7 @@ class Sender:
         self.out: dict[str, dict] = {}          # radio -> the transmission being prepared, counted down, or on air
         self.stops: dict[str, threading.Event] = {}
         self.last_presence = 0.0
+        self.attended_until = 0.0              # an attended test: present until then (attend())
         self.heard_at: dict[str, float] = {}   # radio -> when something was last heard on it (monotonic)
         self.log_path = station.data / "agent_sends.jsonl"
         self.level_override: dict[str, float] = {}
@@ -59,7 +61,28 @@ class Sender:
         return {"present": True}
 
     def present(self) -> bool:
-        return self.clock() - self.last_presence < PRESENCE_S
+        return self.clock() - self.last_presence < PRESENCE_S or self.clock() < self.attended_until
+
+    def attend(self, minutes) -> dict:
+        """An attended test (owner 2026-12-17: "I am just a few feet away and am listening on a radio"): the control
+        operator is at the station, monitoring the frequency and able to stop it, but not at this screen. For the
+        next `minutes` (at most ATTEND_MAX_MIN; 0 ends it) the station counts them as present without keyboard or
+        mouse on the dashboard. It can be started only on the station PC itself (the server refuses any other
+        address), ends by itself, is shown on every dashboard with a button that ends it, and is logged."""
+        try:
+            n = max(0.0, min(float(ATTEND_MAX_MIN), float(minutes)))
+        except (TypeError, ValueError):
+            raise ValueError("minutes: a number, at most %d" % ATTEND_MAX_MIN) from None
+        self.attended_until = self.clock() + n * 60 if n else 0.0
+        try:
+            with open(self.log_path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "attended_test_min": n}) + "\n")
+        except OSError:
+            pass
+        return self.view()
+
+    def attended_s(self) -> int:
+        return max(0, int(self.attended_until - self.clock()))
 
     def stop(self, rid: str | None = None, why: str = "stopped by the operator") -> dict:
         """Stop one radio's transmission (or every radio's): before key-up it is cancelled, on the air PTT drops."""
@@ -80,6 +103,7 @@ class Sender:
 
     def view(self) -> dict:
         return {"present": self.present(), "presence_s": PRESENCE_S, "countdown_s": COUNTDOWN_S,
+                "attended_s": self.attended_s(), "attend_max_min": ATTEND_MAX_MIN,
                 "out": {r: {k: v for k, v in o.items() if k != "audio"} for r, o in self.out.items()}}
 
     # ----- a draft that would speak -----

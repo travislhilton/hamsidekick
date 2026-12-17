@@ -466,7 +466,7 @@ def make_handler(station):
                       "/api/localplans/copies", "/api/localplans/ingest", "/api/localplans/source",
                       "/api/localplans/choose", "/api/adhoc", "/api/adhoc/import", "/api/adhoc/install", "/api/radio", "/api/nets/share/preview", "/api/nets/share/install", "/api/pack/build", "/api/pack/review", "/api/pack/install",
                       "/api/einstein/settings", "/api/einstein/notes", "/api/einstein/ownerkey",
-                      "/api/remote/peers", "/api/remote/presence", "/api/remote/stop"} | {f"/api/vara/{w}" for w in ("settings", "connect", "disconnect", "abort",
+                      "/api/remote/peers", "/api/remote/presence", "/api/remote/stop", "/api/agent/attend"} | {f"/api/vara/{w}" for w in ("settings", "connect", "disconnect", "abort",
                       "listen", "cq", "leveltest", "chat", "file", "adhoc", "handoff", "takeback", "join", "leave",
                       "announce", "csend", "retry", "cancel", "closelink", "channel", "linktest", "open", "stoprx")}
             sched = re.fullmatch(r"/api/schedule(/[\w-]+(/(delete|skip|move|restore|radio|settle|keep|unheard|back|forget))?)?", u.path)   # schedule
@@ -489,6 +489,11 @@ def make_handler(station):
                     self.close_connection = True
                     return self._json({"error": f"too large (at most {cap // 1024 ** 2 or 0.5} MB)"}, 413)
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if u.path == "/api/agent/attend":                # an attended test (sender.attend): started only on
+                    local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")   # the station PC
+                    if not local and float(body.get("minutes") or 0) > 0:
+                        return self._json({"error": "an attended test is started on the station PC itself"}, 403)
+                    return self._json({"send": station.agent.sender.attend(body.get("minutes") or 0)})
                 if agent:
                     if body.get("from") and agent.group(1) in ("presence", "stop"):   # another of the operator's stations
                         station.agent.sender.remote_from = (str(body["from"])[:12].upper(), time.monotonic())
