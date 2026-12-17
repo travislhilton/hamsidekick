@@ -318,9 +318,16 @@ class Modem:
             s = v.state() if v else {}
         except Exception:  # noqa: BLE001
             return False
-        if not v or s.get("busy") or s.get("ptt") or s.get("session") != "idle":
+        now = self.link.clock()
+        if not v or s.get("link") != "up":
+            self._heard_since_up = False
             return False
-        return self.link.clock() - self.air_at >= GATEWAY_CLEAR_S
+        if not getattr(self, "_heard_since_up", False):      # the modem just came up (on a gateway PC 2026-12-16 the
+            self._heard_since_up = True                      # first announcement went 8 s after the start): it has
+            self.air_at = now                                # listened for no time yet
+        if s.get("busy") or s.get("ptt") or s.get("session") != "idle":
+            return False
+        return now - self.air_at >= GATEWAY_CLEAR_S
 
     def operator_ok(self) -> tuple[bool, str]:
         ok, why = self.base_ok()

@@ -221,7 +221,8 @@ def test_on_a_gateway_frequency_only_einstein_uses_the_modem_and_announces_into_
     assert st.agent.sender.here and v.st["calls"] == ["W9XYZ-14"] and v.st["listening"]   # the operator is here: still
     assert m.tx_allowed("data:W9XYZ-14") == (True, "") and not m.covers()                 # Einstein's call only
     assert m.tx_allowed("data:W9XYZ-7")[0] is False and m.tx_allowed("operator")[0] is False
-    ok, why = m.tx_allowed("cq:W9XYZ-14")                       # the modem just came up: not known clear yet
+    clk.t += 600                                                # however long ago the modem was set up ...
+    ok, why = m.tx_allowed("cq:W9XYZ-14")                       # ... it has just come up: not known clear yet
     assert not ok and "clear for 15 s" in why
     m.chan.send("K7ABC", "hello")                               # the operator's message never starts a call here
     m.chan.tick()
