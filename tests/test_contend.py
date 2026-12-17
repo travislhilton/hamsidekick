@@ -63,8 +63,8 @@ def test_the_count_pauses_and_goes_on_from_where_it_was(turns):
     c.air(True, 110.0 + BASE_S["fm"] + 2 * SLOT_S["fm"])     # two of its three slots counted, then another station
     left = c.pend["message"]["left"]
     assert left == pytest.approx(SLOT_S["fm"])
-    c.air(False, 116.0)
-    t = 116.0 + BASE_S["fm"] + SLOT_S["fm"]
+    c.air(False, 140.0)
+    t = 140.0 + BASE_S["fm"] + SLOT_S["fm"]
     assert not c.go("message", t - 0.1) and c.go("message", t)
     assert c.log[-1]["slots"] == 3
 
@@ -97,13 +97,14 @@ def test_ardop_fm_uses_its_measured_slot_and_short_gap(turns):
     c.air(True, 100.0)
     assert not c.go("message", 100.0)
     c.air(False, 110.0)
-    assert SLOT_S["ardop-fm"] == 1.3 and BASE_S["ardop-fm"] == 0.5
-    assert not c.go("message", 113.0) and c.go("message", 113.1)
+    assert SLOT_S["ardop-fm"] == 1.3 and BASE_S["ardop-fm"] == 6.0 and BASE_S["fm"] == 10.0
+    assert not c.go("message", 118.5) and c.go("message", 118.6)
 
 
 def test_a_station_whose_detector_keeps_saying_busy_is_not_starved(turns):
     """Seen on the air: an open-squelch radio whose modem said BUSY half the time waited 178 s for nine slots."""
     c = Contention(rng=Rng(slots=11))
+    c.noisy = lambda: True                               # VARA's detector alone
     c.air(False, 0.0)
     c.air(True, 100.0)
     assert not c.go("announce", 100.0)
@@ -113,23 +114,25 @@ def test_a_station_whose_detector_keeps_saying_busy_is_not_starved(turns):
         c.air(True, t + 1.2); t += 2.7
     c.air(False, t); c.air(True, t + 0.5); t += 3.0      # (past the limit now)
     c.air(False, t)
-    q = contend.base_s("fm", "announce")
-    assert not c.go("announce", t + q - 0.1)             # still its gap
-    assert c.due(t) == pytest.approx(t + q)
-    assert c.go("announce", t + q)
+    assert not c.go("announce", t + contend.LATE_GAP_S - 0.1)
+    assert c.due(t) == pytest.approx(t + contend.LATE_GAP_S)
+    assert c.go("announce", t + contend.LATE_GAP_S)      # clear for a second is enough by now
 
 
-def test_a_keep_alive_waits_out_the_silence_of_an_idle_link(turns):
-    """On the air 2026-12-17: a link waiting for an answer was silent for half a minute, and another station's
-    keep-alive keyed up inside it. A message does not wait that long; a keep-alive does."""
-    c = Contention(kind=lambda: "ardop-fm", rng=Rng(slots=0))
-    c.air(False, 0.0)
-    c.air(True, 100.0)
-    assert not c.go("announce", 100.0) and not c.go("message", 100.0)
-    c.air(False, 110.0)                                  # the link's last burst; it stays up, silent
-    assert c.go("message", 110.0 + BASE_S["ardop-fm"])
-    assert not c.go("announce", 110.0 + 19.0)
-    assert c.go("announce", 110.0 + contend.QUIET_S["announce"]["fm"] + 4 * SLOT_S["ardop-fm"])
+def test_nothing_starts_inside_the_silence_of_an_idle_link(turns):
+    """On the air 2026-12-17: a VARA FM link with nothing to send is silent for 10.0 s at a time. A keep-alive, and
+    later a call, went out in such a silence; the second time two links ran on top of each other for 20 s."""
+    for kind, hold in (("fm", 1.5), ("ardop-fm", 5.3)):  # each detector lets go this long after the last burst
+        c = Contention(kind=lambda k=kind: k, rng=Rng(slots=0))
+        c.air(False, 0.0)
+        c.air(True, 100.0)
+        assert not c.go("message", 100.0) and not c.go("announce", 100.0)
+        c.air(False, 110.0 + hold)                       # the link's last burst ended at 110; it stays up, silent
+        assert not c.go("message", 110.0 + 10.0)         # its next burst comes 10 s after the last
+        c.air(True, 120.2)
+        c.air(False, 121.0 + hold)
+        assert not c.go("message", 131.0)
+        assert c.go("message", 121.0 + hold + BASE_S[kind])      # it really ended: a message goes after the gap
 
 
 def test_urgent_traffic_draws_from_fewer_slots_and_a_failed_call_from_more(turns):

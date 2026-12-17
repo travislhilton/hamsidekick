@@ -202,19 +202,22 @@ class Modem:
         seconds on an open squelch with nobody sending (an ARDOP modem that paused for it waited 13 s, once 68 s,
         for a turn of a few slots), while ARDOP's detector flagged every ARDOP frame and VARA call burst within
         half a second."""
-        for m in [self, *self.siblings()]:
-            v = m.vara
-            if not v:
-                continue
+        ms, states = [self, *self.siblings()], {}
+        for m in ms:
             try:
-                s = v.state()
+                s = m.vara.state() if m.vara else None
             except Exception:  # noqa: BLE001
-                continue
-            if s.get("link") != "up":
-                continue
+                s = None
+            if s and s.get("link") == "up":
+                states[m] = s
+        # with an ARDOP modem up on the radio, its detector is the one that counts for both modems: it flags VARA
+        # and ARDOP signals alike within half a second and has no false alarms, and the gap contend.py waits for
+        # (10 s of silence) would never come on VARA FM's own BUSY
+        ardop_up = any(getattr(m, "ardop", False) for m in states)
+        for m, s in states.items():
             if s.get("ptt") or s.get("session") != "idle":
                 return True
-            if s.get("busy") and (m is self or getattr(m, "ardop", False)):
+            if s.get("busy") and (getattr(m, "ardop", False) or (m is self and not ardop_up)):
                 return True
         return False
 

@@ -124,12 +124,14 @@ does not send the moment the frequency clears (`station/contend.py`):
 
 - **A quiet frequency costs nothing.** When the frequency has been clear for longer than the longest wait any
   station could have drawn, a message or keep-alive goes at once.
-- **Otherwise: a fixed gap, then a random number of slots.** The gap is longer than the pause between the bursts of
-  a link in progress, so a third station does not start inside one. A slot is longer than the time the other
-  stations need to notice that one has keyed up, so the station with the next number hears the first and holds.
-- **A keep-alive waits for 20 s of silence first** (40 s on HF), the time an idle link is kept open. A link that
-  is up with nothing to send is silent, and no other station can tell it is there: on the air a keep-alive keyed
-  up for 8.5 s inside a VARA FM link that was waiting for an answer. Messages and answers keep the short gap.
+- **Otherwise: a gap, then a random number of slots.** The gap is longer than the longest silence inside a link
+  in progress, so a third station does not start in the middle of one: **10 s of silence**, because a VARA FM link
+  with nothing to send is silent for 10.0 s at a time between its own keep-alive bursts (measured; an ARDOP FM
+  link is never silent for more than 3.3 s). On the air, before the gap was this long, a keep-alive and then a
+  call went out in such a silence; the second time two links ran on top of each other for 20 s. A station cannot
+  tell which modem the others use, so every station on the frequency waits it out. A slot is longer than the
+  time the other stations need to notice that one has keyed up, so the station with the next number hears the
+  first and holds.
 - **The count pauses; it does not start again.** When someone else transmits first, the station keeps what is left
   of its count for the next clear moment, so the one that has waited longest tends to go next.
 - **Urgent traffic draws from fewer slots:** an operator's message 0 to 3, Einstein's call back 2 to 5, a keep-alive
@@ -150,7 +152,8 @@ the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against on
 |---|---|---|
 | the station's command to its transmitter keyed | 0.04 to 0.26 s on three PCs; up to 0.63 s on a small gateway PC running six modems | |
 | keyed to `BUSY` at the other stations | 0.23 to 0.44 s | a slot of **1.3 s** (worst case 1.07 s, the station's 0.1 s timer, and a margin) |
-| `BUSY` held after the signal ends | 5.0 to 5.4 s at every station | a fixed gap of only **0.5 s**: the modem's own hold already outlasts the pauses inside a link |
+| `BUSY` held after the signal ends | 5.0 to 5.4 s at every station | the gap counts from there: **6 s**, which makes 11 s of silence |
+| longest silence inside a link | 3.3 s (ARDOP FM), **10.0 s (VARA FM, idle)** | the gap |
 | an ID frame (announcement) on the air | 8.5 s | |
 
 **VARA FM**, measured the same day between two stations: the command to the transmitter keyed 0.07 to 0.37 s
@@ -158,16 +161,16 @@ the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against on
 `BUSY` in 0.13 to 0.30 s and an ARDOP frame in about 0.6 s; `BUSY` held 1.0 to 1.8 s after a signal. On an open
 squelch its detector also reports about 1.45 s of `BUSY` every few seconds with nobody sending. So:
 
-- the VARA FM slot is **1.5 s** (worst ordinary case 1.0 s, the timer, a margin) and the gap **1.0 s** (each false
-  `BUSY` costs the gap again; a longer gap starved a station on a noisy radio);
+- the VARA FM slot is **1.5 s** (worst ordinary case 1.0 s, the timer, a margin), and its gap is **10 s** after
+  its detector lets go;
 - an announcement that is **decoded** counts as a transmission that just ended, whether or not `BUSY` was ever
   reported for it;
-- with VARA and ARDOP on one radio, the VARA modem holds for what the ARDOP modem's detector hears, but the ARDOP
-  modem does not hold for the VARA modem's `BUSY` (it waited 13 s, once 68 s, for a turn of a few slots when it
-  did); each always holds for the other's transmitter and links;
-- a station whose detector says `BUSY` much of the time (seen: a radio with an open squelch, busy half the time,
-  which waited 178 s for nine slots) is not left waiting: after 20 s for a message, 30 s for Einstein's call or an
-  answer, 90 s for a keep-alive, it goes at the next moment the frequency has been clear for its gap.
+- with VARA and ARDOP on one radio, the ARDOP modem's detector is the one that counts for both modems: it flags
+  VARA and ARDOP signals alike within half a second and gives no false alarms. Each modem always holds for the
+  other's transmitter and links;
+- a station with **only** VARA FM never hears 10 s of silence on an open squelch, so after 30 s for a message, 40 s
+  for Einstein's call or an answer, 90 s for a keep-alive, it goes at the next moment its detector has been clear
+  for a second. That station gives up the protection of the gap; run an ARDOP modem beside VARA FM to keep it.
 
 VARA HF and ARDOP HF use 2.5 s slots; those are estimates, not measured. A `BUSY` shorter than a quarter of a
 second (VARA reports a few milliseconds of it now and then) does not start the gap again.

@@ -186,6 +186,7 @@ class Channel:
         self.ann_q: list[dict] = []    # announcement frames still to go, one per route: {via, call, until}
         self.ann_at = 0.0
         self.cont = contend.Contention(lambda: ("ardop-" if self._ardop() else "") + self._kind())   # taking turns
+        self.cont.noisy = self._noisy
         self.early = 1.0               # this keep-alive's interval, as a fraction (a little early, never late)
         self.poke = False              # the frequency just cleared: the fast timer looks at once
         self.fast_at = 0.0
@@ -224,6 +225,16 @@ class Channel:
                 v._raw("#", f"TURN {e['key']} slots={e['slots']} waited={e['waited']}")
         except Exception:  # noqa: BLE001
             pass
+
+    def _noisy(self) -> bool:
+        """Only VARA's own detector to go by (no ARDOP modem up on this radio): it gives false alarms."""
+        if self._ardop():
+            return False
+        try:
+            return not any(getattr(m, "ardop", False) and m.vara and m.vara.state().get("link") == "up"
+                           for m in self.m.siblings())
+        except Exception:  # noqa: BLE001
+            return True
 
     def fast_due(self) -> bool:
         """The link's fast timer asks this several times a second: is a slot count up, or did the frequency just
