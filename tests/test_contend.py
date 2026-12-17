@@ -225,9 +225,7 @@ def test_an_answer_held_by_a_busy_frequency_takes_its_turn(tmp_path, turns):
     v.st.update(busy=True)
     m._event("busy", {"on": True})
     clk.t = m.chan.answer["due"] + 1
-    m.chan.tick()                                        # its slot, and someone is sending
-    assert len([c for c in v.calls if c == ("cq",)]) == n and m.chan.answer["held"]
-    clk.t += 8
+    clk.t += 8                                           # (no look fell while it was busy: the second case seen)
     v.st.update(busy=False)
     m._event("busy", {"on": False})
     assert m.chan.fast_due()

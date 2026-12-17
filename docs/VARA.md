@@ -130,7 +130,7 @@ does not send the moment the frequency clears (`station/contend.py`):
 - **The count pauses; it does not start again.** When someone else transmits first, the station keeps what is left
   of its count for the next clear moment, so the one that has waited longest tends to go next.
 - **Urgent traffic draws from fewer slots:** an operator's message 0 to 3, Einstein's call back 2 to 5, a keep-alive
-  4 to 11. An answer to "Who's here?" whose own slot found the frequency busy draws 0 to 5.
+  4 to 11. An answer to "Who's here?" draws 0 to 5 more when its own slot comes.
 - **A call that got no answer** is tried again after a random 20 to 45 s (it was a fixed 30 s, so two stations
   whose calls collided would collide again), and its next turn is drawn from twice as many slots, up to 16.
 - **Keep-alives** go up to a tenth of their interval early, never late, so stations started together drift apart.

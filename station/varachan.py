@@ -658,11 +658,13 @@ class Channel:
             return False
         gw = getattr(self.m, "gateway", None)
         if s.get("session") != "idle" or s.get("busy") or (gw and gw() and not self.m.clear_ok()):
-            a["held"] = True                                 # someone is sending (beside a gateway: or sent in the last
-            return False                                     # 15 s)
-        # An answer that was held goes by turns like everything else (contend.py): on the air 2026-12-17 one went
-        # out 0.18 s after the frequency cleared, where every station holding an answer would have sent together.
-        if a.get("held") and not self._go("answer", now, "answer", v):
+            self.cont.go("answer", now, "answer")            # someone is sending (beside a gateway: or sent in the
+            return False                                     # last 15 s): its turn is drawn now, for when it clears
+        # An answer goes by turns like everything else (contend.py), whether or not a look happened to fall while
+        # the frequency was busy: on the air 2026-12-17 two answers each went out under 0.2 s after another
+        # station's transmission cleared, where every station holding an answer would have sent together. (An ID
+        # frame is longer than an answer slot, so answers meet each other's transmissions as a rule.)
+        if not self._go("answer", now, "answer", v):
             return False
         sent = False
         if ok and d["on"]:
