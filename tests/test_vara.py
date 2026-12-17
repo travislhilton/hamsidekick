@@ -641,3 +641,26 @@ def test_the_stations_we_hear_go_once_with_the_first_call_of_a_link(pair):
 def test_a_here_line_is_capped_and_empty_says_nothing():
     assert V.here_line([]) is None
     assert V.here_line([{"call": "K7ABC", "age_s": 1, "sn": None}] * 12).count("K7ABC") == V.HERE_MAX
+
+
+def test_a_relayed_call_says_via_in_capitals_and_a_refused_call_ends(tmp_path):
+    """On the air 2026-12-17: VARA FM answered WRONG to `CONNECT <me> <them> via <digi>` and no DISCONNECTED followed,
+    so the modem sat on "calling" until the five-minute timeout."""
+    f = FakeVara()
+    S = Station(tmp_path, "W9XYZ", f, kind="fm")
+    S.v.start()
+    try:
+        assert wait(lambda: S.v.state()["link"] == "up")
+        S.v.connect("K7ABC", via=["n0call-4"])
+        assert wait(lambda: any(c.startswith("CONNECT ") for c in f.cmds))
+        assert [c for c in f.cmds if c.startswith("CONNECT ")] == ["CONNECT W9XYZ K7ABC VIA N0CALL-4"]
+        assert S.v.state()["session"] == "connecting"
+        f.push("WRONG")
+        assert wait(lambda: S.v.state()["session"] == "idle")
+        assert S.got("disconnected")[-1]["why"].endswith("refused the call")
+        f.push("WRONG")                                      # a WRONG to some other command later ends nothing
+        time.sleep(0.2)
+        assert len(S.got("disconnected")) == 1
+    finally:
+        S.v.stop()
+        f.close()

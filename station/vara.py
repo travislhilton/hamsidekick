@@ -258,7 +258,8 @@ class Vara:
         self._cmd("CHAT ON")                             # keyboard timing (and listening, for the answer)
         with self.lock:
             self.st["session"], self.st["peer"], self.st["via"] = "connecting", dest, via
-        self._cmd(f"CONNECT {self.mycall} {dest}" + (" via " + " ".join(via) if via else ""))
+        self._cmd(f"CONNECT {self.mycall} {dest}" + (" VIA " + " ".join(via) if via else ""))   # capitals: VARA FM answered
+        #                                              WRONG to a lower-case "via" (on the air 2026-12-17)
         self._log({"kind": "call", "dir": "out", "peer": dest, "via": via})
         self._emit("status", self.state())
 
@@ -872,7 +873,12 @@ class Vara:
             with self.lock:
                 self.st["last_reply"] = k
             if k == "WRONG":
-                self._emit("wrong", {"command": self.st["last_cmd"]})
+                with self.lock:
+                    cmd = self.st["last_cmd"] or ""
+                    call = cmd.upper().startswith("CONNECT ") and self.st["session"] == "connecting"
+                self._emit("wrong", {"command": cmd})
+                if call:                                 # the modem refused the call: nothing went on the air, and
+                    self._ended(f"{self.NAME} refused the call")   # no DISCONNECTED follows (it sat "calling" 5 min)
         else:
             self._emit("vara", {"line": line})
 

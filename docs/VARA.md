@@ -12,7 +12,7 @@ VarAC's (whose protocol is unpublished) and makes no claim to work with it.
 The station drives VARA over its TCP interface: the command port (8300 by default; ASCII lines ending in CR) and the
 data port (8301; the connected session's bytes). On start it sends `MYCALL <call>`, `LISTEN OFF`, `COMPRESSION TEXT`
 and, on VARA HF, `P2P SESSION` and `CWID ON`. Listening for calls is `CHAT ON` (VARA's keyboard-chat timing, which
-includes `LISTEN ON`); `CONNECT <me> <them>` (VARA FM: `... via <digi> <digi>`), `DISCONNECT`, `ABORT` and
+includes `LISTEN ON`); `CONNECT <me> <them>` (VARA FM: `... VIA <digi> <digi>`), `DISCONNECT`, `ABORT` and
 `CQFRAME <me> <bw>` (VARA FM: `CQFRAME <me> [digis]`) do what they say. It never sends an `ENCRYPT` command: amateur
 radio messages may not be obscured (FCC Part 97.113).
 
@@ -39,7 +39,7 @@ The bytes may arrive in any size of piece: a receiver buffers until a header lin
 | `TESTEND <seq>\n` | The end of a link test. |
 | `TESTED <seq> <bytes> <ms>\n` | The receiver's answer to TESTEND: the bytes it counted (headers included) and the milliseconds from the first TEST frame. |
 
-**Digipeaters (VARA FM).** `CONNECT <me> <them> via <digi1> [<digi2>]` and `CQFRAME <me> <digi1> [<digi2>]` relay
+**Digipeaters (VARA FM).** `CONNECT <me> <them> VIA <digi1> [<digi2>]` (in capitals: VARA FM answers `WRONG` to a lower-case `via`) and `CQFRAME <me> <digi1> [<digi2>]` relay
 a link or an announcement through at most two VARA FM digipeaters (a VARA FM whose Digipeater call is set in its
 own VARA Setup). A CQ frame heard through digipeaters is reported with them after the call; the station keeps that
 path, reversed, as the way back. HSK1 itself is unchanged over a relayed link.
