@@ -35,7 +35,7 @@ from . import bandplan
 
 USES = ("chat", "shared", "winlink")
 MODEM = {"radio": None, "kind": "hf", "host": "127.0.0.1", "cmd_port": 8300, "data_port": 8301, "bw": None,
-         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None, "drive": None,
+         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None, "drive": None, "answer_only": False,
          "modem": "vara", "digi": False}
 # A radio can have TWO modems that listen together (owner 2026-12-16: "allow VARA and ARDOP to listen together on one
 # radio from the start"): its VARA modem is kept under the radio's own id, as before; its ARDOP modem (station/ardop.py)
@@ -219,6 +219,9 @@ class Modem:
         only, automatic control as a data station (97.221; station/einstein.py). purpose: None / "operator", "listen",
         "ptt", "cq:<call>", "data:<our call on the link>"."""
         if purpose in (None, "operator") or str(purpose).startswith("cq:"):
+            if self.cfg().get("answer_only"):            # beside a gateway on the same frequency (owner 2026-12-16):
+                return False, ("this modem only answers calls (Answer only, in Modem setup): it starts no call "
+                               "and sends no announcement")   # ... what a caller's link carries still goes out
             v = self.vara                                # starting something (a call, an announcement), not a link
             try:                                         # already ours: wait for the radio's other modem
                 idle = not v or v.state().get("session") == "idle"
@@ -570,8 +573,9 @@ class Modem:
             return {"key": "connected", "text": f"Connected to {s.get('peer')}"}
         if s.get("session") == "connecting":
             return {"key": "connecting", "text": f"Calling {s.get('peer')}…"}
+        ao = " (answer only: it never calls or announces)" if c.get("answer_only") else ""
         return {"key": "listening" if s.get("listening") else "ready",
-                "text": "Listening for calls" if s.get("listening") else "Ready (not listening)"}
+                "text": ("Listening for calls" if s.get("listening") else "Ready (not listening)") + ao}
 
     def transcript(self, n: int = 200) -> list[dict]:
         out = []
@@ -904,6 +908,8 @@ class Link:
             if not 0 <= v <= 100:
                 raise ValueError("the drive level is a number from 0 to 100")
             c["drive"] = v
+        if "answer_only" in body:                            # never starts a call or an announcement
+            c["answer_only"] = bool(body["answer_only"])
         if "digi" in body:                                   # ARDOP FM: relay other stations' links while here
             c["digi"] = bool(body["digi"]) and ardop
         if "use" in body:

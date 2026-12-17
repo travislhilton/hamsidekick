@@ -104,6 +104,17 @@ listen under **the same call** would both answer a call to it, at once. So:
 Either way, with one radio the two take turns on the air: a Winlink session makes the frequency busy and what waits
 in the chat goes out when it is free.
 
+## Answer only: a frequency shared with a gateway
+
+**Answer only** (Modem setup, VARA and ARDOP modems alike) is for a radio whose frequency something else also uses,
+such as a Winlink gateway (RMS Packet) on the same radio and PC. The modem answers calls to its call (yours, and
+Einstein's when it is on) and everything inside such a link goes out as usual: chat, files, Einstein's answers. It
+never transmits by itself: no announcements, no keep-alives, no outgoing calls, no level test. A message written for
+a station waits until that station calls. Other stations do not see this one on their channel list; they call it by
+callsign. The gateway's own modems are its own program's: the station cannot see their sessions, which is why it
+starts nothing there. Code: `varalink.Modem.tx_allowed`;
+`tests/test_varalink.py::test_an_answer_only_modem_starts_nothing_and_still_answers`.
+
 ## Not tried on the air yet
 
 As of 2026-12-16 the ARDOP modem is unit-tested against a fake TNC and its host commands were checked against a real

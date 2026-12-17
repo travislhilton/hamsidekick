@@ -536,3 +536,24 @@ def test_ardop_drive_level_is_saved_and_a_level_test_keeps_what_it_set(tmp_path)
     assert st.vara.modem_cfg(aid)["drive"] == 43 and len(FakeVara.made) == n   # saved, and the modem was not restarted
     with pytest.raises(ValueError, match="ARDOP FM"):
         st.vara.settings({"radio": rid, "kind": "fm", "enabled": True}) and st.vara.act("leveltest", {"radio": rid, "call": "K7ABC"})
+
+
+def test_an_answer_only_modem_starts_nothing_and_still_answers(tmp_path):
+    """Owner 2026-12-16: radio chat with Einstein on a frequency a Winlink gateway uses on the same radio. The modem
+    answers calls and what a caller's link carries goes out; it never starts a call or an announcement."""
+    st, rid = _st(tmp_path, freq=145.05)
+    v = st.vara.settings({"radio": rid, "modem": "ardop", "kind": "fm", "enabled": True, "call": "W9XYZ-7"})
+    aid = v["modems"][0]["radio"]
+    m = st.vara.modem(aid)
+    assert m.tx_allowed("operator")[0] and m.tx_allowed("cq:W9XYZ-7")[0]
+    v = st.vara.settings({"radio": aid, "answer_only": True})
+    m = st.vara.modem(aid)
+    assert v["modems"][0]["cfg"]["answer_only"] is True and "answer only" in v["modems"][0]["status"]["text"]
+    for purpose in (None, "operator", "cq:W9XYZ-7", "cq:W9XYZ-14"):
+        ok, why = m.tx_allowed(purpose)
+        assert not ok and "only answers calls" in why
+    for purpose in ("listen", "ptt", "data:W9XYZ-7"):                    # answering, and the link's own traffic
+        assert m.tx_allowed(purpose)[0]
+    assert st.vara.modem(aid).tx_allowed("operator")[0] is False
+    st.vara.settings({"radio": aid, "answer_only": False})
+    assert st.vara.modem(aid).tx_allowed("operator")[0]

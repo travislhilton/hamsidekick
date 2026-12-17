@@ -342,7 +342,8 @@ you chose is remembered. Each column shows:
   modem its own call (W9XYZ-7) so it and Winlink Express's ARDOP (W9XYZ) can both be open; with the same call choose
   **Shared with Winlink Express** and they take turns. ARDOP FM: paths through up to two digipeaters, and **Relay for
   other stations** makes this station a digipeater while you are at it. HF: choose the bandwidth (500 to 2400 Hz).
-  Two stations chat only when both use the same modem. **Audio level** in Modem setup has the drive level (copied
+  **Answer only** (Modem setup) makes a modem answer calls and never call or announce, for a frequency shared with
+  a gateway. Two stations chat only when both use the same modem. **Audio level** in Modem setup has the drive level (copied
   from the ARDOP setup in Winlink Express, else 50) and, on FM, **Level test** with the station you want to reach:
   ARDOP sets the drive level for you. Setup steps and details: [ARDOP.md](ARDOP.md).
 - **VARA chat and files** (owner 2026-11-15; several modems 2026-11-16): on a radio's card set **Used for** to
