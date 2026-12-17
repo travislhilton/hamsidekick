@@ -41,7 +41,7 @@ from xml.etree import ElementTree
 
 # The station's own documents, relative to the install folder.
 BUILTIN_DOCS = ("README.md", "docs/MANUAL.md", "docs/TECHNICAL.md", "docs/ARCHITECTURE.md",
-                "docs/ARDOP.md", "docs/EINSTEIN.md", "docs/PART97.md",
+                "docs/ARDOP.md", "docs/EINSTEIN.md", "docs/PART97.md", "docs/STATUS.md",
                 "station/static/card.html", "station/static/sidekick_card.html",
                 "station/static/conversation_card.html", "station/static/vara_card.html",
                 "station/static/bandplan_card.html")
