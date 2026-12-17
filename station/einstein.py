@@ -139,6 +139,9 @@ def disclosure(name: str, ecall: str, of: str, op_call: str, cover: bool = False
         return (f"{of}: the operator is away from this station. {name} here, its automated AI assistant, answering "
                 f"for it; the station's licensee and control operator is {op_call}.\nAsk me anything, or send MSG and a "
                 f"note for the operator. Type HELP for what I can do.\n")
+    if (of or "").upper() == (op_call or "").upper():       # no operator's station call beside it (a gateway modem is
+        return (f"{ecall} {name} here: an automated AI assistant; this station's licensee and control operator is "
+                f"{op_call}.\nType HELP for what I can do.\n")   # Einstein's alone): the call is not said twice
     return (f"{ecall} {name} here: an automated AI assistant at amateur station {of}; the station's licensee and "
             f"control operator is {op_call}.\nType HELP for what I can do.\n")
 

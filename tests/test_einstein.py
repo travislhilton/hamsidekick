@@ -1459,3 +1459,15 @@ def test_a_link_to_the_assistant_says_whether_it_still_answers_its_operators_cal
     m._event("handshake", {"peer": "K7ABC-14", "caps": ["+TEST", "+ID", "+AI", "+OF=K7ABC-7", "+NAME=EINSTEIN", "+NONCE=AB"]})
     _drop(m, v)
     assert not m.chan.load()["roster"]["K7ABC-7"].get("ai")                 # no longer: that call is a person's again
+
+
+def test_the_disclosure_does_not_say_the_station_call_twice_when_no_operator_call_is_beside_it():
+    """Found on the air 2026-12-17 (a gateway modem is Einstein's alone, so there is no operator's call with an SSID
+    beside it): "at amateur station W9XYZ; the station's licensee and control operator is W9XYZ". The licensee and
+    control operator are still named (97.103), once."""
+    d = E.disclosure("Einstein", "W9XYZ-12", "W9XYZ", "W9XYZ")
+    assert d.startswith("W9XYZ-12 Einstein here: an automated AI assistant; this station's licensee and control "
+                        "operator is W9XYZ.")
+    assert "at amateur station" not in d and d.count("W9XYZ") == 2 and "Type HELP" in d
+    full = E.disclosure("Einstein", "W9XYZ-14", "W9XYZ-7", "W9XYZ")          # beside an operator's station: unchanged
+    assert "an automated AI assistant at amateur station W9XYZ-7; the station's licensee and control operator is W9XYZ." in full

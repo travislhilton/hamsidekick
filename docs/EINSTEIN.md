@@ -19,7 +19,8 @@ you type yourself is kept, with a warning when it is -11 or lower or has been he
 
 **Beside a gateway.** On a frequency a Winlink gateway uses (even on the gateway's own radio and PC), tick
 **Gateway frequency: Einstein only** in Modem setup, on an ARDOP FM modem by default. The modem is then Einstein's
-alone: your own call is never on it and it starts no call; Einstein answers calls to its own call, announces every
+alone: your own call is never on it and it starts no call; its introduction names you as licensee and control operator
+without an "at amateur station" call, since no operator's call is on that modem; Einstein answers calls to its own call, announces every
 15 minutes and answers "Who's here?", each only after the modem has heard and sent nothing for 15 seconds. With
 Einstein off the modem sends nothing. A small PC that only does this can be installed with `install.ps1 -DataOnly`
 (no speech models). Details: [ARDOP.md](ARDOP.md#gateway-frequency-einstein-beside-a-gateway). Tried on the air

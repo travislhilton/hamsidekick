@@ -633,7 +633,10 @@ class Ardop(Vara):
             super()._status(line)
         elif k == "SN" and len(w) > 1:
             super()._status(f"SN {w[1].rstrip('dDbB')}")
-        elif k == "SPEED":                           # the link's speed now, when the TNC reports it
+        elif k == "SPEED":                           # a bit/s figure after TX / RX, if a TNC ever gives one. ARDOP_Win
+            # 1.9.2 does not (seen on the air 2026-12-17): "SPEED 4/N/2400 TX BURST 16QAM OFDM | 74 B PAYLOAD | RATE
+            # 648/1620 | LDPC 2/2", where RATE is the LDPC block's information bits / coded bits, not a speed. So an
+            # ARDOP link has no modem bit rate; a file's speed is the one the station measures.
             nums = {up[i - 1]: int(x) for i, x in enumerate(up) if x.isdigit() and i and up[i - 1] in ("TX", "RX")}
             if nums:
                 with self.lock:

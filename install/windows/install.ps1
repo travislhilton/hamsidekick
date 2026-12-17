@@ -354,10 +354,12 @@ Write-Host "  ARDOP: $(if ($express -and (Test-Path "$express\ARDOP_Win.exe")) {
 $want = $Modems
 $askedModems = Test-Path "$InstallDir\data\modems-asked.txt"
 if (-not $want -and -not $askedModems -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-  Write-Host '  Chat and files over the radio use a modem program. Which will this station use?'
+  Write-Host '  The usual station has two radios: ONE digital radio (Winlink and radio chat together) and one voice radio'
+  Write-Host '  (the nets). An EOC adds a third, voice-only radio that is not connected to this PC.'
+  Write-Host '  Chat and files over the radio use a modem program on the digital radio. Which will this station use?'
   Write-Host '    1  VARA  (VARA HF / VARA FM, by EA5HVK: fastest on FM; full speed needs its license key)'
   Write-Host '    2  ARDOP (ARDOP HF / ARDOP FM, free, comes with Winlink Express; FM digipeaters)'
-  Write-Host '    3  Both: they listen together on one radio and take turns transmitting (recommended)'
+  Write-Host '    3  Both on the one digital radio (recommended): chat still works over ARDOP while Winlink Express holds VARA'
   Write-Host '    4  Neither now (add one later on the dashboard: a data radio > Set up the modem)'
   $ans = (Read-Host '  Choose 1-4 [3]').Trim()
   $want = @{ '1' = 'vara'; '2' = 'ardop'; '4' = 'none' }[$ans]; if (-not $want) { $want = 'both' }
@@ -367,7 +369,7 @@ if ($want) {
   Set-Content -Path "$InstallDir\data\modems-asked.txt" -Value $want -Encoding ascii
   $canAsk = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
   if ($want -in @('vara', 'both')) {
-    if ($varaDirs) { Write-Host '  VARA: on the dashboard, a data radio > Set up the VARA modem (a second copy of VARA in its own folder for a second radio).' }
+    if ($varaDirs) { Write-Host '  VARA: on the dashboard, a data radio > Set up the VARA modem (leave it Shared with Winlink Express: one digital radio does both).' }
     else {
       Write-Host '  VARA is not installed. Get VARA HF and/or VARA FM from its author (EA5HVK): https://rosmodem.wordpress.com/'
       Write-Host '  Install it, set its sound card and PTT in VARA, then on the dashboard: a data radio > Set up the VARA modem.'

@@ -147,6 +147,13 @@ card and PTT setup), ran beside the gateway's VARA FM and ARDOP. Its assistant's
 linked to the assistant's call on 70 cm and got its introduction, and Winlink sessions through the gateway on VARA FM
 and on ARDOP went on working. The station's two ARDOP copies took about 5% of that small PC's processor each.
 
-Not yet seen: the 15 s hold-off measured against a gateway session in progress, a call through a digipeater, ARDOP HF, and a speed in bits a second from the TNC's `SPEED` line (its
-form here is `SPEED 4/N/2400 TX BURST 16QAM OFDM | 94 B PAYLOAD | RATE 648/1620 | LDPC 2/2`; the station does not
-read a speed from it yet). A finished file's line shows its own average speed (size over time).
+Seen 2026-12-17: calls through a digipeater (`BURSTCALL … VIA`), through a gateway program's own ARDOP copy with
+digipeating on and through another station's modem with *Relay for other stations* ticked; the station learned the
+relay from the handshake and chose it by itself when the direct signal was weak.
+
+The TNC gives no speed in bits a second. Its `SPEED` line (here `SPEED 4/N/2400 TX BURST 16QAM OFDM | 94 B PAYLOAD |
+RATE 648/1620 | LDPC 2/2`) names the burst's modulation and payload; `RATE` is the error-correcting code's block
+(information bits / coded bits), not a speed. So an ARDOP link shows no modem bit rate; a finished file's line shows
+its own average speed (size over time), and **Test link speed** measures what a link carries.
+
+Not yet seen: the 15 s hold-off measured against a gateway session in progress, and ARDOP HF.

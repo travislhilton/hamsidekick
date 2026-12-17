@@ -531,8 +531,8 @@ like any file you send (when the link is free, and only while you are at the das
 it before it goes on its map.
 
   Several modems run at once, each with its own log and received files (`data/vara/radios/<radio>/`); each data radio's
-  column has its own chat, and the Modem setup window has a tab per data radio. **One radio, taking turns:** one VARA at 8300/8301 (Winlink Express's default) → Shared.
-  **Separate radios:** radio A's VARA FM at 8300/8301 → Winlink Express only; a **second copy of VARA in its own
+  column has its own chat, and the Modem setup window has a tab per data radio. **One digital radio for Winlink and chat (recommended):** one VARA at 8300/8301 (Winlink Express's default) → Shared, and an ARDOP modem beside it on the same radio: while Winlink Express holds VARA, chat goes over ARDOP. The usual station is this digital radio plus one voice radio for the nets; an EOC adds a third, voice-only radio that is not connected to the PC.
+  **Separate radios (only when you want one radio for Winlink and another for chat):** radio A's VARA FM at 8300/8301 → Winlink Express only; a **second copy of VARA in its own
   folder** (e.g. `C:\VARA FM 2`), its VARA Setup → TCP port **8310** (data 8311), the second radio's sound card and
   PTT → radio B → Chat & files. A third: 8320/8321. Adding a modem fills in the next free pair, and two modems can never
   share ports. VARA HF and VARA FM are licensed separately: check VARA's terms for a second copy. Ham practice: a COM
