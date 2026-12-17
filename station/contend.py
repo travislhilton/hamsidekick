@@ -105,10 +105,13 @@ class Contention:
             self.seen = True
             if busy:
                 if self.clear_at is not None:
-                    for p in self.pend.values():           # the count stops where it is
-                        start = self.clear_at + base_s(self.kind(), p["cls"])
-                        p["left"] = max(0.0, p["left"] - max(0.0, now - max(start, p["since"])))
-                        p["since"] = now
+                    slot = SLOT_S[self.kind()]
+                    for p in self.pend.values():           # the count stops where it is, in WHOLE slots: a part
+                        start = self.clear_at + base_s(self.kind(), p["cls"])      # of a slot left over would put
+                        done = max(0.0, now - max(start, p["since"]))              # this station between the
+                        p["left"] = max(0.0, p["left"] - slot * int((done + 1e-6) / slot))   # others' slots (on
+                        p["since"] = now                   # the air: a keep-alive paused three times keyed up 0.36 s
+                    #                                        after another station's call)
                     self.busy_at, self.was_clear_at = now, self.clear_at
                     self.clear_at = None
             elif self.clear_at is None:

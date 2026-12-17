@@ -69,6 +69,24 @@ def test_the_count_pauses_and_goes_on_from_where_it_was(turns):
     assert c.log[-1]["slots"] == 3
 
 
+def test_a_paused_count_keeps_whole_slots_so_stations_stay_a_slot_apart(turns):
+    """On the air 2026-12-17: a keep-alive whose count had been paused three times had a fraction of a slot left
+    and keyed up 0.36 s after another station's call."""
+    c = Contention(kind=lambda: "ardop-fm", rng=Rng(slots=10))
+    s, b = SLOT_S["ardop-fm"], BASE_S["ardop-fm"]
+    c.air(False, 0.0)
+    c.air(True, 100.0)
+    assert not c.go("announce", 100.0)
+    c.air(False, 110.0)
+    c.air(True, 110.0 + b + 3 * s + 0.7)                 # another station took the fourth slot; we noticed 0.7 s in
+    assert c.pend["announce"]["left"] == pytest.approx(7 * s)    # three whole slots counted, not 3.4
+    c.air(False, 150.0)
+    c.air(True, 150.0 + b + 2 * s + 1.7)
+    assert c.pend["announce"]["left"] == pytest.approx(5 * s)
+    c.air(False, 200.0)
+    assert c.due(200.0) == pytest.approx(200.0 + b + 5 * s)      # on a slot boundary from this clear moment
+
+
 def test_the_pause_inside_a_link_is_not_a_clear_frequency(turns):
     c = Contention(rng=Rng(slots=0))
     c.air(False, 0.0)
