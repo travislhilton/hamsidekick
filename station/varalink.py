@@ -36,7 +36,7 @@ from . import bandplan
 USES = ("chat", "shared", "winlink")
 MODEM = {"radio": None, "kind": "hf", "host": "127.0.0.1", "cmd_port": 8300, "data_port": 8301, "bw": None,
          "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None, "drive": None, "gateway": False, "tnc_from": None,
-         "modem": "vara", "digi": False}
+         "modem": "vara", "digi": False, "digi_call": None}
 # A radio can have TWO modems that listen together (owner 2026-12-16: "allow VARA and ARDOP to listen together on one
 # radio from the start"): its VARA modem is kept under the radio's own id, as before; its ARDOP modem (station/ardop.py)
 # under the radio's id + ARDOP_SEP. Everything keyed "by radio" in the modem list (settings, the dashboard's panels,
@@ -455,7 +455,18 @@ class Modem:
         except Exception:  # noqa: BLE001
             return []
 
+    def digi_call(self) -> str | None:
+        """The call other stations name to be relayed through this modem, when it relays (docs/VARA.md +DIGI)."""
+        c = self.cfg()
+        if not c.get("digi") or c.get("kind") != "fm" or self.gateway():
+            return None
+        return (self.call() if c.get("modem") == "ardop" else c.get("digi_call")) or None
+
     def _caps(self, local: str) -> str:
+        dg = self.digi_call()
+        return self._caps0(local) + (f" +DIGI={dg.upper()}" if dg else "")
+
+    def _caps0(self, local: str) -> str:
         from .vara import CAPS
         e = self.einstein()
         if e is None:
@@ -981,8 +992,25 @@ class Link:
             if v != c.get("tnc_from"):
                 c["tnc_from"] = v
                 reseed = True
-        if "digi" in body:                                   # ARDOP FM: relay other stations' links while here
-            c["digi"] = bool(body["digi"]) and ardop
+        if "digi_call" in body and not ardop:                # VARA FM: the Digipeater call set in VARA's own setup
+            from .vara import CALL_RE
+            v = re.sub(r"\s+", "", str(body["digi_call"] or "")).upper()
+            if v and not CALL_RE.match(v):
+                raise ValueError(f"{v} is not a callsign (the Digipeater call in VARA FM's setup, like W9XYZ-4)")
+            c["digi_call"] = v or None
+            if not v:
+                c["digi"] = False
+        if "digi" in body:
+            # ARDOP FM: relay other stations' links while here (the station switches it on in its own TNC).
+            # VARA FM relays by itself when a Digipeater call is set in VARA's setup: here the box only says so to
+            # other stations (+DIGI in the handshake), so they can route through it (station/routes.py).
+            if ardop:
+                c["digi"] = bool(body["digi"])
+            else:
+                if body["digi"] and not c.get("digi_call"):
+                    raise ValueError("type this VARA FM's Digipeater call first (VARA FM → Settings → VARA Setup → "
+                                     "Digipeater): the station cannot switch VARA's digipeater on itself")
+                c["digi"] = bool(body["digi"]) and c.get("kind") == "fm"
         if "use" in body:
             if body["use"] not in USES:
                 raise ValueError("a modem is for chat & files, shared with Winlink Express, or Winlink Express")

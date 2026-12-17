@@ -428,19 +428,47 @@ you chose is remembered. Each column shows:
   seconds later, "cancelled by the operator at W9XYZ-7 after 61% had arrived: not a link failure" with Retry. (The
   receiver cannot say so while the file is flowing, so after dropping the link its station calls the sender back
   for a moment with that note.)
-  **Digipeaters (VARA FM only, owner 2026-11-18).** When two stations cannot hear each other directly, a VARA FM
-  digipeater in between relays the link. A digipeater is simply another station's VARA FM with its digipeater call
-  set: in VARA FM, **Settings → VARA Setup → Digipeater**, a callsign with its own SSID (for example W9XYZ-4,
-  different from the call that station chats with); VARA FM needs its licence key for this. Nothing is set in HAM
-  Einstein on the digipeater itself: VARA FM relays by itself while it is running on the frequency.
-  To use one: choose the station, open **Link tools** under the message box and fill **🛰 Path to …** with the digipeater's call (two calls for
-  two hops, the one nearest to you first; VARA FM allows at most two) and **Save path**. Every message, file and
-  link test to that station then goes `CONNECT … via …`, and the station waits longer for the answer (each hop
-  adds time). Empty = direct. **Announce via** (the channel bar's **Settings**) sends your announcements through a digipeater
-  too, so stations beyond it see you. When another station's announcement arrives through digipeaters, its path is
-  filled in for you, backwards ("the way its announcement came"), and cleared again if it is later heard direct; a
-  path you saved yourself is never changed. A link through a digipeater is about half as fast per hop: run **Test
-  link speed** after changing the path (the old result is dropped).
+  **Routes and digipeaters (VARA FM and ARDOP FM; redesigned 2026-12-16).** When two stations cannot hear each
+  other directly, a digipeater in between relays the link (at most two on a path). You do not set a path station by
+  station: **the station works out each station's route and you only override it.**
+  - **A station's route** is shown in its row when it is not plain direct (*via W9XYZ-4*, 📌 when you fixed it) and in
+    **Link tools → 🛰 Route to …**, with the reason. On **Auto** the station uses **direct whenever it is good
+    enough**: the station was heard directly in the last hour, no direct call has failed since, and a direct link was
+    not measured weak (below **direct needs at least … dB** in the channel's Settings, 3 dB to start with, in either
+    direction; coming back from a relay to direct needs 3 dB more, so a marginal path does not flip back and forth).
+    Otherwise it goes through a digipeater it has evidence for, in this order: the way that station last reached you
+    (its announcement's or its call's path, backwards); a station that says on a link that it hears it *and* says it
+    relays; and, only after a direct call has just failed, a digipeater you added under **Digipeaters you know**.
+    The moment the station is heard directly again at a good level, the route goes back to direct, and a line says so
+    (*🛰 K7ABC is now reached direct*).
+  - **One try the other way.** A call that gets no answer marks that route as failed; if Auto then has another route,
+    what is waiting is tried once more that way (it shows *no answer direct: trying via W9XYZ-4*) without using up
+    one of the message's three tries.
+  - **Overriding.** In **🛰 Route to …** choose **Always direct**, **Always via** a digipeater from the list, or type
+    one or two calls (the one nearest to you first) and **Use**. A route you fix is never changed by the station;
+    **Auto** hands it back. **Try via** on a station only *heard by* another fixes the route through that station.
+  - **Your announcements go out by a list of routes** (the channel bar's **Settings → Announce by**): **direct**, and
+    up to three through digipeaters, each one on or off, **every keep-alive** or **every other**. Use it when a hill
+    splits your operators: direct for those who hear you, through the hilltop digipeater for the rest. Each
+    keep-alive is one frame per route, one after the other, each into a clear frequency; **Who's here?** uses every
+    route that is on, and a question that reached you through some other digipeater is answered through it as well.
+    Every route is more time on the air (a relayed frame is sent twice: by you, then by the digipeater). A station
+    that hears you both ways lists you as direct; one heard only through a digipeater is given twice the keep-alive
+    time before it greys out.
+  - **ARDOP FM** cannot send an announcement through a digipeater (its ID frame names none). A relayed route there
+    is a **check-in link**: at each keep-alive the station makes one short link through the digipeater to each
+    station you name on that route (up to four), says nothing on it beyond the two calls and who each hears, and lets
+    it go. It proves the path both ways, and from then on both stations route through that digipeater by themselves.
+    Only while you are at the station. To be seen across an obstruction by announcement alone, VARA FM is the better
+    modem.
+  - **Being a digipeater.** ARDOP FM: tick **Relay for other stations (digipeater) while I am here** in Modem setup;
+    the station switches its own ARDOP's digipeater on while you are present. VARA FM relays by itself when a
+    Digipeater call is set in VARA's own setup (VARA FM → Settings → VARA Setup → Digipeater, a call with its own
+    SSID such as W9XYZ-4; it needs VARA's licence key); the station cannot switch that on, so in Modem setup type
+    that call and tick **This VARA FM relays for other stations**. Either way your station then tells the others on
+    each link that it relays and at which call, which is what lets theirs route through it by themselves.
+  A link through a digipeater is about half as fast per hop, and the station waits longer for the answer. A link
+  test is kept per route, and **Link tools** shows both when both were tested.
   **The chat as a workspace** (owner 2026-11-25). The conversation has a fixed height: the messages scroll inside it
   and the message box and quick requests stay in view. **⤢ Focus** (top of the panel) gives the chat the whole
   window; **Esc** or **✕ Close focus** goes back, and the choice is remembered. The Einstein bar and the channel bar

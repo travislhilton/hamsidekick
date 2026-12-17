@@ -14,7 +14,7 @@ how VARA and ARDOP share one radio. Code: `station/ardop.py`; tests: `tests/test
 | HF | VARA HF, 500 / 2300 / 2750 Hz | ARDOP: legacy ARDOP (any ARDOP station answers it) and the faster Burst Mode, 500 to 2400 Hz |
 | VHF / UHF FM | VARA FM, narrow or wide | ARDOP FM (Burst Mode), Narrow or Wide |
 | Digipeaters (FM) | up to two | up to two |
-| An announcement | a CQ frame (the call, and the path it came by) | an ID frame (the call) |
+| An announcement | a CQ frame (the call, and the path it came by); can be sent through digipeaters | an ID frame (the call); not relayed, so a relayed announce route is a short check-in link ([MANUAL.md](MANUAL.md), Routes and digipeaters) |
 | Compression | by the modem | none |
 
 Two stations chat only when both use the same modem: a VARA station does not hear an ARDOP station. A radio can have

@@ -62,6 +62,11 @@ another SSID; VARA's `MYCALL` takes several calls, so both share one modem). Its
 `HSK1 W9XYZ-15 +TEST +AI +OF=W9XYZ-7 +NAME=Einstein +NONCE=<16 hex>`, and while it answers, the operator's own call
 says where to find it: `HSK1 W9XYZ-7 +TEST +AI=W9XYZ-15:EINSTEIN` (the call, then the name the operator gave it). Other stations list the AI station under its operator's.
 While the operator is away and the AI answers the operator's own call too, that call's handshake is the AI's with
+`+DIGI=<call>` (2026-12-16) says this station relays links for others at that call (ARDOP FM: the modem's own call
+while its operator has relaying ticked; VARA FM: the Digipeater call the operator typed from VARA's own setup). A
+station that reports hearing a third station on its `HERE` line and says `+DIGI` is one the receiver may route
+through to reach that third station; without `+DIGI` it is never used that way by itself.
+
 `+COVERS` on the assistant's own call says it also answers its operator's call while the operator is away; without it, what an earlier link said about that call is over. `+COVER`: `HSK1 W9XYZ-7 +TEST +AI +OF=W9XYZ-7 +NAME=Einstein +COVER +NONCE=<16 hex>`; the next handshake without it
 (the operator is back) makes the call a person's again.
 Two more header lines (ignored by a program that does not know them):
@@ -133,6 +138,11 @@ facts; it adds nothing to the framing above.
   follows 6 s later (HF 10 s) so that the pair reads as a question. Answers follow the rules of every announcement:
   the operator's call only with the operator at a dashboard; with the operator away, only the assistant's own call
   where its announcements are allowed. Stations on an older build do not answer; they show at their next keep-alive.
+* **Announce routes** (2026-12-16, `station/routes.py`): an announcement goes out once by each route the operator
+  enabled: the plain CQ frame, and `CQFRAME <call> <digi1> [<digi2>]` for each relayed route, one frame after
+  another (6 s apart on FM, one gap more for each digipeater on the frame just sent), each only into a clear
+  frequency; a relayed route can be set to every other keep-alive. A question is sent by every enabled route, and a
+  question that arrived through a digipeater is answered through it too.
 * **Who's here? through a link** (2026-12-08): a station that reaches the others only through a digipeater hears
   none of their announcements, and none of them hears its question. On every link the two stations exchange one
   `HERE` line (with the first `ID`, so nothing is transmitted for it alone): who each hears itself. A station the
@@ -155,3 +165,18 @@ facts; it adds nothing to the framing above.
   modem); a file is delivered on its `ACK`. A link the other station opened is left for it to close, and what waits
   for that station goes out on it. A call not answered is tried 3 times, 30 s or more apart.
 * **Several stations "at once"** = one link after another: the same message is queued for each.
+
+## Routes (which path a link uses)
+
+`station/routes.py` chooses the path of every call the station makes; nothing in the framing changes. Per station:
+pinned by the operator, or Auto. Auto is **direct** when the station was heard directly within an hour (a CQ or ID
+frame with no path, or a direct link), no direct call has failed since, and the S/N measured on a direct link (ours of
+them, and theirs of us from `RPT`) is not below the threshold (3 dB by default; 3 dB more to come back from a relay).
+Otherwise the first of: the path the station last reached us by, reversed (a CQ frame's path, or the `VIA` of its
+`CONNECTED`); `+DIGI` of a station whose `HERE` line lists it and which we hear directly; a digipeater the operator
+added, only within 30 minutes of a failed direct call. A call that is not answered marks its path failed, and what was
+waiting is tried once by the path Auto picks next, before the usual three tries count on.
+
+On ARDOP an ID frame cannot name digipeaters. A relayed announce route there is a check-in: one `BURSTCALL <call> VIA
+<digi> 5` per station named on the route at each keep-alive, the handshake (`HSK1`, `ID`, `RPT`, `HERE`) and nothing
+else, then `DISCONNECT`. One call, no retries; only with the operator present.

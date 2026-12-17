@@ -89,7 +89,7 @@ PLAN = {
     "vara:modem.5": ("d1437274", "unit", 'Every transmission needs the switch, presence and privileges: tests/test_varalink.py'),
     "vara:ports.vara": ("e8ca2411", "unit", 'The one modem from before becomes a Shared modem on 8300/8301; two modems on two radios at their own ports: tests/test_varalink.py'),
     "vara:ports.ardop": ("308a4f7e", "unit", "The station's own ARDOP copy on its own ports, clear of Winlink Express's: tests/test_ardop.py, tests/test_varalink.py"),
-    "vara:speed.path-to-fm": ("c00d36cd", "unit", 'A station is reached through FM digipeaters (VARA FM, ARDOP FM), and ARDOP FM relays only when ticked: tests/test_varachan.py, tests/test_ardop.py (never yet through a real digipeater)'),
+    "vara:speed.route-to-fm": ("59450a6b", "unit", "The station works out each route (direct preferred, the way it reached you, one try the other way), announce routes, relaying said in the handshake: tests/test_varachan.py, tests/test_varalink.py, tests/test_ardop.py (never yet through a real digipeater)"),
     "vara:use.gateway-frequency-einstein-o": ("7e17871b", "unit", 'On a gateway frequency only Einstein uses the modem and announces into a clear channel: tests/test_einstein.py, tests/test_varalink.py'),
     "vara:join.1": ("dbe4119b", "human", 'Choosing and listening on a real frequency needs a radio (Band plan → Use is walked on the ad hoc card)'),
     "vara:join.2": ("df290e55", "unit", 'Join announces, asks who is here (the others answer in their slots) and keeps alive, and pauses when the operator leaves: tests/test_varachan.py, tests/test_varalink.py'),

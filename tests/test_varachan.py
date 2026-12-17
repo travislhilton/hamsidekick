@@ -310,9 +310,12 @@ def test_a_station_is_reached_through_vara_fm_digipeaters(tmp_path):
     v.cq = lambda via=(): cqs.append(list(via))
     m.act("join", {})
     assert cqs == [[]]
-    m.act("channel", {"announce_via": "n0call-4"})                       # your announcements go through it too
-    m.act("announce", {})
-    assert cqs[-1] == ["N0CALL-4"] and m.chan.view()["announce_via"] == ["N0CALL-4"]
+    m.act("channel", {"announce_via": "n0call-4"})                       # your announcements go through it too:
+    m.act("announce", {})                                                # direct now, then through the digipeater
+    assert cqs[-1] == [] and m.chan.view()["announce_via"] == ["N0CALL-4"]
+    clk.t += 7
+    m.chan.tick()
+    assert cqs[-2:] == [[], ["N0CALL-4"]]
     # set by hand: the link is called through it, and waits longer for the answer
     m.act("channel", {"via_for": "K7ABC", "via": "N0CALL-4 N0CALL-8"})
     m.act("csend", {"to": ["K7ABC"], "text": "through the hill"})
@@ -935,3 +938,205 @@ def test_a_station_known_only_second_hand_is_new_when_it_announces(tmp_path):
         m.chan.save(d)
     m._event("cq_heard", {"call": "K7ABC"})                                # its first announcement we hear: answered
     assert m.chan.answer and m.chan.answer["by"] == ["K7ABC"]
+
+
+# ----- routes (station/routes.py): owner 2026-12-16 -----
+def _row(m, call):
+    return next(x for x in m.chan.view()["roster"] if x["call"] == call)
+
+
+def test_a_station_is_answered_by_the_way_it_reached_us_and_direct_is_preferred(tmp_path):
+    """Owner 2026-12-16: "if another station needs to use a digipeater for my station to hear it ... my station would
+    probably need to use the same digipeater to communicate back", and "if the signal is good enough without the
+    digipeater then it should always prefer the route without a digipeater"."""
+    st, m, v, clk = _chan(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC", "via": ["N0CALL-4"]})         # only ever heard through the digipeater
+    r = _row(m, "K7ABC")
+    assert r["via"] == ["N0CALL-4"] and r["route_view"]["auto"] and "reached you this way" in r["route_view"]["why"]
+    assert _row(m, "K7ABC")["state"] == "here"
+    m.act("csend", {"to": ["K7ABC"], "text": "over the hill"})
+    assert v.calls[-1] == ("connect", "K7ABC", ["N0CALL-4"])
+    _link(m, v, "K7ABC")
+    _drop(m, v)
+    # heard directly as well: direct, though the relayed path is still known
+    clk.t += 60
+    m._event("cq_heard", {"call": "K7ABC", "via": []})
+    r = _row(m, "K7ABC")
+    assert r["via"] == [] and r["route_view"]["why"] == "heard directly"
+    assert r["route_view"]["options"] == [{"via": ["N0CALL-4"], "why": "it reached you this way"}]
+    assert m.chan.view()["route_note"]["call"] == "K7ABC" and m.chan.view()["route_note"]["via"] == []
+    # ... unless the direct link was measured weak, in either direction (a margin keeps it from flipping back)
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1")
+    m._event("connected", {"peer": "K7ABC", "via": []})                  # it called us direct
+    m._event("report", {"peer": "K7ABC", "sn": 1.0, "rx": None, "tx": None})   # it hears us at 1 dB
+    _drop(m, v)
+    assert _row(m, "K7ABC")["via"] == ["N0CALL-4"] and "direct is weak" in _row(m, "K7ABC")["route_view"]["why"]
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1")
+    m._event("connected", {"peer": "K7ABC", "via": []})
+    m._event("report", {"peer": "K7ABC", "sn": 4.0, "rx": None, "tx": None})   # above 3 dB, not by the margin
+    _drop(m, v)
+    assert _row(m, "K7ABC")["via"] == ["N0CALL-4"]
+    v.st.update(session="connected", peer="K7ABC", peer_proto="HSK1")
+    m._event("connected", {"peer": "K7ABC", "via": []})
+    m._event("report", {"peer": "K7ABC", "sn": 9.0, "rx": None, "tx": None})
+    _drop(m, v)
+    assert _row(m, "K7ABC")["via"] == []
+    # pinned by the operator: never changed by what is heard
+    m.act("channel", {"via_for": "K7ABC", "route": "via", "via": "N0CALL-8"})
+    m._event("cq_heard", {"call": "K7ABC", "via": []})
+    r = _row(m, "K7ABC")
+    assert r["via"] == ["N0CALL-8"] and not r["route_view"]["auto"] and r["via_by"] == "you"
+    m.act("channel", {"via_for": "K7ABC", "route": "direct"})
+    m._event("cq_heard", {"call": "K7ABC", "via": ["N0CALL-4"]})
+    assert _row(m, "K7ABC")["via"] == [] and not _row(m, "K7ABC")["route_view"]["auto"]
+    m.act("channel", {"via_for": "K7ABC", "route": "auto"})
+    assert _row(m, "K7ABC")["route_view"]["auto"]
+    with pytest.raises(ValueError, match="which digipeater"):
+        m.act("channel", {"via_for": "K7ABC", "route": "via", "via": ""})
+
+
+def test_a_call_with_no_answer_is_tried_once_by_another_route(tmp_path):
+    st, m, v, clk = _chan(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC", "via": ["N0CALL-4"]})
+    clk.t += 30
+    m._event("cq_heard", {"call": "K7ABC", "via": []})                   # an announcement heard direct: one direction
+    m.act("csend", {"to": ["K7ABC"], "text": "hello"})
+    assert v.calls[-1] == ("connect", "K7ABC", [])                       # direct first
+    v.st.update(session="idle", peer=None)
+    clk.t += 20
+    m._event("disconnected", {"peer": "K7ABC", "why": "no answer"})
+    it = m.chan.view()["threads"]["K7ABC"][-1]
+    assert it["status"] == "queued" and it["tries"] == 0 and it["why"] == "no answer direct: trying via N0CALL-4"
+    assert _row(m, "K7ABC")["via"] == ["N0CALL-4"] and "no answer" in _row(m, "K7ABC")["route_view"]["why"]
+    clk.t += 9
+    m.chan.tick()
+    assert v.calls[-1] == ("connect", "K7ABC", ["N0CALL-4"])             # once, through the relay
+    v.st.update(session="idle", peer=None)
+    clk.t += 20
+    m._event("disconnected", {"peer": "K7ABC", "why": "no answer"})
+    it = m.chan.view()["threads"]["K7ABC"][-1]
+    assert it["tries"] == 1                                              # no second free try: this one counted
+    # heard directly again: direct is tried again
+    clk.t += 600
+    m._event("cq_heard", {"call": "K7ABC", "via": []})
+    assert _row(m, "K7ABC")["via"] == []
+
+
+def test_a_station_only_heard_by_a_relaying_station_is_reached_through_it(tmp_path):
+    """Auto uses a station that reports hearing it only when that station says it relays (+DIGI=<call>)."""
+    st, m, v, clk = _chan(tmp_path)
+    m._event("cq_heard", {"call": "N0CALL-7", "via": []})
+    _link(m, v, "N0CALL-7")
+    m._event("handshake", {"peer": "N0CALL-7", "caps": ["+TEST", "+ID"]})
+    m._event("here_list", {"peer": "N0CALL-7", "stations": [{"call": "W9XYZ-9", "age_s": 30, "sn": None}]})
+    assert _row(m, "W9XYZ-9")["via"] == []                                # it does not say it relays
+    m._event("handshake", {"peer": "N0CALL-7", "caps": ["+TEST", "+ID", "+DIGI=N0CALL-4"]})
+    m._event("here_list", {"peer": "N0CALL-7", "stations": [{"call": "W9XYZ-9", "age_s": 30, "sn": None}]})
+    r = _row(m, "W9XYZ-9")
+    assert r["via"] == ["N0CALL-4"] and "heard by N0CALL-7" in r["route_view"]["why"]
+    assert _row(m, "N0CALL-7")["digi"] == "N0CALL-4" and "N0CALL-4" in m.chan.view()["relays"]
+    # a relay added by hand is only a last resort, after a direct call has failed
+    m.act("channel", {"relay_add": "K7ABC-10"})
+    m._event("cq_heard", {"call": "W9XYZ-3", "via": []})
+    assert m.chan.view()["my_relays"] == ["K7ABC-10"] and _row(m, "W9XYZ-3")["via"] == []
+    m.act("channel", {"relay_remove": "K7ABC-10"})
+    assert m.chan.view()["my_relays"] == []
+
+
+def test_an_announcement_goes_out_by_each_route_and_a_question_is_answered_the_way_it_came(tmp_path):
+    """Owner 2026-12-16: an EOC with a hill between it and half its operators announces through the digipeater for
+    them and without it for the others."""
+    st, m, v, clk = _chan(tmp_path)
+    cqs = []
+    v.cq = lambda via=(): cqs.append(list(via))
+    m.act("channel", {"routes": [{"via": "", "on": True}, {"via": "n0call-4", "on": True, "every": 2},
+                                 {"via": "N0CALL-8", "on": False}]})
+    assert [(r["via"], r["on"]) for r in m.chan.view()["routes"]] == [([], True), (["N0CALL-4"], True), (["N0CALL-8"], False)]
+    m.act("join", {})                                                    # a question: every enabled route
+    assert cqs == [[]]
+    v.st["busy"] = True
+    clk.t += 10
+    m.chan.tick()
+    assert cqs == [[]]                                                   # the next frame waits for a clear frequency
+    v.st["busy"] = False
+    m.chan.tick()
+    assert cqs == [[], ["N0CALL-4"]]
+    clk.t += 601                                                         # keep-alive 1 (n = 1): direct only
+    m.chan.tick()
+    clk.t += 30
+    m.chan.tick()
+    assert cqs[2:] == [[]]
+    clk.t += 601                                                         # keep-alive 2: the relayed route's turn
+    m.chan.tick()
+    clk.t += 13
+    m.chan.tick()
+    assert cqs[3:] == [[], ["N0CALL-4"]]
+    # a question that came through another digipeater is answered through it too
+    clk.t += 100
+    m._event("cq_heard", {"call": "K7ABC", "via": ["W9XYZ-9"]})          # new to us: "who is here?"
+    clk.t += 120
+    m.chan.tick()
+    clk.t += 7
+    m.chan.tick()
+    assert cqs[5:] == [[], ["W9XYZ-9"]]                                  # (not the every-other route's turn)
+    with pytest.raises(ValueError, match="at most 3"):
+        m.act("channel", {"routes": [{"via": c} for c in ("N0CALL-1", "N0CALL-2", "N0CALL-3", "N0CALL-4")]})
+    m.act("channel", {"routes": [{"via": "", "on": False}]})             # something must announce
+    assert m.chan.view()["routes"] == [{"via": [], "on": True}]
+
+
+def test_a_station_heard_through_a_relay_gets_twice_the_time_before_it_greys(tmp_path):
+    st, m, v, clk = _chan(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC", "via": ["N0CALL-4"]})
+    clk.t += 15 * 60
+    assert _row(m, "K7ABC")["state"] == "here"                            # its relayed route may be every other one
+    clk.t += 10 * 60
+    assert _row(m, "K7ABC")["state"] == "quiet"
+
+
+def test_on_ardop_a_relayed_announce_route_is_a_check_in_link(tmp_path):
+    """An ARDOP ID frame names no digipeaters, so a relayed route there is a short link through the relay to the
+    stations named on it: the handshake and nothing more. It proves the path, which Auto then uses."""
+    st, m, v, clk = _chan(tmp_path)
+    m.chan._ardop = lambda: True
+    cqs = []
+    v.cq = lambda via=(): cqs.append(list(via))
+    m.act("channel", {"routes": [{"via": ""}, {"via": "N0CALL-4", "check": ["k7abc", "N0CALL-4", "W9XYZ-3"]}]})
+    assert m.chan.view()["routes"][1]["check"] == ["K7ABC", "W9XYZ-3"]    # the relay itself is not a station to check
+    m.act("join", {})
+    clk.t += 30
+    m.chan.tick()
+    assert cqs == [[]] and not any(c[0] == "connect" for c in v.calls)   # a question: ID frame only, no links
+    clk.t += 601
+    m.chan.tick()                                                         # the keep-alive: direct frame ...
+    assert cqs == [[], []]
+    m.chan.tick()                                                         # ... then the check-ins, one link at a time
+    assert v.calls[-1] == ("connect", "K7ABC", ["N0CALL-4"])
+    assert m.chan.view()["threads"].get("K7ABC", []) == []                # not a chat line
+    _link(m, v, "K7ABC")
+    m.chan.tick()
+    assert not any(c[0] == "chat" for c in v.calls)                       # after the handshake only
+    v.st["peer_proto"] = "HSK1"
+    m._event("handshake", {"peer": "K7ABC", "caps": ["+TEST"]})
+    m.chan.tick()
+    assert not any(c[0] in ("chat", "file") for c in v.calls)             # nothing is said on it
+    r = _row(m, "K7ABC")
+    assert r["via"] == ["N0CALL-4"] and r["state"] == "here" and r["waiting"] == 0
+    clk.t += 25
+    m.chan.tick()
+    assert v.calls[-1] == ("disconnect",)
+    _drop(m, v)
+    clk.t += 1
+    m.chan.tick()
+    assert v.calls[-1] == ("connect", "W9XYZ-3", ["N0CALL-4"])
+    v.st.update(session="idle", peer=None)
+    clk.t += 20
+    m._event("disconnected", {"peer": "W9XYZ-3", "why": "no answer"})    # no answer: one call, no retries
+    clk.t += 120
+    m.chan.tick()
+    assert [c for c in v.calls if c[0] == "connect"][-1] == ("connect", "W9XYZ-3", ["N0CALL-4"])
+    assert len([c for c in v.calls if c[0] == "connect"]) == 2
+    st.agent.sender.here = False                                          # you left: no check-ins go out
+    clk.t += 1300
+    m.chan.tick()
+    assert len([c for c in v.calls if c[0] == "connect"]) == 2

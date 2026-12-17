@@ -43,6 +43,8 @@ import time
 import uuid
 from pathlib import Path
 
+from . import routes
+
 EVERY = {"fm": 10, "hf": 15}       # minutes between keep-alives
 MIN_EVERY, MAX_EVERY = 5, 60
 GATEWAY_EVERY = 15                 # the keep-alive a modem starts with on a frequency shared with a gateway
@@ -72,6 +74,10 @@ PRESETS = ["{them} de {me}: hello.", "Roger, QSL.",
            "Any traffic for me?", "Thanks for the contact. 73 de {me}."]
 
 
+ANN_GAP_S = {"fm": 6, "hf": 10}  # between one announcement frame and the next on another route (a relayed one
+                                   # is sent again by each digipeater: one gap more per hop)
+ANN_QUEUE_S = 180                  # a route's frame that could not go for this long is dropped (the next keep-alive has it)
+REROUTE_S = 8                      # after a call that got no answer, before the one try by another route
 MAX_DIGIS = 2                      # VARA FM relays a link, or an announcement, through at most two digipeaters
 
 
@@ -175,6 +181,10 @@ class Channel:
         self.answer = None             # a "who is here?" heard and not yet answered: {due, until, asked_at, by}
         self.answered: dict[str, float] = {}     # asker -> when we last answered it
         self.second_at = None          # our own question's second frame is due
+        self.opened_via = None         # the path of the call we made (routes.py)
+        self.link_via = None           # the path of the link that is up: [] direct, None not known
+        self.ann_q: list[dict] = []    # announcement frames still to go, one per route: {via, call, until}
+        self.ann_at = 0.0
 
     # ----- storage -----
     def _path(self) -> Path:
@@ -194,6 +204,15 @@ class Channel:
         d.setdefault("last_announce", 0)
         d.setdefault("pinned", None)
         d.setdefault("e_last_announce", 0)
+        if "routes" not in d:                            # before 2026-12-17: one "announce via", a path set per station
+            av = d.pop("announce_via", None) or []
+            d["routes"] = routes.default_routes() + ([{"via": list(av), "on": True, "every": 1, "check": []}] if av else [])
+            for r in d["roster"].values():
+                if r.get("via_by") == "you" and "route" not in r:
+                    r["route"] = {"via": list(r.get("via") or [])}
+                elif r.get("via_by") == "heard" and r.get("via"):
+                    r["relay"] = {"via": list(r["via"]), "at": r.get("heard_at") or 0}
+        d.setdefault("relays", [])
         return d
 
     def save(self, d: dict):
@@ -210,6 +229,8 @@ class Channel:
     # ----- presence -----
     def presence(self, r: dict, every_min: int, now: float) -> str:
         age = now - (r.get("heard_at") or 0)
+        if r.get("heard_via"):                           # its relayed route may carry every other keep-alive (routes.py)
+            every_min = every_min * 2
         if age <= every_min * 60 + GRACE_S:
             return "here"
         if age <= 3 * every_min * 60:
@@ -249,6 +270,52 @@ class Channel:
         call = call.upper()
         r = d["roster"].setdefault(call, {"call": call, "first_at": self.clock(), "unread": 0})
         r.update(heard_at=self.clock(), how=how, **kw)
+
+    # ----- routes (station/routes.py) -----
+    def _mine(self) -> set:
+        mine = {str(self.m.call() or "").upper()}
+        try:
+            e = self.m.einstein()
+            if e is not None:
+                mine.add(str(e.call(self.m.rid) or "").upper())
+        except Exception:  # noqa: BLE001
+            pass
+        return mine
+
+    def _ardop(self) -> bool:
+        return self.m.cfg().get("modem") == "ardop"
+
+    def _reroute(self, d: dict, call: str, note: bool = True) -> list:
+        """Work out the route to `call` again and keep it on its row (`via`, the path the next call uses)."""
+        r = d["roster"].get(call)
+        if r is None:
+            return []
+        ch = routes.choose(d, r, self.clock(), self._mine())
+        old = list(r.get("via") or [])
+        if ch["via"] != old:
+            sp = r.setdefault("speeds", {})                  # a link test is of one path: kept per path
+            if r.get("speed"):
+                sp[routes.key(old)] = r["speed"]
+            r["speed"] = sp.get(routes.key(ch["via"]))
+            if note and ch["auto"] and (old or r.get("routed")):
+                d["route_note"] = {"call": call, "via": ch["via"], "why": ch["why"], "at": self.clock()}
+        r.update(via=ch["via"], via_by="you" if not ch["auto"] else ("heard" if ch["via"] else None), routed=True,
+                 route_why=ch["why"])
+        return ch["via"]
+
+    def _reroute_all(self, d: dict):
+        for c in list(d["roster"]):
+            self._reroute(d, c)
+
+    def _evidence(self, r: dict, via, now: float):
+        """A frame or a link came this way (`via` = the path back): what Auto goes by."""
+        if via is None:
+            return
+        if via:
+            r["relay"] = {"via": list(via), "at": now}
+        else:
+            r["direct_at"] = now
+        (r.get("fail") or {}).pop(routes.key(via), None)
 
     # ----- "Who's here?" through a link (HERE line, docs/VARA.md) -----
     def here_list(self, local: str, peer: str) -> list[dict]:
@@ -393,21 +460,29 @@ class Channel:
                 pass
         return self.view()
 
-    def announce(self, ask: bool = False):
-        """One announcement. ask=True ("Who's here?", and joining): the stations on the channel answer with theirs; when
-        this frame alone would not read as a question (our last one was ASK_GAP_S or more ago, yet recent enough that
-        the others still count us as here), a second follows ASK_SECOND_S later (tick)."""
+    def announce(self, ask: bool = False, extra=()):
+        """One announcement: a frame by each announce route whose turn it is (routes.py), the first now and the others
+        from tick, one at a time into a clear frequency. ask=True ("Who's here?", and joining): the stations on the
+        channel answer with theirs; when this frame alone would not read as a question (our last one was ASK_GAP_S or
+        more ago, yet recent enough that the others still count us as here), a second follows ASK_SECOND_S later
+        (tick). extra: paths a question came by, answered that way too."""
         v = self._vara()
         s = v.state()
         if s.get("session") != "idle":
             raise ValueError("in a link now: the keep-alive goes when it ends")
         with self.lock:
-            prev = self.load().get("last_announce") or 0
-        v.cq(self.load().get("announce_via") or ())
+            d = self.load()
+            prev = d.get("last_announce") or 0
+            n = int(d.get("ann_n") or 0)
+            paths = self._paths(d, n, ask, extra)
+        v.cq(paths[0])
         now = self.clock()
         with self.lock:
             d = self.load()
-            d["last_announce"] = now
+            d["last_announce"], d["ann_n"] = now, n + 1
+            self._queue_frames(paths[1:], None, paths[0], now)
+            if not ask:
+                self._checkins(d, n, now)
             if ask:
                 d["asked_at"] = now
                 # a second frame only when the others may still count us as here (then one frame alone reads as a
@@ -416,6 +491,60 @@ class Channel:
                 self.second_at = (now + ASK_SECOND_S[self._kind()]
                                   if ASK_GAP_S <= gap <= d["every_min"] * 60 + GRACE_S else None)
             self.save(d)
+
+    def _paths(self, d: dict, n: int, ask: bool, extra=()) -> list:
+        """The paths one announcement goes out by. An ARDOP ID frame names no digipeaters: there only the direct
+        frame goes, and a relayed route is its check-in links (_checkins)."""
+        ps = routes.frames(d.get("routes"), n, ask, extra)
+        if self._kind() == "hf" or self._ardop():
+            ps = [x for x in ps if not x][:1] or [[]]
+        return ps
+
+    def _queue_frames(self, paths, call, sent, now: float):
+        k = self._kind()
+        self.ann_q = [{"via": list(x), "call": call, "until": now + ANN_QUEUE_S} for x in paths]
+        self.ann_at = now + ANN_GAP_S[k] * (1 + len(sent or ()))
+
+    def _send_queued(self, d: dict, v, s: dict, now: float, ok: bool) -> bool:
+        """The next route's frame, when the last one is over and the frequency is clear. True when it went."""
+        self.ann_q = [f for f in self.ann_q if now <= f["until"]]
+        if not self.ann_q or now < self.ann_at:
+            return False
+        gw = getattr(self.m, "gateway", None)
+        if s.get("session") != "idle" or s.get("busy") or s.get("ptt") or (gw and gw() and not self.m.clear_ok()):
+            return False
+        f = self.ann_q[0]
+        if f["call"] is None and not (ok and d["on"]):
+            self.ann_q = [x for x in self.ann_q if x["call"] is not None]   # you left: your own frames do not go
+            return False
+        self.ann_q.pop(0)
+        try:
+            if f["call"]:
+                v.cq(f["via"], call=f["call"])
+            else:
+                v.cq(f["via"])
+        except Exception:  # noqa: BLE001
+            return False
+        self.ann_at = now + ANN_GAP_S[self._kind()] * (1 + len(f["via"]))
+        return True
+
+    def _checkins(self, d: dict, n: int, now: float):
+        """ARDOP: a relayed announce route cannot be an ID frame, so it is a short link through the relay to each
+        station named on it. Nothing is said on it beyond the handshake (each side's call, and who each hears); it
+        proves the path both ways and closes. Only with the operator here (this is called from their keep-alive)."""
+        if not self._ardop() or self._kind() != "fm":
+            return
+        for rt in d.get("routes") or []:
+            if not (rt.get("via") and rt.get("on", True) and n % int(rt.get("every") or 1) == 0):
+                continue
+            for c in rt.get("check") or []:
+                th = self._thread(d, c)
+                if any(x["dir"] == "out" and x["status"] in ("queued", "sending", "sent") for x in th):
+                    continue                             # a link to it is coming anyway
+                th[:] = [x for x in th if x.get("kind") != "checkin"]
+                th.append({"id": uuid.uuid4().hex[:12], "dir": "out", "kind": "checkin", "at": now, "status": "queued",
+                           "tries": 0, "via": list(rt["via"])})
+                d["roster"].setdefault(c, {"call": c, "first_at": now, "unread": 0, "heard_at": None})
 
     def ask(self) -> dict:
         """The operator's "Who's here?"."""
@@ -433,7 +562,7 @@ class Channel:
         n = zlib.crc32(str(self.m.call() or "").upper().encode()) % ANSWER_SLOTS
         return ANSWER_FIRST_S[k] + n * ANSWER_SLOT_S[k]
 
-    def _question(self, d: dict, call: str, now: float):
+    def _question(self, d: dict, call: str, now: float, back=()):
         """An announcement from `call` was just heard (before the roster is updated): is it "who is here?"; if so,
         line up our answer."""
         call = (call or "").upper()
@@ -456,8 +585,11 @@ class Channel:
             return
         if self.answer:                                  # one answer covers every question waiting for it
             self.answer["by"].append(call)
+            if back and list(back) not in self.answer["via"]:
+                self.answer["via"].append(list(back))
             return
-        self.answer = {"due": now + self._slot_s(), "until": now + ANSWER_GIVEUP_S, "asked_at": now, "by": [call]}
+        self.answer = {"due": now + self._slot_s(), "until": now + ANSWER_GIVEUP_S, "asked_at": now, "by": [call],
+                       "via": [list(back)] if back else []}  # a question that came through a relay is answered there too
 
     def _answer(self, d: dict, v, s: dict, now: float, ok: bool) -> bool:
         """Answer a "who is here?" with our announcement when its slot comes and the frequency is clear. True when a
@@ -476,7 +608,7 @@ class Channel:
         if ok and d["on"]:
             if (d.get("last_announce") or 0) <= a["asked_at"]:  # not if we announced since the question anyway
                 try:
-                    self.announce()
+                    self.announce(extra=a.get("via") or ())
                     sent = True
                 except Exception:  # noqa: BLE001
                     pass
@@ -485,9 +617,7 @@ class Channel:
             try:
                 if (e is not None and e.answering(self.m.rid) and e.rules(self.m.rid)["announce"][0]
                         and (d.get("e_last_announce") or 0) <= a["asked_at"]):
-                    v.cq(d.get("announce_via") or (), call=e.call(self.m.rid))
-                    d["e_last_announce"] = now
-                    self.save(d)
+                    self._einstein_frames(d, v, e, now, True, a.get("via") or ())
                     sent = True
             except Exception:  # noqa: BLE001
                 pass
@@ -530,11 +660,40 @@ class Channel:
                     raise ValueError("choose a station first")
                 r = d["roster"].setdefault(c, {"call": c, "first_at": self.clock(), "unread": 0, "heard_at": None})
                 via = clean_via(body.get("via"), kind, self.m.call(), c)
-                if via != (r.get("via") or []):
-                    r["speed"] = None                            # measured over the old path
-                r.update(via=via, via_by="you" if via or body.get("direct") else None)
-            if "announce_via" in body:                           # ... and for your own announcements
-                d["announce_via"] = clean_via(body["announce_via"], kind, self.m.call())
+                mode = body.get("route")                         # "auto" | "direct" | "via"; older pages: a path or none
+                if mode is None:
+                    mode = "via" if via else ("direct" if body.get("direct") else "auto")
+                if mode == "auto":
+                    r.pop("route", None)
+                elif mode == "direct":
+                    r["route"] = {"via": []}
+                elif via:
+                    r["route"] = {"via": via}
+                else:
+                    raise ValueError("which digipeater? Type its call, or choose Auto or Direct")
+                (r.get("fail") or {}).clear()                    # your choice: tried afresh
+                self._reroute(d, c, note=False)
+            from .vara import CALL_RE as _CALL
+            if "routes" in body:                                 # the ways your own announcements go
+                d["routes"] = routes.clean_routes(body["routes"], kind, self.m.call(), clean_via, lambda x: bool(_CALL.match(x)))
+            if "announce_via" in body:                           # older pages: one relayed route beside the direct one
+                av = clean_via(body["announce_via"], kind, self.m.call())
+                d["routes"] = routes.default_routes() + ([{"via": av, "on": True, "every": 1, "check": []}] if av else [])
+            if "relay_add" in body:                              # a digipeater you know of (a gateway's, a hilltop's)
+                for c in clean_via(body["relay_add"], kind, self.m.call()):
+                    if c not in d["relays"]:
+                        d["relays"].append(c)
+                d["relays"] = d["relays"][:12]
+            if "relay_remove" in body:
+                d["relays"] = [c for c in d["relays"] if c != str(body["relay_remove"]).upper()]
+            if "direct_min_sn" in body:
+                try:
+                    x = float(body["direct_min_sn"])
+                except (TypeError, ValueError):
+                    raise ValueError("the weakest signal for a direct link: a number in dB") from None
+                if not -20 <= x <= 40:
+                    raise ValueError("the weakest signal for a direct link is -20 to 40 dB")
+                d["direct_min_sn"] = x
             if "pin" in body:
                 d["pinned"] = str(body["pin"]).upper() if body["pin"] else None
             self.save(d)
@@ -709,20 +868,23 @@ class Channel:
             peer = (data.get("peer") or (v.state().get("peer") if v else None) or self.last_peer or "").upper() or None
             changed = True
             if name == "cq_heard":
-                self._question(d, data.get("call"), self.clock())
+                back = [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
+                self._question(d, data.get("call"), self.clock(), back)
                 self._heard(d, data.get("call"), "announce", ann_at=self.clock(),
                             **({"sn": data["sn"], "sn_at": self.clock(), "sn_from": "announce"}
                                if data.get("sn") is not None else {}))
                 r = d["roster"].get((data.get("call") or "").upper())
-                back = [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
-                if r is not None:                                # the way its announcement came is the way back to it
+                if r is not None:                                # the way its announcement came is a way back to it
                     r["heard_via"] = back
-                    if r.get("via_by") != "you" and (r.get("via") or []) != back:
-                        r.update(via=back, via_by="heard" if back else None, speed=None)
+                    self._evidence(r, back, self.clock())
+                    if not back and data.get("sn") is not None:
+                        r.setdefault("dsn", {}).update(rx=data["sn"], rx_at=self.clock())
                 self._guess_ai(d)
+                self._reroute_all(d)
             elif name == "here_list" and peer:                     # who the linked station hears (HERE line)
                 self._shared(d, peer, data.get("stations") or [])
                 self._guess_ai(d)
+                self._reroute_all(d)
             elif name == "connected":
                 self.linked = True
                 self.last_peer = peer
@@ -736,10 +898,14 @@ class Channel:
                         if it.get("by") == "einstein" and it["status"] == "held":
                             it["status"] = "queued"
                 self._heard(d, peer, "link")
-                if self.opened != peer and data.get("via") is not None:      # it called us: its path, backwards, is ours
-                    r, back = d["roster"][peer], [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
-                    if r.get("via_by") != "you" and (r.get("via") or []) != back:
-                        r.update(via=back, via_by="heard" if back else None, speed=None)
+                if self.opened == peer:                          # our call was answered: that path works
+                    self.link_via = list(self.opened_via or [])
+                elif data.get("via") is not None:                # it called us: its path, backwards, is ours
+                    self.link_via = [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
+                else:
+                    self.link_via = None
+                self._evidence(d["roster"][peer], self.link_via, self.clock())
+                self._reroute(d, peer)
                 if self.opened == peer and self.connect_at:      # how long the call took: part of every file's time
                     d["roster"][peer]["setup_s"] = round(self.clock() - self.connect_at + 3, 1)
                 self.activity_at = self.clock()
@@ -747,10 +913,14 @@ class Channel:
                 self.refused.pop(peer or "", None)
             elif name == "sn" and peer:
                 self._heard(d, peer, "link", sn=data.get("sn"), sn_at=self.clock(), sn_from="link")
+                if self.link_via == [] and data.get("sn") is not None:   # measured on a direct link: what "good enough" goes by
+                    d["roster"][peer].setdefault("dsn", {}).update(rx=data["sn"], rx_at=self.clock())
             elif name == "report" and peer:                      # how that station receives us (vara.py RPT)
                 r = d["roster"].get(peer)
                 if r is not None:
                     r["they_hear"] = {"sn": data.get("sn"), "rx": data.get("rx"), "tx": data.get("tx"), "at": self.clock()}
+                    if self.link_via == [] and data.get("sn") is not None:
+                        r.setdefault("dsn", {}).update(tx=data["sn"], tx_at=self.clock())
             elif name == "bitrate" and peer:
                 self._heard(d, peer, "link", **{"bps_" + data.get("way", "tx"): data.get("bps")})
             elif name in ("test_started", "file_progress") and peer:
@@ -903,6 +1073,7 @@ class Channel:
                         if it.get("by") == "einstein" and it["status"] in ("queued", "sending"):
                             it["status"] = "held"
                 self.opened, self.connect_at, self.linked, self.local = None, None, False, None
+                self.opened_via = self.link_via = None
                 self.orphan_at = None
                 self.m.cover_peer = None
                 if d.get("pinned") == gone:
@@ -915,6 +1086,23 @@ class Channel:
     def _connecting_failed(self, d: dict, call: str) -> bool:
         """A link we asked for never came up: count a try on what waits for that station; give up after TRIES."""
         hit = False
+        now, used = self.clock(), list(self.opened_via or [])
+        r = d["roster"].get(call)
+        waiting = [it for it in d["threads"].get(call, []) if it["dir"] == "out" and it["status"] == "queued"]
+        if waiting and all(it.get("kind") == "checkin" for it in waiting):
+            for it in waiting:                               # a check-in is one call: the next keep-alive tries again
+                it.update(status="failed", why=f"{call} did not answer {routes.label(it.get('via'))}")
+            return True
+        if r is not None:
+            r.setdefault("fail", {})[routes.key(used)] = now
+            new = self._reroute(d, call, note=False)
+            if waiting and new != used and not any(it.get("rerouted") for it in waiting):
+                why = f"no answer {routes.label(used)}: trying {routes.label(new)}"
+                for it in waiting:                           # once per message, and not counted as a try
+                    it.update(rerouted=True, why=why)
+                d["route_note"] = {"call": call, "via": new, "why": why, "at": now}
+                self.backoff[call] = now + REROUTE_S
+                return True
         for it in d["threads"].get(call, []):
             if it["dir"] == "out" and it["status"] == "queued":
                 it["tries"] = it.get("tries", 0) + 1
@@ -1007,7 +1195,7 @@ class Channel:
                 self.save(d)
                 return
             if session == "connecting":
-                hops = len((d["roster"].get(self.opened or "") or {}).get("via") or [])
+                hops = len(self.opened_via or [])
                 if self.connect_at and now - self.connect_at > CONNECT_TIMEOUT_S * (1 + hops):
                     try:
                         v.abort("no answer")
@@ -1018,6 +1206,10 @@ class Channel:
                     self.opened, self.connect_at = None, None
                     self.save(d)
                 return
+            if self._send_queued(d, v, s, now, ok):             # the announcement's next route
+                return
+            if self.ann_q:
+                return                                           # ... which goes before anything new
             if self._answer(d, v, s, now, ok):                  # "who is here?": our answer
                 return
             if self.second_at and now >= self.second_at and not s.get("busy") and ok and d["on"]:
@@ -1038,9 +1230,12 @@ class Channel:
                 return                                           # the modem is still keyed (an abort's last burst, an
                 #                                                  announcement): the call goes when it stops
             if nxt:
+                q = [it for it in d["threads"].get(nxt, []) if it["dir"] == "out" and it["status"] == "queued"]
+                via = (list(q[0].get("via") or []) if q and all(it.get("kind") == "checkin" for it in q)
+                       else self._reroute(d, nxt))               # a check-in goes by its announce route
                 try:
-                    v.connect(nxt, (d["roster"].get(nxt) or {}).get("via") or ())
-                    self.opened, self.connect_at = nxt, now
+                    v.connect(nxt, via)
+                    self.opened, self.connect_at, self.opened_via = nxt, now, via
                 except Exception as e:  # noqa: BLE001
                     for it in d["threads"].get(nxt, []):
                         if it["dir"] == "out" and it["status"] == "queued":
@@ -1110,6 +1305,11 @@ class Channel:
                     seq = v.send_chat(it["text"], re=q["ref"]) if q and threads else v.send_chat(it["text"])
                     it.update(status="sent", link_at=self.clock())
                     self.seq_map[(peer, "chat", seq)] = it["id"]
+                elif it["kind"] == "checkin":
+                    if s.get("peer_proto") is None:
+                        return                                   # the handshake is the check-in
+                    it.update(status="delivered", link_at=self.clock())
+                    continue
                 elif it["kind"] == "note":
                     if s.get("peer_proto") is None:
                         return                                   # after the handshake
@@ -1208,6 +1408,12 @@ class Channel:
             k, _, val = str(c).lstrip("+").partition("=")
             kv[k.upper()] = val
         r["shook"] = True                        # it has said what it is: no more guessing (_guess_ai)
+        from .vara import CALL_RE as _CALL
+        dg = str(kv.get("DIGI") or "").upper()   # "+DIGI=<call>": it relays links for others at that call (routes.py)
+        if dg and _CALL.match(dg):
+            r["digi"] = dg
+        else:
+            r.pop("digi", None)
         if (r.get("ai") or {}).get("guess"):
             r.pop("ai", None)
         if "AI" in kv and not kv["AI"]:
@@ -1292,11 +1498,19 @@ class Channel:
                 return
             if now - (d.get("e_last_announce") or 0) < d["every_min"] * 60:
                 return
-            v.cq(d.get("announce_via") or (), call=e.call(self.m.rid))
-            d["e_last_announce"] = now
-            self.save(d)
+            self._einstein_frames(d, v, e, now, False)
         except Exception:  # noqa: BLE001
             pass
+
+    def _einstein_frames(self, d: dict, v, e, now: float, ask: bool, extra=()):
+        """The assistant's announcement at its own call, by the same routes as the operator's."""
+        n = int(d.get("e_ann_n") or 0)
+        paths = self._paths(d, n, ask, extra)
+        call = e.call(self.m.rid)
+        v.cq(paths[0], call=call)
+        d["e_last_announce"], d["e_ann_n"] = now, n + 1
+        self._queue_frames(paths[1:], call, paths[0], now)
+        self.save(d)
 
     # ----- the view -----
     def _einstein_view(self):
@@ -1325,10 +1539,19 @@ class Channel:
         v = self.m.vara
         s = v.state() if v else {}
         roster = []
+        mine = self._mine()
         for c, r in d["roster"].items():
             th = d["threads"].get(c, [])
             sp = r.get("speed")
-            r = dict(r, est=[[n, round(estimate_s(sp, n))] for n in EST_SIZES] if sp else None)
+            ch = routes.choose(d, r, now, mine)
+            r = dict(r, est=[[n, round(estimate_s(sp, n))] for n in EST_SIZES] if sp else None, via=ch["via"],
+                     via_by="you" if not ch["auto"] else ("heard" if ch["via"] else None),
+                     route_view={"via": ch["via"], "auto": ch["auto"], "why": ch["why"],
+                                 "options": [{"via": x, "why": w} for x, w in routes.relays(d, r, now, mine)],
+                                 "direct": routes.direct_state(r, now, bool(ch["via"]), float(d.get("direct_min_sn", routes.MIN_SN)))[0],
+                                 "speeds": {k: (x or {}).get("bps") for k, x in
+                                            dict(r.get("speeds") or {}, **({routes.key(r.get("via")): sp} if sp else {})).items() if x}})
+            th = [it for it in th if it.get("kind") != "checkin"]
             roster.append(dict(r, state=self.presence(r, d["every_min"], now) if r.get("heard_at") else "unheard",
                                age_s=round(now - r["heard_at"]) if r.get("heard_at") else None,
                                linked=(s.get("session") == "connected" and (s.get("peer") or "").upper() == c),
@@ -1355,9 +1578,14 @@ class Channel:
                    "answered": sorted(c for c, r in d["roster"].items() if (r.get("ann_at") or 0) > asked)}
         return {"on": d["on"], "every_min": d["every_min"], "next_announce_s": nxt, "presets": d["presets"], "ask": ask,
                 "asks": d.get("asks") or [], "asks_max": ASKS_MAX, "share_loc": d.get("share_loc", True),
-                "pinned": d.get("pinned"), "roster": roster, "announce_via": d.get("announce_via") or [],
+                "pinned": d.get("pinned"), "roster": roster,
+                "announce_via": next((rt["via"] for rt in d["routes"] if rt.get("via") and rt.get("on", True)), []),
+                "routes": d["routes"], "relays": routes.known_relays(d), "my_relays": d.get("relays") or [],
+                "route_note": (d.get("route_note") if now - ((d.get("route_note") or {}).get("at") or 0) <= 600 else None),
+                "direct_min_sn": float(d.get("direct_min_sn", routes.MIN_SN)), "max_routes": routes.MAX_ROUTES,
+                "ardop": self._ardop(),
                 "testing": s.get("testing"), "bitrate": s.get("bitrate"),
-                "threads": {c: th[-120:] for c, th in d["threads"].items()},
+                "threads": {c: [it for it in th if it.get("kind") != "checkin"][-120:] for c, th in d["threads"].items()},
                 "me": {"call": self.m.call(), "name": op.get("name") or "", "grid": op.get("grid") or ""},
                 "local": s.get("local"),
                 "einstein": self._einstein_view(),

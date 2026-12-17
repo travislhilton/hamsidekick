@@ -564,3 +564,24 @@ def test_a_gateway_frequency_modem_never_transmits_for_the_operator(tmp_path):
     (src / "ARDOP_Win.exe").write_bytes(b"x")
     assert st.vara.settings({"radio": aid, "tnc_from": str(src)})["modems"][0]["cfg"]["tnc_from"] == str(src)
 
+
+
+def test_a_modem_that_relays_says_so_in_its_handshake(tmp_path):
+    """Owner 2026-12-16 (routes): other stations route through a digipeater only when it says it is one. ARDOP FM:
+    the modem's own call while "Relay for other stations" is ticked. VARA FM: the Digipeater call typed from VARA's
+    own setup (the station cannot switch VARA's digipeater on)."""
+    st, rid = _st(tmp_path, freq=445.525, cls="technician")
+    st._vara = varalink.Link(st, factory=FakeVara)
+    st.vara.settings({"enabled": True, "radio": rid, "kind": "fm"})
+    m = st.vara.modem(rid)
+    assert "+DIGI" not in m._caps(m.call()) and m.digi_call() is None
+    with pytest.raises(ValueError, match="Digipeater call first"):
+        st.vara.settings({"radio": rid, "digi": True})
+    with pytest.raises(ValueError, match="not a callsign"):
+        st.vara.settings({"radio": rid, "digi_call": "NOT!"})
+    st.vara.settings({"radio": rid, "digi_call": "w9xyz-4", "digi": True})
+    assert m.digi_call() == "W9XYZ-4" and m._caps(m.call()).endswith(" +DIGI=W9XYZ-4")
+    st.vara.settings({"radio": rid, "gateway": True})                     # a gateway-frequency modem offers nothing
+    assert m.digi_call() is None
+    st.vara.settings({"radio": rid, "gateway": False, "digi_call": ""})
+    assert m.digi_call() is None and not m.cfg()["digi"]

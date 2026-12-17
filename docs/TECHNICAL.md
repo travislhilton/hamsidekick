@@ -294,6 +294,15 @@ files. One radio transmits one thing at a time: a modem starts nothing while its
 has PTT. `Modem.gateway()` is the *Gateway frequency: Einstein only* setting (`operator_ok()` False, `covers()`
 False, `clear_ok()` = nothing heard or sent for `GATEWAY_CLEAR_S` = 15 s, counted from the modem link coming up).
 
+**Routes** (`station/routes.py`, [VARA.md](VARA.md#routes-which-path-a-link-uses)). Pure functions over the channel's
+saved state: `choose` (a station's path now: pinned, else direct when `direct_state` says it is good enough, else
+the best of `relays`), `clean_routes` / `frames` (the announce routes and which of them one announcement uses),
+`known_relays`. `varachan.py` keeps the evidence on each roster row (`direct_at`, `relay`, `dsn`, `fail`, `digi`),
+calls `_reroute` when something is heard and before each call, retries a failed call once by another route
+(`_connecting_failed`), sends an announcement's frames one route at a time (`ann_q`, `_send_queued`) and queues
+ARDOP check-in links (`_checkins`: hidden thread items of kind `checkin`). `Modem.digi_call` puts `+DIGI=<call>`
+in the handshake.
+
 **ARDOP** (`station/ardop.py`, [ARDOP.md](ARDOP.md)). `Ardop` speaks the ARDOP_Win host protocol (command port and
 framed data port) and presents the same interface as `Vara`, so HSK1 and everything above it are unchanged. `Tnc`
 owns the station's own copy of the program in `data\ardop\<radio>-<hf|fm>\`: copied from Winlink Express (or
