@@ -1169,3 +1169,25 @@ def test_a_close_the_modem_never_confirms_is_dropped(tmp_path):
     clk.t += vc.CLOSE_S
     m.chan.tick()
     assert v.calls[-1][0] == "abort"
+
+
+def test_a_link_that_came_up_at_our_end_only_is_dropped(tmp_path):
+    """On the air 2026-12-17: a call through a digipeater was CONNECTED here, the far TNC never got its confirmation
+    and gave up, and ours held the dead link and the frequency for 300 s."""
+    for taken in (False, True):
+        st, m, v, clk = _chan(tmp_path / str(taken))
+        m.act("csend", {"to": "K7ABC", "text": "hello"})
+        m.chan.tick()
+        v.st.update(session="connected", peer="K7ABC", peer_proto=None, buffer=80)
+        m._event("connected", {"peer": "K7ABC", "via": []})
+        m.chan.tick()
+        clk.t += vc.DEAD_S - 5
+        m.chan.tick()
+        assert not any(c[0] == "abort" for c in v.calls)
+        if taken:
+            v.st.update(buffer=0)                        # a station with no handshake that takes our bytes: a link
+        clk.t += 10
+        m.chan.tick()
+        assert any(c[0] == "abort" for c in v.calls) is (not taken)
+        if not taken:
+            assert [it.get("tries") for it in m.chan.load()["threads"]["K7ABC"] if it["dir"] == "out"] == [1]

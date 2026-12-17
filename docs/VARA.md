@@ -41,6 +41,8 @@ The bytes may arrive in any size of piece: a receiver buffers until a header lin
 
 **A close that is never confirmed.** When the station has asked the modem to close a quiet link and the link is still up 20 s later (40 s through one digipeater, 60 s through two), it drops the link with `ABORT`. Measured on an ARDOP FM link through a digipeater: the far end closed 12 s after `DISCONNECT`, the confirmation never came back, and the calling TNC held the frequency for its 120 s timeout.
 
+**A link that came up at one end only.** A link the station opened on which nothing at all has come from the other station, with its own first bytes still unsent, is dropped after 45 s (90 s through one digipeater) and what was waiting counts a try. Measured on ARDOP FM through a digipeater: the caller was told `CONNECTED`, the far TNC never got its confirmation and gave up after 113 s, and the caller's TNC held the frequency for 300 s.
+
 **Digipeaters (VARA FM).** `CONNECT <me> <them> VIA <digi1> [<digi2>]` (in capitals: VARA FM answers `WRONG` to a lower-case `via`) and `CQFRAME <me> <digi1> [<digi2>]` relay
 a link or an announcement through at most two VARA FM digipeaters (a VARA FM whose Digipeater call is set in its
 own VARA Setup). A CQ frame heard through digipeaters is reported with them after the call; the station keeps that
