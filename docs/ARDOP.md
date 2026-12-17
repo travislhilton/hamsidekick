@@ -115,10 +115,16 @@ callsign. The gateway's own modems are its own program's: the station cannot see
 starts nothing there. Code: `varalink.Modem.tx_allowed`;
 `tests/test_varalink.py::test_an_answer_only_modem_starts_nothing_and_still_answers`.
 
-## Not tried on the air yet
+## Tried on the air
 
-As of 2026-12-16 the ARDOP modem is unit-tested against a fake TNC and its host commands were checked against a real
-ARDOP_Win 1.9.2 (every setup command above is accepted, and the replies' form). Not yet seen
-between two real stations: a chat link, the `CONNECTED` / `TARGET` lines of an incoming call, how an ID frame heard is
-reported, a call through a digipeater, and the TNC's `SN` / `SPEED` reports (the station asks for them; the signal
-figures stay empty if this TNC does not give them).
+2026-12-16, two stations on ARDOP FM (ARDOP_Win 1.9.2), simplex: announcements heard both ways (ID frames), a chat
+link each way, a 10 KB file, the FM level test, and the assistant answering at its own call (the modem's auxiliary
+call; `TARGET` names which call was called). The TNC reports `SN <dB>` during a link.
+
+That evening also showed one fault, since fixed: a call sent while the TNC was still keyed after an abort comes back
+`FAULT BURSTCALL MODEM IS NOT IDLE` and nothing goes out. The station now waits for the TNC to unkey before a call,
+and a call the TNC refuses is freed to be tried again.
+
+Not yet seen: a call through a digipeater, ARDOP HF, and a speed in bits a second from the TNC's `SPEED` line (its
+form here is `SPEED 4/N/2400 TX BURST 16QAM OFDM | 94 B PAYLOAD | RATE 648/1620 | LDPC 2/2`; the station does not
+read a speed from it yet). A finished file's line shows its own average speed (size over time).

@@ -401,7 +401,7 @@ you chose is remembered. Each column shows:
   back-and-forth). Replies come back the same way. A station that does not answer is called 3 times, then ⚠ **Retry**.
   **Send a file:** choose the station, then **📎 Send a file…** beside Send and pick the file (up to 5 MB). You are
   told about how long it should take, and it goes out by itself like a message: ⏳ waiting, ↗ sending, ✓✓ delivered
-  (the other station checked it whole) with the time it took. **Receive a file:** nothing to press. It appears in
+  (the other station checked it whole) with the time it took and its average speed (bps). **Receive a file:** nothing to press. It appears in
   the chat with that station as a 📎 link, and under **Files received**; it is kept in the modem's `inbox` folder.
   In the browser on the station PC, **Open** opens it with its usual program (it asks first: the file came over the
   air) and **Show in folder** opens the folder with the file selected; from a phone or another PC, click the name to

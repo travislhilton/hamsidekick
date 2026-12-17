@@ -361,6 +361,7 @@ def test_a_file_arriving_has_its_own_line_in_the_chat_from_the_start(tmp_path):
     m._event("file_received", {"seq": 1, "name": "big.xlsx", "size": 5000, "path": "/x/inbox/20261118-K7ABC-big.xlsx", "peer": "K7ABC"})
     th = m.chan.view()["threads"]["K7ABC"]
     assert len(th) == 1 and th[0]["status"] == "received" and th[0]["name"] == "20261118-K7ABC-big.xlsx" and th[0]["took_s"] == 40
+    assert th[0]["bps"] == 1000                                          # 5000 bytes in 40 s: its average speed
     m._event("file_receiving", {"seq": 2, "name": "b.pdf", "size": 900})
     m._event("file_rejected", {"seq": 2, "name": "b.pdf", "size": 900, "done": 300, "why": "you cancelled it", "peer": "K7ABC"})
     m._event("file_receiving", {"seq": 3, "name": "c.pdf", "size": 900})

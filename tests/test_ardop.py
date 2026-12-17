@@ -87,6 +87,8 @@ class FakeTnc:
             self.mycall = w[1]
         elif k == "MYAUX":
             self.aux = w[1].split(",")
+        elif k in ("ARQCALL", "BURSTCALL") and getattr(self, "not_idle", False):
+            self.push(f"FAULT {k} MODEM IS NOT IDLE")
         elif k in ("ARQCALL", "BURSTCALL"):
             dest = w[1]
             via = w[w.index("VIA") + 1:-1] if "VIA" in w else []
@@ -251,6 +253,23 @@ def test_a_call_nobody_answers_ends_as_a_failed_call(pair):
     A_.v.connect("K7ABC")
     assert wait(lambda: A_.got("disconnected"))
     assert A_.got("disconnected")[-1]["why"] == "no answer" and A_.v.state()["session"] == "idle"
+
+
+def test_a_call_the_tnc_refuses_or_would_refuse_is_freed_to_be_tried_again(pair):
+    """On the air 2026-12-16: a call 5 s after an abort, with the TNC still keyed, came back "FAULT BURSTCALL MODEM IS
+    NOT IDLE"; nothing went out, yet the station waited for that link and the message stayed where it was."""
+    A_, B_ = pair
+    A_.fake.push("PTT TRUE")
+    assert wait(lambda: A_.v.state()["ptt"])
+    with pytest.raises(V.VaraRefused, match="still sending"):
+        A_.v.connect("K7ABC")
+    assert not [c for c in A_.fake.cmds if c.startswith("BURSTCALL")] and A_.v.state()["session"] == "idle"
+    A_.fake.push("PTT FALSE")
+    assert wait(lambda: not A_.v.state()["ptt"])
+    A_.fake.not_idle = True
+    A_.v.connect("K7ABC")
+    assert wait(lambda: A_.got("disconnected"))
+    assert "refused the call" in A_.got("disconnected")[-1]["why"] and A_.v.state()["session"] == "idle"
 
 
 def test_an_announcement_is_an_id_frame_and_the_other_station_hears_it(pair):

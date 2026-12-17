@@ -385,6 +385,8 @@ class Ardop(Vara):
         self._need_link()
         if self.st["session"] != "idle":
             raise VaraRefused("already in a session: disconnect first")
+        if self.st.get("ptt"):                              # on the air 2026-12-16: a call 5 s after an abort, with the
+            raise VaraRefused("the modem is still sending: the call goes when it stops")   # TNC still keyed, was refused
         self._need_tx("operator")
         with self.lock:
             self.st["session"], self.st["peer"], self.st["via"] = "connecting", dest, via
@@ -636,6 +638,9 @@ class Ardop(Vara):
                     self.st["error"] = ("ARDOP has no sound card: open the ARDOP window on the station PC → Settings → "
                                         "Virtual TNC Setup, and choose this radio's sound card")
             self._emit("wrong", {"command": self.st["last_cmd"], "fault": text[:160]})
+            if self.st["session"] == "connecting" and ("CALL" in text.upper() or "NOT IDLE" in text.upper()):
+                self._ended("the modem refused the call: " + text[:80].lower())   # "FAULT BURSTCALL MODEM IS NOT IDLE":
+                #                                    nothing went out, so no link will come: free the call to be tried again
         elif k == "CODEC" and len(w) > 1:
             with self.lock:
                 self.st["soundcard_ok"] = up[1] == "TRUE"

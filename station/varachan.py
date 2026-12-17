@@ -149,6 +149,12 @@ def clean_asks(raw) -> list[dict]:
     return out[:ASKS_MAX]
 
 
+def _file_bps(it: dict):
+    """A finished file's average speed over its whole time (bits a second), for its line in the thread."""
+    if it.get("size") and it.get("took_s"):
+        it["bps"] = round(int(it["size"]) * 8 / max(0.1, float(it["took_s"])))
+
+
 class Channel:
     def __init__(self, modem, clock=time.time):
         self.m, self.clock = modem, clock
@@ -799,6 +805,7 @@ class Channel:
                 it["name"] = Path(data["path"]).name if data.get("path") else data.get("name")
                 if it.get("at"):
                     it["took_s"] = round(self.clock() - it["at"], 1)
+                    _file_bps(it)
                 self.activity_at = self.clock()
                 mp = getattr(self.m.st, "maps", None)
                 if data.get("path") and mp is not None and mp.is_map(it["name"]):   # a map: on the dashboard map (maps.py)
@@ -840,6 +847,7 @@ class Channel:
                     it.update(status="delivered" if name == "file_sent" else "failed", why=data.get("why"))
                     if name == "file_sent" and it.get("link_at"):
                         it["took_s"] = round(self.clock() - it["link_at"], 1)
+                        _file_bps(it)
                 self.activity_at = self.clock()
             elif name == "buffer" and peer and data.get("bytes") == 0:
                 for it in d["threads"].get(peer, []):            # VARA's ARQ: the other modem has every byte
@@ -1007,6 +1015,9 @@ class Channel:
             nxt = self._next(d, now)
             if nxt and s.get("soundcard_ok") is False:
                 return                                           # VARA has no sound card: a call could not go out
+            if nxt and s.get("ptt"):
+                return                                           # the modem is still keyed (an abort's last burst, an
+                #                                                  announcement): the call goes when it stops
             if nxt:
                 try:
                     v.connect(nxt, (d["roster"].get(nxt) or {}).get("via") or ())
