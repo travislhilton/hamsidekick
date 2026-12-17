@@ -146,7 +146,7 @@ the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against on
 | | measured | so |
 |---|---|---|
 | the station's command to its transmitter keyed | 0.07 to 0.17 s | |
-| keyed to `BUSY` at the other stations | 0.26 to 0.33 s | a slot of **1.0 s** (worst case 0.5 s, the station's 0.2 s timer, and a margin) |
+| keyed to `BUSY` at the other stations | 0.26 to 0.44 s | a slot of **1.0 s** (worst case 0.6 s, the station's 0.1 s timer, and a margin) |
 | `BUSY` held after the signal ends | 5.3 s at every station | a fixed gap of only **0.5 s**: the modem's own hold already outlasts the pauses inside a link |
 | an ID frame (announcement) on the air | 8.5 s | |
 

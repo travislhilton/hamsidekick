@@ -56,7 +56,7 @@ def is_ardop(mid: str) -> bool:
 
 PORTS = (8300, 8310, 8320, 8330, 8340, 8350)       # suggested pairs: cmd, cmd + 1
 CHECK_S = 5
-FAST_S = 0.2                       # the turn timer (contend.py)
+FAST_S = 0.1                       # the turn timer (contend.py)
 
 
 VARA_SCAN_S = 60.0            # how long the scan of VARA copies on this PC (vara_copies) is kept

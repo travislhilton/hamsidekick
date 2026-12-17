@@ -28,9 +28,9 @@ import threading
 
 # By modem and band ("fm", "hf": VARA; "ardop-fm", "ardop-hf"). Measured 2026-12-17 on five stations on one 70 cm FM
 # frequency, ARDOP FM (ARDOP_Win), from the modems' own PTT and BUSY lines, the PCs' clocks corrected against one
-# time server: command to transmitter keyed 0.07 to 0.17 s; keyed to BUSY at the other stations 0.26 to 0.33 s; and
+# time server: command to transmitter keyed 0.07 to 0.17 s; keyed to BUSY at the other stations 0.26 to 0.44 s; and
 # the TNC holds BUSY for 5.3 s after a signal ends, the same at every station. So an ARDOP FM slot is 1.0 s (the
-# worst case seen, 0.5 s, plus this program's 0.2 s timer and a margin), and its fixed gap is short: the TNC's own
+# worst case seen, 0.6 s, plus this program's 0.1 s timer and a margin), and its fixed gap is short: the TNC's own
 # 5.3 s already outlasts the pauses inside a link. VARA's detector lets go at once (no hold), so VARA keeps a real
 # gap. The VARA and HF figures are estimates: no two stations with those modems free were on one frequency that day.
 SLOT_S = {"fm": 1.5, "hf": 2.5, "ardop-fm": 1.0, "ardop-hf": 2.5}   # longer than key-up to "busy" at the others
