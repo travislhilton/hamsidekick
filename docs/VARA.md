@@ -130,7 +130,7 @@ does not send the moment the frequency clears (`station/contend.py`):
 - **The count pauses; it does not start again.** When someone else transmits first, the station keeps what is left
   of its count for the next clear moment, so the one that has waited longest tends to go next.
 - **Urgent traffic draws from fewer slots:** an operator's message 0 to 3, Einstein's call back 2 to 5, a keep-alive
-  4 to 11.
+  4 to 11. An answer to "Who's here?" whose own slot found the frequency busy draws 0 to 5.
 - **A call that got no answer** is tried again after a random 20 to 45 s (it was a fixed 30 s, so two stations
   whose calls collided would collide again), and its next turn is drawn from twice as many slots, up to 16.
 - **Keep-alives** go up to a tenth of their interval early, never late, so stations started together drift apart.
@@ -139,6 +139,21 @@ does not send the moment the frequency clears (`station/contend.py`):
 "The frequency" is what either of the radio's modems hears (VARA and ARDOP beside each other), this station's own
 transmitter, and a link up here. Each wait that ends is written to the modem's `raw.log` (`# TURN <what>
 slots=<n> waited=<s>`), whose lines are stamped to the millisecond.
+
+**The figures, and how they were measured** (2026-12-17, five stations on one 70 cm FM frequency, ARDOP FM, from
+the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against one time server):
+
+| | measured | so |
+|---|---|---|
+| the station's command to its transmitter keyed | 0.07 to 0.17 s | |
+| keyed to `BUSY` at the other stations | 0.26 to 0.33 s | a slot of **1.0 s** (worst case 0.5 s, the station's 0.2 s timer, and a margin) |
+| `BUSY` held after the signal ends | 5.3 s at every station | a fixed gap of only **0.5 s**: the modem's own hold already outlasts the pauses inside a link |
+| an ID frame (announcement) on the air | 8.5 s | |
+
+VARA lets go of `BUSY` the moment a signal ends, so VARA FM keeps a real gap (2.0 s) and a 1.5 s slot; VARA HF and
+ARDOP HF use 2.5 s slots. Those three are estimates until two stations with those modems are measured the same
+way. A `BUSY` shorter than a quarter of a second (VARA reports a few milliseconds of it on noise) does not start
+the gap again.
 
 This does nothing for two stations that cannot hear each other: neither hears the other key up. There only the
 random retry separates them.

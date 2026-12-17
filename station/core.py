@@ -840,8 +840,11 @@ class Station:
     def restart_busy(self) -> str | None:
         """Why a restart must wait (None: it may go now). 2026-12-07: saving the radios on a station restarted it in
         the middle of its Einstein's 13 KB map file going out over VARA; the link and the file were lost."""
-        try:
-            if (self.schedule_now() or {}).get("current"):
+        try:                                             # a scheduled net holds a restart only while a radio that
+            cur = (self.schedule_now() or {}).get("current")     # would record it is listening (owner 2026-12-16 and
+            if cur and any(r.get("role") != "winlink" and r.get("state") not in ("paused", "stopped")   # 12-17:
+                           and (not cur.get("radio") or rid == cur.get("radio"))       # "the radios are stopped")
+                           for rid, r in list(self.radios.items())):
                 return "a net is on the air"
         except Exception:  # noqa: BLE001
             pass

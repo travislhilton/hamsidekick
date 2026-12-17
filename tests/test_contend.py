@@ -79,6 +79,28 @@ def test_the_pause_inside_a_link_is_not_a_clear_frequency(turns):
     assert not c.go("message", 110.0)
 
 
+def test_a_few_milliseconds_of_busy_is_noise_and_does_not_start_the_gap_again(turns):
+    c = Contention(rng=Rng(slots=1))
+    c.air(False, 0.0)
+    c.air(True, 100.0)
+    assert not c.go("message", 100.0)
+    c.air(False, 110.0)
+    c.air(True, 111.0)                                   # VARA on noise: BUSY ON and OFF 5 ms apart
+    c.air(False, 111.005)
+    t = 110.0 + BASE_S["fm"] + SLOT_S["fm"]
+    assert c.clear_at == 110.0 and c.go("message", t + 0.01)
+
+
+def test_ardop_fm_uses_its_measured_slot_and_short_gap(turns):
+    c = Contention(kind=lambda: "ardop-fm", rng=Rng(slots=2))
+    c.air(False, 0.0)
+    c.air(True, 100.0)
+    assert not c.go("message", 100.0)
+    c.air(False, 110.0)
+    assert SLOT_S["ardop-fm"] == 1.0 and BASE_S["ardop-fm"] == 0.5
+    assert not c.go("message", 112.4) and c.go("message", 112.5)
+
+
 def test_urgent_traffic_draws_from_fewer_slots_and_a_failed_call_from_more(turns):
     c = Contention(rng=random.Random(7))
     assert c.window("message", "call:K7ABC") == (0, 3) and c.window("announce", "announce") == (4, 11)
@@ -188,3 +210,29 @@ def test_a_data_only_station_keeps_the_pc_awake_and_nothing_more():
     src = inspect.getsource(core.Station._keep_awake_once)
     assert "data_only" in src and "hold_system(True)" in src and src.index("data_only") < src.index("wanted(")
     assert "st.data_only = True" in inspect.getsource(main)
+
+
+def test_an_answer_held_by_a_busy_frequency_takes_its_turn(tmp_path, turns):
+    """On the air 2026-12-17: an answer to "Who's here?" whose slot fell under another station's transmission went
+    out 0.18 s after the frequency cleared. Every station holding an answer would have sent at that moment."""
+    st, m, v, clk = _chan(tmp_path)
+    m.chan.cont.rng = Rng(slots=2)
+    m.act("join", {})
+    clk.t += 100
+    m._event("cq_heard", {"call": "K7ABC"})              # new to us: a question
+    assert m.chan.answer
+    n = len([c for c in v.calls if c == ("cq",)])
+    v.st.update(busy=True)
+    m._event("busy", {"on": True})
+    clk.t = m.chan.answer["due"] + 1
+    m.chan.tick()                                        # its slot, and someone is sending
+    assert len([c for c in v.calls if c == ("cq",)]) == n and m.chan.answer["held"]
+    clk.t += 8
+    v.st.update(busy=False)
+    m._event("busy", {"on": False})
+    assert m.chan.fast_due()
+    m.chan.tick()
+    assert len([c for c in v.calls if c == ("cq",)]) == n          # cleared: not at once
+    clk.t = m.chan.cont.due(clk()) + 0.01
+    m.chan.tick()
+    assert len([c for c in v.calls if c == ("cq",)]) == n + 1

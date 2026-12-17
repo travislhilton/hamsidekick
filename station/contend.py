@@ -18,7 +18,7 @@ A slot is longer than the time it takes the other stations to notice that one ha
 delay, the modem's leader and the listeners' busy detectors), so the station with the next number hears the first
 and holds. Two stations that cannot hear each other gain nothing from this; only the random retry helps them.
 
-The figures were measured on the air between five stations on one FM frequency (docs/VARA.md, "Taking turns").
+The figures are by modem; those for ARDOP FM were measured on the air (below, and docs/VARA.md "Taking turns").
 Pure: no modem, no clock of its own. varachan.py feeds it what the modem says and asks it when to send.
 """
 from __future__ import annotations
@@ -26,12 +26,20 @@ from __future__ import annotations
 import random
 import threading
 
-SLOT_S = {"fm": 1.5, "hf": 2.5}        # one slot: longer than key-up to "busy" at the other stations
-BASE_S = {"fm": 2.0, "hf": 4.0}        # after the frequency clears, before any slot counts
+# By modem and band ("fm", "hf": VARA; "ardop-fm", "ardop-hf"). Measured 2026-12-17 on five stations on one 70 cm FM
+# frequency, ARDOP FM (ARDOP_Win), from the modems' own PTT and BUSY lines, the PCs' clocks corrected against one
+# time server: command to transmitter keyed 0.07 to 0.17 s; keyed to BUSY at the other stations 0.26 to 0.33 s; and
+# the TNC holds BUSY for 5.3 s after a signal ends, the same at every station. So an ARDOP FM slot is 1.0 s (the
+# worst case seen, 0.5 s, plus this program's 0.2 s timer and a margin), and its fixed gap is short: the TNC's own
+# 5.3 s already outlasts the pauses inside a link. VARA's detector lets go at once (no hold), so VARA keeps a real
+# gap. The VARA and HF figures are estimates: no two stations with those modems free were on one frequency that day.
+SLOT_S = {"fm": 1.5, "hf": 2.5, "ardop-fm": 1.0, "ardop-hf": 2.5}   # longer than key-up to "busy" at the others
+BASE_S = {"fm": 2.0, "hf": 4.0, "ardop-fm": 0.5, "ardop-hf": 1.0}   # after the frequency clears, before a slot counts
+BLIP_S = 0.25                          # a "busy" shorter than this is noise: the frequency counts as having stayed clear
 WINDOWS = {                            # slots drawn from lo..hi, by what is to be sent
     "message": (0, 3),                 # an operator's message: a call to a station
     "einstein": (2, 5),                # the assistant's own call back with an answer
-    "answer": (0, 7),                  # our answer to "Who's here?" (several stations answer one question)
+    "answer": (0, 5),                  # our answer to "Who's here?", when its own slot found the frequency busy
     "announce": (4, 11),               # a keep-alive: the least urgent
 }
 MAX_SLOTS = 16
@@ -52,6 +60,8 @@ class Contention:
         self.rng = rng or random.Random()
         self.lock = threading.Lock()
         self.clear_at: float | None = None     # when the frequency last became clear; None: busy, or not known yet
+        self.busy_at = 0.0                     # when it last became busy, and what clear_at was then (a blip)
+        self.was_clear_at: float | None = None
         self.seen = False                      # air() has been told something
         self.pend: dict[str, dict] = {}        # key -> {"left": seconds of clear time still to wait, "since": t}
         self.fails: dict[str, int] = {}        # key -> calls in a row with no answer (widens the draw)
@@ -70,10 +80,12 @@ class Contention:
                     for p in self.pend.values():           # the count stops where it is
                         p["left"] = max(0.0, p["left"] - max(0.0, now - max(start, p["since"])))
                         p["since"] = now
+                    self.busy_at, self.was_clear_at = now, self.clear_at
                     self.clear_at = None
             elif self.clear_at is None:
-                self.clear_at = now
-                for p in self.pend.values():
+                blip = self.was_clear_at is not None and now - self.busy_at < BLIP_S
+                self.clear_at = self.was_clear_at if blip else now     # a few ms of "busy" (VARA on noise): not a
+                for p in self.pend.values():                           # transmission, the gap does not start again
                     p["since"] = now
 
     # ----- may it go -----

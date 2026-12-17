@@ -90,6 +90,12 @@ def test_a_restart_waits_while_a_net_a_signal_or_a_vara_link_would_be_cut(statio
     """2026-12-07: saving the radios restarted a station in the middle of its Einstein's map file going out."""
     station.schedule_now = lambda: {"current": {"name": "Test net"}}
     assert station.restart_busy() == "a net is on the air"
+    states = {k: r.get("state") for k, r in station.radios.items()}
+    for r in station.radios.values():                    # owner 2026-12-17: "the Sidekick radios are stopped": a net
+        r["state"] = "paused"                            # nobody here is recording does not hold a restart
+    assert station.restart_busy() is None
+    for k, r in station.radios.items():
+        r["state"] = states[k]
     station.schedule_now = lambda: {"current": None}
     assert station.restart_busy() is None
     rid = next(iter(station.radios))
