@@ -339,6 +339,19 @@ class Channel:
                 if p in ros and not (ros[p].get("ai") or {}).get("of"):
                     r["ai"] = {"of": p, "name": self._guess_name(b), "guess": True}
                     break
+            else:
+                # One of the operator's own stations whose operator call is not on the air (an Einstein beside a
+                # gateway answers at its own call only; on the air 2026-12-16 it was a bare call on the list of a
+                # station that had only heard it announce): our own callsign at -12 to -15 is where HAM Sidekick puts
+                # an assistant, and it is not this station's own.
+                try:
+                    me = self.m.call().upper()
+                    e = self.m.einstein()
+                    mine = {me, str(e.call(self.m.rid) or "").upper() if e is not None else ""}
+                except Exception:  # noqa: BLE001
+                    continue
+                if b == me.partition("-")[0] and 12 <= int(n) <= 15 and c not in mine:
+                    r["ai"] = {"of": b, "name": self._guess_name(b), "guess": True}
 
     def _guess_name(self, b: str) -> str:
         """The name shown for a guessed AI station until a link gives its own: another of the operator's own stations

@@ -1370,6 +1370,12 @@ def test_an_ai_station_only_heard_announcing_is_shown_as_a_likely_ai_until_a_lin
     m._event("connected", {"peer": "K7ABC-14", "local": "W9XYZ-7", "dir": "out"})
     m._event("handshake", {"peer": "K7ABC-14", "caps": ["+AI", "+OF=K7ABC-7", "+NAME=EINSTEIN", "+NONCE=AB"]})
     assert m.chan.load()["roster"]["K7ABC-14"]["ai"] == {"of": "K7ABC-7", "name": "Einstein"}
+    # another of the operator's own stations, heard only announcing, whose operator call is never on the air (an
+    # Einstein beside a gateway): our own callsign at -12 to -15 is an assistant; someone else's is not guessed
+    m._event("cq_heard", {"call": "W9XYZ-12"})
+    m._event("cq_heard", {"call": "N0CALL-13"})
+    ros = m.chan.load()["roster"]
+    assert ros["W9XYZ-12"]["ai"] == {"of": "W9XYZ", "name": "Einstein", "guess": True} and "ai" not in ros["N0CALL-13"]
     # ... and a person's station at such a call is never guessed again once it has shaken hands
     m._event("cq_heard", {"call": "N0CALL-2"})
     m._event("cq_heard", {"call": "N0CALL-9"})
