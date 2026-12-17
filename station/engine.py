@@ -78,6 +78,16 @@ class FakeEngine(Engine):
         return {"text": t, "looped": False, "model": self.name}
 
 
+class NoEngine(Engine):
+    """A data-only station (--data-only): radio chat modems and Einstein, no speech. Nothing reaches it, since the
+    radios' audio is never opened; asked anyway, it has no words."""
+    warm = False
+    name = "none"
+
+    def transcribe(self, audio, prompt=None):
+        return {"text": "", "looped": False, "model": self.name}
+
+
 def load_choice(path: Path = ROOT / "config" / "engine.yaml") -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
 

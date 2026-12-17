@@ -13,6 +13,9 @@ Python packages, four Whisper models, the FCC license database; more with an NVI
               [-Modems vara|ardop|both|none]       (the radio modems for chat and files over the radio; answers the question)
               [-ArdopFrom <folder>]                (a folder that holds ARDOP_Win.exe, for a PC without Winlink Express:
                                                     another station's C:\RMS Express, a USB drive or a network share)
+              [-DataOnly]                          (a station for radio chat modems and Einstein only, e.g. beside a
+                                                    Winlink gateway: no speech models, the radios' audio is never
+                                                    opened. Remembered for later updates; -DataOnly:$false undoes it)
 #>
 param(
   [string]$InstallDir = '',
@@ -26,7 +29,8 @@ param(
   [switch]$Remeasure,
   [string]$ModelsFrom = '',
   [ValidateSet('', 'vara', 'ardop', 'both', 'none')][string]$Modems = '',
-  [string]$ArdopFrom = ''
+  [string]$ArdopFrom = '',
+  [switch]$DataOnly
 )
 $ErrorActionPreference = 'Stop'
 # A PC installed before the 2026-11 rename (as ham-net-speech-to-text) keeps its folder: moving a 4 GB environment, the models and
@@ -175,6 +179,17 @@ callsign: $($Callsign.ToUpper())
 radios: []
 "@, (New-Object Text.UTF8Encoding $false))
 }
+
+# A data-only station (owner 2026-12-16: Einstein on a Winlink gateway's PC, "we won't be running any net recordings"):
+# radio chat modems and Einstein, no speech. Remembered in data\data-only.txt so an update keeps it.
+$dataOnlyMark = "$InstallDir\data\data-only.txt"
+if ($PSBoundParameters.ContainsKey('DataOnly')) {
+  if ($DataOnly) { New-Item -ItemType Directory -Force (Split-Path $dataOnlyMark) | Out-Null
+                   Set-Content -Path $dataOnlyMark -Value 'This station runs radio chat modems and Einstein only (install.ps1 -DataOnly).' -Encoding ascii }
+  else { Remove-Item -Force $dataOnlyMark -ErrorAction SilentlyContinue }
+}
+$dataOnly = Test-Path $dataOnlyMark
+if ($dataOnly) { $SkipModels = $true; $SkipVoice = $true; Write-Host "`n== Data-only station: no speech models, no radio audio (radio chat modems and Einstein only)" -ForegroundColor Cyan }
 
 if (-not $SkipModels) {
   Step "Whisper models (OpenVINO, Intel GPU/NPU/CPU; first run ~3 GB)"
@@ -411,7 +426,7 @@ Set-NetFirewallRule -Name 'HAM-Sidekick-Station-8091' -Enabled True -Profile Any
 # Start at logon in the operator's own session: audio inputs and the QRZ password (Credential Manager)
 # belong to that session. pythonw = no console window; output goes to data\station.log.
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name   # e.g. STATIONPC\operator (USERDOMAIN is WORKGROUP over SSH)
-$sAct = New-ScheduledTaskAction -Execute "$venv\Scripts\pythonw.exe" -Argument '-m station --log data\station.log' `
+$sAct = New-ScheduledTaskAction -Execute "$venv\Scripts\pythonw.exe" -Argument ('-m station --log data\station.log' + $(if ($dataOnly) { ' --data-only' } else { '' })) `
   -WorkingDirectory $InstallDir
 $sTrg = New-ScheduledTaskTrigger -AtLogOn -User $user
 # Watchdog: Task Scheduler's restart-on-failure covers only a failed launch, not a crash later (11-04: pythonw died

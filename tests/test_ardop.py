@@ -420,6 +420,38 @@ def test_the_installer_and_the_page_offer_both_modems():
     assert "GRIDSQUARE" not in (root / "station" / "ardop.py").read_text().replace("never sends GRIDSQUARE", "")
 
 
+def test_a_data_only_station_needs_no_speech_engine_and_an_update_keeps_it():
+    """Owner 2026-12-16: Einstein beside a Winlink gateway, on its PC: "We won't be running any net recordings". The
+    station had refused to start with no speech engine."""
+    from station import engine
+    assert engine.NoEngine().transcribe(None)["text"] == ""
+    main = (Path(__file__).parent.parent / "station" / "__main__.py").read_text(encoding="utf-8")
+    assert '"--data-only"' in main and "a.no_listen = True" in main and "engine.NoEngine()" in main
+    ps = (Path(__file__).parent.parent / "install" / "windows" / "install.ps1").read_text(encoding="utf-8")
+    assert "[switch]$DataOnly" in ps and "data-only.txt" in ps and "' --data-only'" in ps
+    assert ps.index("$dataOnly = Test-Path") < ps.index("if (-not $SkipModels) {")       # before the models are fetched
+
+
+def test_gateway_program_folders_are_offered_as_a_settings_source(tmp_path):
+    rms = tmp_path / "RMS"
+    for name, port, dev in (("RMS Packet 2m", 8517, "Radio A"), ("RMS Packet 70cm", 8527, "Radio B"), ("Empty", 1, "")):
+        d = rms / name
+        d.mkdir(parents=True)
+        (d / A.EXE).write_bytes(b"x")
+        (d / A.INI).write_text(f"[FM ARDOP_Win TNC]\nTCPIP Port={port}\nCaptureDevice={dev}\nDriveLevel=76\n", encoding="latin-1")
+    got = A.setup_folders("fm", roots=[rms])
+    assert [(g["name"], g["device"], g["port"]) for g in got if "RMS Packet" in g["name"]] == \
+        [("RMS Packet 2m", "Radio A", "8517"), ("RMS Packet 70cm", "Radio B", "8527")]
+    assert not [g for g in A.setup_folders("hf", roots=[rms]) if "RMS Packet" in g["name"]]
+    t = A.Tnc(tmp_path / "ours" / "r-fm", "fm", 8535, sources=lambda: [rms / "RMS Packet 70cm"])
+    assert t.install()
+    t.write_ini()
+    mine = A.ini_read((t.folder / A.INI).read_text(encoding="latin-1"))["FM ARDOP_Win TNC"]
+    assert (mine["CaptureDevice"], mine["DriveLevel"], mine["TCPIP Port"], mine["Callsign"]) == ("Radio B", "76", "8535", "")
+    t.forget_settings()
+    assert not (t.folder / A.INI).exists()
+
+
 def test_asking_whether_the_tnc_is_up_never_connects_to_it(tmp_path):
     """ARDOP_Win ends itself when its host's connection closes: a connect-and-hang-up probe killed it at every start
     (seen on a station 2026-12-16). The check binds; it never connects."""

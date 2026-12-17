@@ -23,6 +23,9 @@ def main(argv=None):
     ap.add_argument("--simulate", help="WAV file(s) to play in as transmissions, comma separated")
     ap.add_argument("--radio", help="radio id for --simulate (default: the first radio)")
     ap.add_argument("--no-listen", action="store_true", help="do not open the radios' audio inputs")
+    ap.add_argument("--data-only", action="store_true",
+                    help="a station for radio chat modems and Einstein only: no speech engine, the radios' audio "
+                         "inputs are never opened (install.ps1 -DataOnly)")
     ap.add_argument("--open", action="store_true", help="open the dashboard in the browser")
     ap.add_argument("--log", help="append output to this file (used when started at logon without a console)")
     a = ap.parse_args(argv)
@@ -41,7 +44,10 @@ def main(argv=None):
     if a.simulate and not cfg["radios"]:
         cfg["radios"] = [{"id": "sim", "name": "Simulated radio", "device": None, "gate": "carrier", "freq_mhz": 146.94}]
     from . import engine
-    if a.engine == "fake":
+    if a.data_only:                                      # nothing is transcribed: no model is loaded or needed
+        a.no_listen = True
+        final, partial = (lambda: engine.NoEngine()), None
+    elif a.engine == "fake":
         final, partial = (lambda: engine.FakeEngine(name="fake-final")), (lambda: engine.FakeEngine(name="fake-partial"))
     else:
         choice = engine.load_choice()
@@ -59,7 +65,7 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001
         print("QRZ unavailable:", e)
     st = Station(cfg, final, partial, callbook=Callbook(qrz=qrz))
-    if a.engine != "fake":
+    if a.engine != "fake" and not a.data_only:
         st.accurate_spec = choice.get("accurate")         # the accurate pass on this PC (tools/pick_accurate.py)
         if (choice["final"].get("device") or "CPU").upper() != "CPU":   # a stuck graphics engine: the same model on the CPU
             st._cpu_factory = lambda: engine.make({**choice["final"], "device": "CPU"})

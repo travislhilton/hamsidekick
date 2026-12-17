@@ -192,6 +192,10 @@ chat and files over the radio: VARA, ARDOP, both, or neither for now (`-Modems v
 is installed with its author's installer; ARDOP comes with Winlink Express, and the station makes its own copy of it
 when you add an ARDOP modem (`-ArdopFrom <folder>` supplies `ARDOP_Win.exe` on a PC without Winlink Express).
 
+**A data-only station.** `install.ps1 -DataOnly` installs a station for radio chat modems and Einstein only, for
+example on the PC of a Winlink gateway: no speech models are downloaded, the radios' audio inputs are never opened, and
+nothing is transcribed. The choice is remembered for later updates (`-DataOnly:$false` undoes it).
+
 **No good internet?** `install.ps1 -ModelsFrom D:\models` copies the Whisper models from a folder you already have (another station's `models` folder, a USB drive, a network share) instead of downloading about 2.6 GB.
 
 **Start over without losing anything.** `tools\settings_bundle.ps1 -Backup <zip>` keeps your settings (net schedule, radios, Einstein,
