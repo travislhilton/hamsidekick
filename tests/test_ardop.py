@@ -279,7 +279,7 @@ def test_a_call_the_tnc_refuses_or_would_refuse_is_freed_to_be_tried_again(pair)
 def test_an_announcement_is_an_id_frame_and_the_other_station_hears_it(pair):
     A_, B_ = pair
     A_.v.cq()
-    assert "SENDID" in A_.fake.cmds
+    assert wait(lambda: "SENDID" in A_.fake.cmds)                        # the fake TNC reads its commands on a thread
     assert wait(lambda: B_.got("cq_heard")) and B_.got("cq_heard")[-1]["call"] == "W9XYZ-7"
     time.sleep(0.1)
     assert not A_.got("cq_heard")                                        # its own frame, echoed, is not a station heard
