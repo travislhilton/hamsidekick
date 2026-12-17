@@ -1,8 +1,9 @@
 # Install from the PUBLIC GitHub ZIP, exactly as a new user would (models/callbook/QRZ already present).
 # An install restarts the station, and a restart during a net loses what is on the air at that moment (found
 # 2026-11-25: two installs the evening before each cut about 17 s out of a net being recorded). So this waits for the
-# station to be quiet: no scheduled net on the air and no signal on any radio for a minute. A net in progress = not
-# installed (exit 3): run it again after the net. -Force installs anyway.
+# station to be quiet: no scheduled net being recorded and no signal on any radio for a minute. A net in progress on a
+# radio that is listening = not installed (exit 3): run it again after the net. A net whose radio is paused or stopped
+# does not block. -Force installs anyway.
 param([switch]$Force)
 if (-not $Force) {
     $ProgressPreference = 'SilentlyContinue'
@@ -11,7 +12,14 @@ if (-not $Force) {
         try { $st = (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8091/api/state' -TimeoutSec 15).Content | ConvertFrom-Json }
         catch { $st = $null }                                   # not running: nothing to interrupt
         if ($null -eq $st) { break }
+        # A net blocks only when a radio here is recording it (owner 2026-12-16: "the radio the scheduled net is on
+        # is turned off"): the net's own radio, or any net radio when it names none, that is not paused or stopped.
+        $rec = @()
         if ($st.net -and $st.net.current) {
+            $rec = @($st.radios | Where-Object { $_.role -ne 'winlink' -and $_.state -notin @('paused', 'stopped') -and
+                                                (-not $st.net.current.radio -or $_.id -eq $st.net.current.radio) })
+        }
+        if ($rec.Count) {
             "NOT INSTALLED: the net '$($st.net.current.name)' is on the air on this station until $($st.net.current.end). Run again after it."
             exit 3
         }

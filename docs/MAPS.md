@@ -92,7 +92,7 @@ A **.geojson**, **.gpx** or **.kml** file received over VARA:
    click"; they part as you zoom in.
 
 The Map window's side panel lists what is on your map (**Zoom to it**, **Hide**, **Remove**) and what waits for you
-(**Accept and show**, **Preview**, **Decline**). The file's bubble in the VARA chat has **🗺 Show on map** too: on a
+(**Accept and show**, **Preview**, **Decline**). The file's bubble in the radio chat has **🗺 Show on map** too: on a
 map you declined or removed it brings the map back, waiting for your decision again (shown in blue as a preview; the
 file stays in the VARA inbox). The last 200 received maps are kept.
 
@@ -135,8 +135,8 @@ panel's **My marks** lists them with **Zoom to it** too.
 
 **Send to a station…** (the side panel, or a mark's pop-up): the ticked marks, or all of them when none is ticked,
 become one GeoJSON map file, the same format Einstein's make_map sends, with each place marked `source: marked` and
-the title you give. Pick a station heard on your VARA chat channel (or type its call) and **Queue to send**. It is
-queued like any file you send in the VARA chat: it goes out when a link to that station is free, and only while you
+the title you give. Pick a station heard on your radio chat channel (or type its call) and **Queue to send**. It is
+queued like any file you send in the radio chat: it goes out when a link to that station is free, and only while you
 are at the dashboard. The other station did not ask for it, so it waits there for **Accept and show / Preview /
 Decline**. A file is at most 16 KB (lines simplified to fit; too many marks: send fewer).
 

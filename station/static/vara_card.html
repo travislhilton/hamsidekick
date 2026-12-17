@@ -92,9 +92,9 @@ h1{font-size:32px;font-weight:700;color:var(--navy);margin-bottom:6px}
 </head>
 <body>
 <div class="page-header">
-  <nav class="card-nav" aria-label="Reference cards"><a href="/help">The station</a><a href="/help/sidekick">Einstein, the AI assistant</a><a href="/help/conversation">Record a conversation</a><a href="/help/vara" aria-current="page">VARA chat and files</a><a href="/help/bandplan">Band plan for your area</a><a href="/help/adhoc">Ad hoc channels</a><a href="/help/digital">Digital voice</a><a href="/help/scan">HF scan</a><a href="https://travislhilton.github.io/church-emcomm-wnlk-forms/training/handouts/business-card-avery-5371.html" target="_blank" rel="noopener" title="A two-sided business card to hand out: HAM Sidekick Station on one side, Church of Jesus Christ EMCOMM on the other (Avery 5371, 10 per sheet; needs the internet)">Business card ↗</a></nav>
-  <h1>VARA Chat and Files: Quick Reference Card</h1>
-  <p class="page-intro">Keyboard chat and file transfer over VARA HF and VARA FM: setting up one VARA modem per data radio, connecting, sending files and taking turns with Winlink Express. Two sides, US Letter. Print double-sided ("flip on long edge") and keep it with the station's card.</p>
+  <nav class="card-nav" aria-label="Reference cards"><a href="/help">The station</a><a href="/help/sidekick">Einstein, the AI assistant</a><a href="/help/conversation">Record a conversation</a><a href="/help/vara" aria-current="page">Radio chat and files</a><a href="/help/bandplan">Band plan for your area</a><a href="/help/adhoc">Ad hoc channels</a><a href="/help/digital">Digital voice</a><a href="/help/scan">HF scan</a><a href="https://travislhilton.github.io/church-emcomm-wnlk-forms/training/handouts/business-card-avery-5371.html" target="_blank" rel="noopener" title="A two-sided business card to hand out: HAM Sidekick Station on one side, Church of Jesus Christ EMCOMM on the other (Avery 5371, 10 per sheet; needs the internet)">Business card ↗</a></nav>
+  <h1>Radio Chat and Files (VARA, ARDOP): Quick Reference Card</h1>
+  <p class="page-intro">Keyboard chat and file transfer over VARA (HF, FM) and ARDOP (HF, FM): setting up a data radio's modems, connecting, sending files, taking turns with Winlink Express and running Einstein beside a gateway. Two sides, US Letter. Print double-sided ("flip on long edge") and keep it with the station's card.</p>
   <button class="print-btn" onclick="window.print()">PRINT</button>
 </div>
 <div class="card-row">
@@ -102,46 +102,48 @@ h1{font-size:32px;font-weight:700;color:var(--navy);margin-bottom:6px}
 <!-- ===================== FRONT ===================== -->
 <div class="card card-front">
   <div class="card-head"><div>
-  <p class="card-role">HAM Sidekick Station · VARA</p>
+  <p class="card-role">HAM Sidekick Station · Radio chat: VARA, ARDOP</p>
   <span class="card-side">Front · side 1 of 2</span>
-  <h2 class="card-title">Set Up Your VARA Modems</h2>
+  <h2 class="card-title">Set Up Your Radio Chat Modems</h2>
   </div><div class="card-qr share"><!--DOWNLOAD_QR--><span>New here? Get the station</span></div></div>
-  <p class="lead">Keyboard chat and file transfer over <b>VARA HF</b> or <b>VARA FM</b>. Each <b>data radio</b> has <b>one VARA modem</b> (a copy of VARA with its own sound card and ports), and each modem is used for one job. Several can be on the air at once. Everything is <b>sent in the clear</b>; nothing transmits unless you are at this PC (sending, joining the channel, or its keep-alives).</p>
+  <p class="lead">Keyboard chat and file transfer over <b>VARA</b> or <b>ARDOP</b> (free, with Winlink Express), HF or FM. Two stations need <b>the same modem</b>; a <b>data radio</b> can have <b>both</b>: they listen together and never transmit at once. All is <b>sent in the clear</b>; nothing transmits unless you are at this PC.</p>
 
   <p class="card-part">What each modem is for <span>(Modem setup → Used for)</span></p>
   <table class="tier-table">
-    <tr><td>Chat &amp; files</td><td>This station only. Winlink Express uses a different modem</td></tr>
-    <tr><td>Shared with Winlink Express</td><td><b>They take turns</b>: while Express is open and you are not in a chat, Express has it; the station takes it back when Express closes</td></tr>
-    <tr><td>Winlink Express only</td><td>The station never connects to it (listed so you see the whole station)</td></tr>
+    <tr><td>Chat &amp; files</td><td>This station only, at its own call (W9XYZ-7)</td></tr>
+    <tr><td>Shared with Winlink Express</td><td><b>They take turns</b>: Express has it while open; the station takes it back when Express closes</td></tr>
+    <tr><td>Winlink Express only</td><td>The station never connects to it</td></tr>
+    <tr><td>☑ Gateway frequency: Einstein only</td><td>Beside a Winlink gateway: <b>you never send here</b>; Einstein alone answers at its own call, announces (15 min) and answers <i>Who's here?</i> after <b>15 s</b> clear</td></tr>
   </table>
 
-  <p class="card-part">Two ways to set it up</p>
+  <p class="card-part">Ports</p>
   <table class="tier-table">
-    <tr><td>One radio, taking turns</td><td>One VARA (ports <b>8300/8301</b>, Express's default) → <b>Shared</b></td></tr>
-    <tr><td>Separate radios</td><td>Radio A: VARA FM <b>8300/8301</b> → <b>Winlink Express only</b>. Radio B: a second VARA <b>8310/8311</b> → <b>Chat &amp; files</b>. A third: 8320/8321</td></tr>
+    <tr><td>VARA</td><td>One radio: <b>8300/8301</b> (Express's default) → <b>Shared</b>. A second radio: a second VARA on <b>8310/8311</b> → <b>Chat &amp; files</b></td></tr>
+    <tr><td>ARDOP</td><td>The station runs <b>its own copy</b> on <b>8525/8526</b>; Winlink's ARDOP keeps 8515–8518, so both can be open</td></tr>
   </table>
 
   <p class="card-part">Set up each modem</p>
   <div class="steps">
-    <div class="step"><div class="step-num">1</div><div class="step-text">The radio's card: <b>Used for</b> → <span class="k">Data (Winlink / VARA)</span><small>Its nets are not recorded, and the station never records from the VARA sound card.</small></div></div>
-    <div class="step"><div class="step-num">2</div><div class="step-text"><b>A second copy of VARA?</b> Install or copy it into <b>its own folder</b> (e.g. <span class="mono">C:\VARA FM 2</span>); in it: VARA Setup → <b>TCP port</b> 8310 · Sound card = <b>this radio's</b> · PTT = <b>this radio's</b><small>VARA HF and VARA FM are licensed separately: check VARA's terms for a second copy.</small></div></div>
-    <div class="step"><div class="step-num">3</div><div class="step-text">Under the radio: <span class="k">Set up the VARA modem…</span> → VARA HF or FM · <b>Ports</b> (the next free pair is filled in) · <b>Used for</b> → <span class="k">Add this modem</span> · then <b>Call</b> with an SSID to tell your stations apart (W9XYZ-7, W9XYZ-8; apart from Winlink's)<small>VARA FM: <b>Width</b> Narrow or Wide, the same as in VARA FM (wide = the 9600 data port, ~25 kHz; the band plan offers it only where there is room).</small></div></div>
-    <div class="step"><div class="step-num">4</div><div class="step-text"><b>Before it can transmit:</b> Radios… → the radio → <b>Transmit</b> on · your <b>license class</b> (Settings → Einstein &amp; AI) · the radio's <b>frequency</b> on its card</div></div>
+    <div class="step"><div class="step-num">1</div><div class="step-text">The radio's card: <b>Used for</b> → <span class="k">Data (Winlink / VARA)</span></div></div>
+    <div class="step"><div class="step-num">2</div><div class="step-text"><b>VARA:</b> <span class="k">Set up the VARA modem…</span> → VARA HF or FM · <b>Ports</b> · <b>Used for</b> → <span class="k">Add this modem</span> · then its <b>Call</b> with an SSID (W9XYZ-7, W9XYZ-8)<small>A second VARA: <b>its own folder</b>, TCP port 8310, this radio's sound card and PTT. FM <b>Width</b> as in VARA FM.</small></div></div>
+    <div class="step"><div class="step-num">3</div><div class="step-text"><b>ARDOP:</b> get it working in Winlink Express first (sound card, PTT), then <span class="k">Set up the ARDOP modem…</span> → HF or FM → <span class="k">Add this modem</span><small>The station copies that setup with its own ports (<b>Sound card and PTT settings from</b>: or a gateway program's). Else drive starts at <b>50</b>.</small></div></div>
+    <div class="step"><div class="step-num">4</div><div class="step-text"><b>ARDOP FM level test</b> with the station you want to reach: Modem setup → <b>Audio level</b> → its call → <span class="k">Level test</span><small>~25 s of tones; ARDOP sets your drive. Run it from both ends. HF: Drive for full power, little ALC.</small></div></div>
+    <div class="step"><div class="step-num">5</div><div class="step-text"><b>Before it can transmit:</b> Radios… → the radio → <b>Transmit</b> on · your <b>license class</b> (Settings → Einstein &amp; AI) · the radio's <b>frequency</b> on its card</div></div>
   </div>
 
-  <div class="note-box warning"><b>Ham practice.</b> A COM port opens in one program only: if the station tunes this radio by CAT, give VARA another PTT (RTS on a separate port, the Digirig's second port, or VOX). Two 2 m radios side by side desense each other: use different bands (Winlink on 2 m, chat on 70 cm or HF) or well-spaced antennas. Each transmission IDs as usual.</div>
+  <div class="note-box warning"><b>Ham practice.</b> A COM port opens in one program only: with CAT tuning, give the modem another PTT (RTS, the Digirig's second port, VOX). Two radios on one band desense each other. <b>Never use Windows Remote Desktop</b> on a station PC: it takes the sound cards from every modem.</div>
   <p class="turn-over">Turn over → side 2: Contacts, Chat, Files, Einstein</p>
 </div>
 
 <!-- ===================== BACK ===================== -->
 <div class="card card-back">
   <div class="card-head"><div>
-  <p class="card-role">HAM Sidekick Station · VARA</p>
+  <p class="card-role">HAM Sidekick Station · Radio chat: VARA, ARDOP</p>
   <span class="card-side back">Back · side 2 of 2</span>
   <h2 class="card-title">The Channel: Who Is On, Chat and Files</h2>
   </div><div class="card-qr share"><!--CARD_QR:HAM_Sidekick_VARA_Quick_Reference_Card--><span>Share this card</span></div></div>
 
-  <p class="card-part">Join the channel <span>(under the data radio: VARA chat and files)</span></p>
+  <p class="card-part">Join the channel <span>(under the data radio; <b>VARA | ARDOP</b> picks the modem)</span></p>
   <div class="steps">
     <div class="step"><div class="step-num">1</div><div class="step-text"><b>Pick a frequency:</b> <span class="k">Band plan</span> → <b>Ad hoc VARA</b> → <span class="k">Use</span> (or a <b>★</b> reserved channel). Listen first</div></div>
     <div class="step"><div class="step-num">2</div><div class="step-text"><span class="k">Join the channel</span>: announces your call, asks <span class="k">Who's here?</span> (answers in ~1 min), answers calls; keep-alive every <b>10 min</b> (HF 15) while you are here</div></div>
@@ -150,7 +152,7 @@ h1{font-size:32px;font-weight:700;color:var(--navy);margin-bottom:6px}
     <tr><td>● here · ○ quiet</td><td>Heard within the keep-alive time (+3 min) · grey: may have left (<b>Earlier</b> after 3 intervals) · ▼▲ S/N both ways</td></tr>
     <tr><td>🔗 linked · ⏳ · ⚠ · 🤖</td><td>Linked now · waiting to go · not sent (Retry) · an AI assistant, under its operator</td></tr>
   </table>
-  <p class="card-part">Chat and files <span>(VARA links one station at a time)</span></p>
+  <p class="card-part">Chat and files <span>(a modem links one station at a time)</span></p>
   <div class="steps">
     <div class="step"><div class="step-num">3</div><div class="step-text"><b>Click a station</b> → type → <span class="k">Enter</span> · <span class="k">📎</span> a file (5 MB) · <b>quick messages</b> · <span class="k">↩ Reply</span> (a thread) · tick several · <span class="k">⤢ Focus</span> = the whole window</div></div>
     <div class="step"><div class="step-num">4</div><div class="step-text">It goes by itself: <b>⏳ waiting</b> → a short link when the frequency is clear → <b>✓ sent</b> → <b>✓✓ delivered</b>; the link closes after 20 s of quiet<small><span class="k">Keep the link open</span> for a back-and-forth · <span class="k">Abort</span> drops any link at once.</small></div></div>
@@ -159,16 +161,16 @@ h1{font-size:32px;font-weight:700;color:var(--navy);margin-bottom:6px}
 
   <p class="card-part">Speed, reach and status <span>(Link tools under the message box; the status line)</span></p>
   <table class="tier-table">
-    <tr><td>Test link speed</td><td>30/60/120 s, only when pressed (frequency clear first): speed reached, S/N, time for 1 KB–1 MB; shown before a file goes</td></tr>
-    <tr><td>🛰 Path to … (VARA FM)</td><td>≤ 2 digipeaters, nearest first → <span class="k">Save path</span> (learnt from its announcement) · <b>announce via</b> in the channel bar's Settings · each hop ≈ half speed</td></tr>
+    <tr><td>Test link speed</td><td>30/60/120 s, only when pressed: speed, S/N, time for 1 KB–1 MB. A sent file shows its average speed</td></tr>
+    <tr><td>🛰 Path to … (FM)</td><td>≤ 2 digipeaters, nearest first → <span class="k">Save path</span> (learnt from its announcement) · <b>announce via</b> in the channel bar's Settings · each hop ≈ half speed · ARDOP FM: ☑ <b>Relay</b> to be one</td></tr>
 
-    <tr><td>Winlink Express's turn</td><td>Shared modem: Express open → it lets go; closed → takes VARA back (<span class="k">Modem setup…</span> by hand)</td></tr>
-    <tr><td>"VARA is not answering"</td><td>Is the copy it names open on that port? Reopen VARA after a port change</td></tr>
+    <tr><td>Winlink Express's turn</td><td>Shared modem: Express open → it lets go; closed → takes it back</td></tr>
+    <tr><td>"VARA is not answering"</td><td>Is the copy it names open on that port? Reopen VARA after a port change.</td></tr>
   </table>
 
   <p class="card-part">🤖 Einstein on the air <span>(the AI assistant at a call of its own; needs the internet)</span></p>
   <table class="tier-table">
-    <tr><td>Switch on</td><td>The panel's 🤖 bar: its call is yours with another SSID (W9XYZ-15). Others see it under your call</td></tr>
+    <tr><td>Switch on</td><td>The panel's 🤖 bar: its call is yours at SSID <b>-12 to -15</b> (W9XYZ-14). Others see it under your call</td></tr>
     <tr><td>Ask an AI station</td><td>Its 🤖 row → <b>⚡ Quick requests</b>: band plan, nets, alerts, weather, ham &amp; MeshCore repeaters (map), HF</td></tr>
     <tr><td>You away</td><td>Einstein alone answers at its own call (at yours too <b>only if ticked</b> in the 🤖 bar), where 97.221 allows: 6 m+, HF auto segments, else HF 500 Hz answering only</td></tr>
     <tr><td>From your other station</td><td>Same owner key: STATUS · MESSAGES · PAUSE · RESUME. <b>My stations</b> → Control from here (97.213)</td></tr>
@@ -176,7 +178,7 @@ h1{font-size:32px;font-weight:700;color:var(--navy);margin-bottom:6px}
 
 
 
-  <p class="card-disclaimer"><b>Files need HAM Sidekick Station at both ends</b> (other VARA programs: plain chat). Never encrypted, no relay; automatic replies only from Einstein (docs/EINSTEIN.md). Format: docs/VARA.md; VARA is a separate product.</p>
+  <p class="card-disclaimer"><b>Files need HAM Sidekick Station at both ends</b> (other VARA or ARDOP programs: plain chat). Never encrypted; automatic replies only from Einstein. Details: docs/VARA.md, ARDOP.md, EINSTEIN.md.</p>
 </div>
 
 </div>

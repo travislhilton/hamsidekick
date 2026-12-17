@@ -152,7 +152,7 @@ class FakeTnc:
                     pass
 
 
-def wait(cond, t=3.0):
+def wait(cond, t=20.0):        # long only when the machine is loaded: it returns as soon as cond holds
     end = time.time() + t
     while time.time() < end:
         if cond():
@@ -476,7 +476,7 @@ def test_drive_level_comes_from_the_copied_setup_and_the_level_test_sets_it(pair
     """Owner 2026-12-16: a working ARDOP setup is copied (only the ports change); the FM Level Test with the other
     station then sets the drive level; a copy with nothing to copy starts at 50."""
     A_, _ = pair
-    assert "DRIVELEVEL" in A_.fake.cmds                                  # none saved: asks the TNC for its own
+    assert wait(lambda: "DRIVELEVEL" in A_.fake.cmds)                                  # none saved: asks the TNC for its own
     assert wait(lambda: A_.v.state().get("drive") == 54)
     A_.tx[0] = False
     with pytest.raises(V.VaraRefused):
@@ -485,7 +485,7 @@ def test_drive_level_comes_from_the_copied_setup_and_the_level_test_sets_it(pair
     with pytest.raises(V.VaraRefused):
         A_.v.level_test("not a call")
     A_.v.level_test("k7abc")
-    assert "FMLEVELTEST K7ABC AUTO" in A_.fake.cmds
+    assert wait(lambda: "FMLEVELTEST K7ABC AUTO" in A_.fake.cmds)
     assert wait(lambda: A_.v.state().get("drive") == 43)
     assert wait(lambda: any(e[0] == "drive" and e[1]["level"] == 43 for e in A_.events))
     assert wait(lambda: "transmit level is good" in A_.v.state()["leveltest"][-1]["text"])

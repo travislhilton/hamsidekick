@@ -141,6 +141,12 @@ That evening also showed one fault, since fixed: a call sent while the TNC was s
 `FAULT BURSTCALL MODEM IS NOT IDLE` and nothing goes out. The station now waits for the TNC to unkey before a call,
 and a call the TNC refuses is freed to be tried again.
 
-Not yet seen: a call through a digipeater, ARDOP HF, and a speed in bits a second from the TNC's `SPEED` line (its
+The same evening, on a gateway's frequency: a data-only station on the gateway's own PC, with two ARDOP FM modems
+set to *Gateway frequency: Einstein only* (one per gateway radio, each copying that gateway program's ARDOP sound
+card and PTT setup), ran beside the gateway's VARA FM and ARDOP. Its assistant's announcements were heard, a station
+linked to the assistant's call on 70 cm and got its introduction, and Winlink sessions through the gateway on VARA FM
+and on ARDOP went on working. The station's two ARDOP copies took about 5% of that small PC's processor each.
+
+Not yet seen: the 15 s hold-off measured against a gateway session in progress, a call through a digipeater, ARDOP HF, and a speed in bits a second from the TNC's `SPEED` line (its
 form here is `SPEED 4/N/2400 TX BURST 16QAM OFDM | 94 B PAYLOAD | RATE 648/1620 | LDPC 2/2`; the station does not
 read a speed from it yet). A finished file's line shows its own average speed (size over time).

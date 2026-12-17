@@ -1,15 +1,29 @@
 # Einstein on the air
 
-Einstein is the station's AI assistant. Over VARA it answers other amateurs at **a call of its own**: your call
-with another SSID, e.g. `W9XYZ-15` beside your `W9XYZ-7`. Other stations running HAM Sidekick Station list it
-under your call, with a 🤖. A plain VARA terminal can talk to it too.
+Einstein is the station's AI assistant. Over a radio chat modem (VARA or ARDOP, HF or FM) it answers other amateurs
+at **a call of its own**: your call with another SSID, e.g. `W9XYZ-14` beside your `W9XYZ-7`. Other stations running HAM Sidekick Station list it
+under your call, with a 🤖. A plain VARA or ARDOP keyboard program can talk to it too.
 
 ## Switching it on
 
 1. Settings → **Einstein & AI**: set the **xAI key** and your **license class**.
-2. Set up the data radio's VARA modem for chat (VARA chat and files → Modem setup).
-3. In the radio's VARA panel, **🤖 Einstein on the air** → **Switch on**. Its call is suggested (SSID 15, 14,
-   13 … whichever is free); change it in the same bar.
+2. Set up the data radio's VARA or ARDOP modem for chat (Radio chat and files → Modem setup; [ARDOP.md](ARDOP.md)).
+3. In the radio's chat panel, **🤖 Einstein on the air** → **Switch on**. Its call is suggested and kept once it is
+   on; change it in the same bar.
+
+**Its call.** The station suggests your call at SSID **-12 to -15** only: 0 to 9 are home stations, digipeaters,
+handhelds and mobiles by convention, and -10 and -11 are what gateways and igates use. It is spread by the station's
+own SSID so two of your stations on one frequency do not pick the same one (your SSID + 7: -7 → -14, -8 → -15; + 10
+for -2 to -4: -3 → -13; otherwise -15, then -14, -13, -12), and it skips any call already heard on the radio. A call
+you type yourself is kept, with a warning when it is -11 or lower or has been heard on the frequency.
+
+**Beside a gateway.** On a frequency a Winlink gateway uses (even on the gateway's own radio and PC), tick
+**Gateway frequency: Einstein only** in Modem setup, on an ARDOP FM modem by default. The modem is then Einstein's
+alone: your own call is never on it and it starts no call; Einstein answers calls to its own call, announces every
+15 minutes and answers "Who's here?", each only after the modem has heard and sent nothing for 15 seconds. With
+Einstein off the modem sends nothing. A small PC that only does this can be installed with `install.ps1 -DataOnly`
+(no speech models). Details: [ARDOP.md](ARDOP.md#gateway-frequency-einstein-beside-a-gateway). Tried on the air
+2026-12-16: a station linked to the assistant on a gateway's 70 cm frequency and got its introduction.
 
 It switches on only from a dashboard with transmitting allowed (the radio's Transmit switch on, your license class
 with data privileges at its frequency). **Off grid** (no internet, or no xAI key) its call stays on the air for what
@@ -42,7 +56,7 @@ list. Files arrive after its answer and open with **View** (a form as the form, 
 
 ## Command words: answered without the AI (owner 2026-11-24)
 
-The quick buttons send these words; anyone can type them in plain VARA chat too. The station's code answers them,
+The quick buttons send these words; anyone can type them in plain radio chat too. The station's code answers them,
 never the AI: the same answer every time, no cost, a reply in a second or two instead of 5–30, and **off grid** (no
 internet, no xAI key) for all but WX and HF, which need the internet (not the AI). A word followed by a long sentence
 ("CHIRP file of every 2 m repeater for my mobile with tones") goes to the AI when it can be reached.
@@ -130,12 +144,12 @@ anything, and it needs nobody at its keyboard.
 | The operator in the field | Does this |
 |---|---|
 | Runs HAM Sidekick Station, no internet | Tunes the VARA radio to the frequency. The EOC station and its Einstein appear in the channel's list when their announcement is heard (or **Add a station** by call). Click it, type the question or tap a quick request. In the dashboard's own Einstein chat, a question that gets no answer (no internet) shows **📡 Ask Einstein at W9XYZ-15**: one click sends the same question by radio |
-| Runs any VARA chat program | Connects to `W9XYZ-7` (the call they know) or `W9XYZ-15` and types. `HELP` lists the command words |
+| Runs any VARA or ARDOP keyboard program | Connects to `W9XYZ-7` (the call they know) or `W9XYZ-14` and types. `HELP` lists the command words |
 | Is you, at another of your stations, under your call with or without an SSID | The same; with the owner key on both stations you may also send STATUS, MESSAGES, PAUSE, RESUME |
 
 Who gets which call:
 
-* **`W9XYZ-15`, Einstein's own call**: always Einstein, whether you are at the EOC station or not.
+* **`W9XYZ-14`, Einstein's own call**: always Einstein, whether you are at the EOC station or not.
 * **`W9XYZ-7`, the station's call**: you, while you are at one of its dashboards. While you are away, Einstein:
   its first line says so ("W9XYZ-7: the operator is away from this station. Einstein here, its automated AI
   assistant, answering for it…"), it answers, and `MSG a note` leaves you a note. Who called while you were away
@@ -169,7 +183,8 @@ operator). Its own row does not fade for that: it stays listed for as long as it
 **Seeing it on the list.** A station that has only heard another station's announcements knows its call and nothing
 more (a VARA announcement carries no other words); what a station is comes with the first link. So an AI assistant
 heard this way is shown as **🤖 Einstein?** (your own name for it when it is another of your stations) under its operator's call when its call is that call's SSID + 7 (W9XYZ-7 →
-W9XYZ-14, the call HAM Sidekick suggests). It is a guess until you send it a message: the link then names it
+W9XYZ-14, the call HAM Sidekick suggests; + 10 for -2 to -4). An assistant whose operator's station is not on the air
+beside it (one beside a gateway) is recognised when it is one of your own: your callsign at -12 to -15. It is a guess until you send it a message: the link then names it
 (🤖 Einstein), or removes the mark if it is a person's station. Linking once to the operator's own call does the same.
 
 ## Part 97, in code
@@ -200,7 +215,7 @@ rule, with what is left to you and what is not settled, is in [PART97.md](PART97
 
 ## You, at another of your stations
 
-**Talking to it over the air.** From W9XYZ-8, link to W9XYZ-7's Einstein (`W9XYZ-15`) like any station. With the
+**Talking to it over the air.** From W9XYZ-8, link to W9XYZ-7's Einstein (`W9XYZ-14`) like any station. With the
 same **owner key** on both stations (Settings → Einstein & AI → Einstein on the air: **Make a new key** on one,
 type it on the others), the asking station proves it holds the key (an HMAC in the clear, like Winlink's secure
 login; the key never goes on the air) and you may also send:
@@ -216,7 +231,7 @@ login; the key never goes on the air) and you may also send:
 stations**: their dashboard addresses (LAN or Tailscale, e.g. `http://192.168.1.20:8091`). Then **My stations**
 (top of the dashboard) shows each one: its radios, frequencies, Transmit switches, VARA links, Einstein. Tick
 **Control from here** and, while you use this dashboard, that station counts its control operator as present:
-its VARA chat, its voice Send (Einstein speaking on a voice net needs a present control operator: there is no
+its radio chat, its voice Send (Einstein speaking on a voice net needs a present control operator: there is no
 automatic control of voice, 97.109(d)) and both of its calls work as if you were at it. Stop using this dashboard
 for 3 minutes and it stops transmitting by itself. **⏹ Stop it transmitting** drops any transmission and VARA link
 there at once. The tick lives in this browser only, never on the server: it is you, at this keyboard. You must be

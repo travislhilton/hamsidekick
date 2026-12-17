@@ -280,10 +280,28 @@ not guess terrain, so it calls this module and treats its numbers as the answer.
   repeater coverage and antenna patterns (antennas are assumed aimed at each other). Deygout with three edges can
   still be pessimistic over long rolling paths; treat a few dB either way as noise.
 
-## VARA chat and file transfer (`station/vara.py`)
+## Radio chat and file transfer (`station/vara.py`)
 
 `Vara` drives the VARA modem over its TCP command and data ports (threads, a selector, reconnecting every few
 seconds; idle while Winlink Express is open) and speaks this project's HSK1 framing on the data port: see
 [VARA.md](VARA.md). Transmit permission is injected (`tx_allowed`) and checked before every transmission, PTT is
 VARA's own or the station's (`ptt_mode`, with a 600 s watchdog), and `ENCRYPT` is refused. Tested against two
-bridged fake modems (`tests/test_vara.py`); not yet against a real VARA. The dashboard and server wiring are separate.
+bridged fake modems (`tests/test_vara.py`) and proven on the air (VARA FM, 2026-11-20).
+
+**Modems** (`station/varalink.py`). A data radio has up to two modems, a VARA one (`<radio>`) and an ARDOP one
+(`<radio>__ardop`), each a `Modem` with its own channel (`station/varachan.py`: roster, queue, keep-alives), log and
+files. One radio transmits one thing at a time: a modem starts nothing while its sibling has a link, is calling or
+has PTT. `Modem.gateway()` is the *Gateway frequency: Einstein only* setting (`operator_ok()` False, `covers()`
+False, `clear_ok()` = nothing heard or sent for `GATEWAY_CLEAR_S` = 15 s, counted from the modem link coming up).
+
+**ARDOP** (`station/ardop.py`, [ARDOP.md](ARDOP.md)). `Ardop` speaks the ARDOP_Win host protocol (command port and
+framed data port) and presents the same interface as `Vara`, so HSK1 and everything above it are unchanged. `Tnc`
+owns the station's own copy of the program in `data\ardop\<radio>-<hf|fm>\`: copied from Winlink Express (or
+`-ArdopFrom`), its ini seeded from a working setup on the PC (`setup_folders`: Winlink Express, or a gateway
+program under `C:\RMS`), started as a child in the desktop session. A call waits while the TNC is keyed; one the TNC
+refuses (`FAULT ... NOT IDLE`) ends as failed and is retried. Tests: `tests/test_ardop.py` (a fake TNC on real
+sockets); proven on the air on ARDOP FM 2026-12-16.
+
+**A data-only station** (`python -m station --data-only`, `install.ps1 -DataOnly`): `engine.NoEngine` and no audio
+capture, for a PC that runs only modems and Einstein. **Einstein's call**: `einstein.ai_ssid` (SSIDs 12 to 15 only),
+`suggest_call`, `call_warn`; a file's speed on its line is size over time (`varachan._file_bps`).

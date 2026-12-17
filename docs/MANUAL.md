@@ -100,7 +100,7 @@ you chose is remembered. Each column shows:
   - it is not listened to: nothing is recorded or transcribed;
   - **its scheduled nets do not wake it**: no resume, no pre-net alert, no tuning by CAT, no scan. Its nets stay on
     the schedule, are marked **radio stopped** in the Today strip, and are not counted as "not heard";
-  - **nothing transmits on it**: Einstein's voice, the transmit test, VARA chat and files, and Einstein on the air
+  - **nothing transmits on it**: Einstein's voice, the transmit test, radio chat and files, and Einstein on the air
     are all refused ("this radio is stopped") whatever its Transmit switch says;
   - on a data radio **its VARA modem is let go**: a link that is up is dropped at once, no call is answered, and
     the station disconnects from VARA (Winlink Express can use that VARA meanwhile). The chat log and received
@@ -113,7 +113,7 @@ you chose is remembered. Each column shows:
   log file and the recordings stay on the station PC (`data\logs`, `data\recordings`); nothing is deleted.
 - **More room for the log on a phone:** tap the open tab (or **▴ Hide**) to fold the radio panel down to its tab
   bar; **▾ Show** or any tab brings it back (remembered per radio). The folded bar still shows the frequency and
-  mode the radio is on, left of **▾ Show** (also on a VARA chat column, whose radio card folds the same way). Each net's header folds too (tap its title; open
+  mode the radio is on, left of **▾ Show** (also on a radio chat column, whose radio card folds the same way). Each net's header folds too (tap its title; open
   by default, remembered).
 - **The log** (under each radio's card, one per radio), arranged by what is happening now:
   - **On the air** at the top: the net or conversation going on now (heard within the last 15 minutes and not
@@ -346,9 +346,9 @@ you chose is remembered. Each column shows:
   the modem, at its own call, and announces only into a channel clear for 15 s ([ARDOP.md](ARDOP.md)). Two stations chat only when both use the same modem. **Audio level** in Modem setup has the drive level (copied
   from the ARDOP setup in Winlink Express, else 50) and, on FM, **Level test** with the station you want to reach:
   ARDOP sets the drive level for you. Setup steps and details: [ARDOP.md](ARDOP.md).
-- **VARA chat and files** (owner 2026-11-15; several modems 2026-11-16): on a radio's card set **Used for** to
+- **Radio chat and files** (owner 2026-11-15; several modems 2026-11-16): on a radio's card set **Used for** to
   **Data (Winlink / VARA)**. The radio's column then becomes its **VARA workspace**: instead of the nets strip, the
-  Coach / Net board tabs and the voice log, **VARA chat and files** sits under the radio's card (the stations on the
+  Coach / Net board tabs and the voice log, **Radio chat and files** sits under the radio's card (the stations on the
   channel, the chat with the one you pick, files), and **Modem setup…** there opens the modem's own window (ports,
   your call, what it is used for, a link by hand). Each data radio has **one VARA modem** (a copy of VARA HF or
   VARA FM with that radio's sound card and PTT, at its own TCP ports), used for one job:
@@ -363,10 +363,19 @@ you chose is remembered. Each column shows:
     Winlink → Send as) and from the station's callsign in Settings (net logs, Einstein, spoken IDs), which do not
     change. The station gives VARA this call (MYCALL) each time it connects; the window shows it ("VARA FM as W9XYZ-8").
 
+  **A data-only station** (2026-12-16): `install.ps1 -DataOnly` (or `python -m station --data-only`) runs the
+  station for radio chat modems and Einstein only, with no speech engine: nothing is transcribed and no radio's audio
+  input is opened. It is meant for a small PC that runs a gateway or only data radios; the dashboard, modems,
+  Einstein on the air and the band plan work as usual.
+
+  **Looking at a station from another PC.** The dashboard opens in any browser on your network (`http://<station-name>:8091/`), and that is the way to watch or run a station from elsewhere. To see the station PC's own desktop (the modem windows, Winlink Express, a gateway program), use a remote viewer that shows **the desktop already on its screen** (RustDesk, VNC and the like), with its audio forwarding off. **Do not use Windows Remote Desktop**: it moves the desktop into a remote session where the PC's sound cards do not exist, so every modem on it (VARA, ARDOP, the station's and a gateway's alike) loses its sound card for as long as you are connected, and after you disconnect until someone signs in at the PC again (seen 2026-12-16 on a gateway PC: about four minutes off the air; switching audio redirection off did not prevent it).
+
   **Einstein on the air** (owner 2026-11-21; [EINSTEIN.md](EINSTEIN.md)): the panel's **🤖 Einstein on the air** bar
   switches the AI assistant on for this radio, at a call of its own (yours with another SSID, e.g. W9XYZ-15). The station suggests one from -12 to
   -15 only (0 to 9 are home stations, digipeaters, handhelds and mobiles by convention, 10 and 11 gateways and igates),
-  skips any heard on the radio, keeps it once Einstein is switched on, and warns when the one typed may collide. Other
+  skips any heard on the radio, keeps it once Einstein is switched on, and warns when the one typed may collide. A
+  station that has only heard an assistant announce lists it as 🤖 Einstein? (a guess) when its call is its operator's
+  SSID + 7 or + 10, or your own callsign at -12 to -15; the first link confirms it. Other
   amateurs link to that call and ask it anything; it sends CHIRP files, the band plan, weather / HF conditions as an
   ICS-213, an ICS-205, an ICS-309, and takes notes for you (**✉ Notes**). **Serving the field** (owner 2026-11-28): a
   station at an EOC or shelter with internet answers operators in the field who have none; with you away Einstein also
@@ -386,7 +395,7 @@ you chose is remembered. Each column shows:
   LoRa settings, site) and a map file that goes on your **🗺 Map**. Files received open with **View** (forms as forms, a CSV as
   a table, no script). **My stations** (top) lets you be the control operator of your other stations from this one
   (Settings → Einstein & AI → My other stations; tick **Control from here**; ⏹ Stop).
-  **The channel** (owner 2026-11-16; Help → VARA chat and files, side 2): **Join the channel** announces your call (a
+  **The channel** (owner 2026-11-16; Help → Radio chat and files, side 2): **Join the channel** announces your call (a
   VARA CQ frame), answers calls, and repeats the announcement every **10 min** (VARA HF 15; choose 5–60) while you are
   at the PC. **Who's here?** (2026-12-06; joining asks too) asks who else is on the frequency: every HAM Sidekick
   station on the channel answers with its own announcement within about a minute (FM; HF up to 1½ min), each in its
@@ -578,7 +587,7 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   the table, your local plans' and the Winlink gateways' included (3 kHz either side on HF, 15–25 kHz on VHF/UHF),
   with room for the whole signal. **Unplanned** (green) marks ranges no plan names any use for; ranges shared with
   automatic Winlink stations say so. **Tuned now** (2026-11-16) at the top names every radio's frequency (and its VARA modem); the row it sits in (a channel, else the range) is highlighted with the radio's name, in the table and the Ad hoc views, and follows the radio as it is retuned; click a name to jump to its row. On **Ad hoc VARA**, **Use** sets your VARA radio (the Winlink radio set up for
-  VARA chat) to the middle of a range that fits its modem (VARA HF or VARA FM): a CAT radio is tuned, otherwise its
+  Radio chat) to the middle of a range that fits its modem (VARA HF or VARA FM): a CAT radio is tuned, otherwise its
   card is set and you set the radio. Both lists run from the highest band down, as the table does. Listen first.
 - **Plans** (Nets → Plans, owner 2026-11-15): the **band plan** is built in (your privileges for phone, data and CW
   by license class, set in Settings → Einstein & AI → Station agent, and what the ARRL band plan sets each segment aside for) and
@@ -981,7 +990,7 @@ from radio** (keep a copy of that image), **File → Import** → the CSV → **
   many words the live text and the accurate pass got wrong (0% = all right) and keeps a history, so a change
   to the radio, the cable or the settings can be judged by a number (`data\tests.jsonl`).
 - **Help** (top right): opens the reference cards in a new tab (`/help`, from `station/static/card.html`); the bar at
-  the top of each card reaches the other five (Einstein, recording a conversation, VARA chat and files, the band plan,
+  the top of each card reaches the other five (Einstein, recording a conversation, radio chat and files, the band plan,
   ad hoc channels). Print a card double-sided on letter paper (flip on the long edge) and keep it by the radio.
   **Business card ↗** at the end of that bar (needs the internet) opens the business card to hand out, kept in the
   Church of Jesus Christ EMCOMM project so both projects share one card: HAM Sidekick Station on one side, Church of

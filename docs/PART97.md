@@ -18,7 +18,7 @@ keyboard, mouse or touch on the station's page within the last 3 minutes.
 | What goes on the air | You at this station's dashboard | You at another of your stations ("Control from here") | Nobody at a dashboard |
 |---|---|---|---|
 | **Voice**: Einstein's spoken check-ins and answers, the read-out, transmit tests | Local control (97.109(b)). Sent after a 3 s countdown you can stop | Remote control (97.109(c), 97.213) | **Never transmitted.** Draft only |
-| **VARA chat and files at your call** (W9XYZ-7) | Local control | Remote control | Not by you. With *While I am away, Einstein also answers…* ticked, the assistant answers this call under automatic control, where §3 allows; otherwise the call is not answered |
+| **Radio chat and files at your call** (W9XYZ-7) | Local control | Remote control | Not by you. With *While I am away, Einstein also answers…* ticked, the assistant answers this call under automatic control, where §3 allows; otherwise the call is not answered |
 | **VARA at the assistant's own call** (W9XYZ-14) | Automatic control (97.109(d), 97.221), or local with you watching | same | Automatic control, only where §3 allows |
 | **Keep-alive announcements** on a VARA channel, and the answers to **Who's here?** | Local control | Remote control | Only the assistant's, only where 97.221(b) allows (§3) |
 | **Winlink Express** using the same VARA modem | Winlink Express is its own program; the station only gets out of its way | | |
@@ -48,7 +48,7 @@ Code: `station/ptt.py` (`Transmitter.allowed`), `station/sender.py` (`present`, 
 |---|---|---|---|
 | **97.103(a), (b)** licensee responsibility; designating the control operator | The licensee answers for the station and names its control operator | The assistant names the licensee and control operator in its first message on every link. Nothing is hidden from you: every word sent and received is on the dashboard and in the logs (below) | `einstein.disclosure` |
 | **97.103(c)** station records available for inspection | | Every voice sending: `data/agent_sends.jsonl`. Every VARA link, message, file, announcement and identification: `data/vara/YYYY-MM.jsonl`. Every assistant link: `data/einstein/` | `sender.py`, `vara._log`, `einstein._log` |
-| **97.105(a)** the control operator ensures immediate proper operation | | Voice and your own VARA chat go out only while you are at a dashboard, and stop the moment you say so. For automatic operation see 97.109(d) | §1 |
+| **97.105(a)** the control operator ensures immediate proper operation | | Voice and your own radio chat go out only while you are at a dashboard, and stop the moment you say so. For automatic operation see 97.109(d) | §1 |
 | **97.105(b), 97.301–97.307** license-class privileges | Transmit only where your class allows that emission | Your class is a setting; with it unset nothing transmits. Each sending is checked against the built-in band plan (phone for voice, data for VARA) at the radio's frequency; an unknown frequency refuses rather than passes | `bandplan.py`, `sender.can_send`, `varalink.base_ok` |
 | **97.109(b), (c)** local and remote control: control operator at the control point | | §1. Three minutes without keyboard or mouse = not at the control point. Only a key, the mouse or a touch counts: a page that loads or reloads by itself does not | `sender.PRESENCE_S` |
 | **97.109(d)** automatic control only where designated; must cease when a Regional Director says so | | Automatic control is used only for RTTY/data under 97.221 (§3). To cease: ⏹ Stop on the radio, or switch the assistant off; both hold over a restart. **You must be reachable for such a notice** (your duty) | `einstein.auto_control`, `core.set_stopped` |
@@ -162,7 +162,7 @@ Code: `station/vara.py` (`send_id`, `id_due`, `ID_EVERY_S`), `station/varachan.p
 | 97.213 | Requirement | How it is met |
 |---|---|---|
 | (a) | A control link sufficient for the control operator's duties; a link over another telecommunication service counts as wireline | The link is your own network (LAN or VPN). Over it you see that station's transmit state, its VARA link and its heard text, and you have its Stop |
-| (b) | Transmission limited to 3 minutes if the control link fails | That station counts you as present only while your dashboard's heartbeat reaches it. Three minutes without one and it stops voice sending and your VARA chat by itself |
+| (b) | Transmission limited to 3 minutes if the control link fails | That station counts you as present only while your dashboard's heartbeat reaches it. Three minutes without one and it stops voice sending and your radio chat by itself |
 | (c) | The station protected against unauthorized transmissions | The dashboard port is opened by the installer only to the PC's own subnet and the VPN range, never to the internet. **The network is the lock: see "Your part" below** |
 | (d) | A copy of the station license, and a label with the name, address and telephone number of the licensee and a control operator, posted at the station | **Your part.** Software cannot do this |
 
