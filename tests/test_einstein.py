@@ -463,6 +463,30 @@ def test_two_of_your_stations_suggest_different_calls(tmp_path):
     assert e.suggest_call(rid) == "W9XYZ-15"
 
 
+def test_einsteins_call_stays_off_the_ssids_other_stations_use_by_convention(tmp_path):
+    """Owner 2026-12-16: the station at -3 was given -10 for Einstein, the Winlink gateway's SSID on the same frequency;
+    several gateways use -11. Only -12 to -15 are suggested; the call is kept once Einstein is switched on."""
+    st, rid, m, clk, e = _setup(tmp_path)
+    got = {}
+    for own in ["", *range(1, 16)]:
+        st.vara.settings({"radio": rid, "call": f"W9XYZ-{own}" if own != "" else "W9XYZ"})
+        got[own] = int(e.suggest_call(rid).split("-")[1])
+    assert all(12 <= n <= 15 for n in got.values()) and all(got[k] != k for k in got)
+    assert (got[3], got[5], got[7], got[8], got[10]) == (13, 12, 14, 15, 15) and E.ai_ssid(2) == 12
+    st.vara.settings({"radio": rid, "call": "W9XYZ-3"})
+    m._event("cq_heard", {"call": "W9XYZ-13"})                  # that one is heard here as another station: the next
+    assert e.suggest_call(rid) == "W9XYZ-15"
+    assert e.call_warn(rid) is None
+    e.settings({"radio": rid, "call": "W9XYZ-10"})
+    assert "gateway" in e.call_warn(rid) and "gateway" in e.state(rid)["call_warn"]
+    e.settings({"radio": rid, "call": "W9XYZ-13"})
+    assert "heard on this radio" in e.call_warn(rid)
+    e.settings({"radio": rid, "call": ""})
+    assert e.rcfg(rid)["call"] is None
+    e.settings({"radio": rid, "on": True})                      # switched on: its call is kept from now on
+    assert e.rcfg(rid)["call"] == "W9XYZ-15"
+
+
 # ---------------------------------------------------------------- over HTTP: View, Einstein, my other stations --------
 def test_view_einstein_and_my_other_stations_over_http(tmp_path):
     import json as _j

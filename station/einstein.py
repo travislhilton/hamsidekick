@@ -61,7 +61,19 @@ from pathlib import Path
 from . import bandplan, forms
 
 DEFAULT_SSID = 15
-SSIDS = (15, 14, 13, 12, 11, 10, 9)
+# Einstein's call is suggested from 12-15 only (owner 2026-12-16: a station at -3 was given -10, the SSID of the Winlink
+# gateway on the same frequency). By convention 0-9 are home stations, digipeaters, handhelds and mobiles, and 10 and
+# 11 are gateways and igates. The operator may still type any SSID.
+SSIDS = (15, 14, 13, 12)
+
+
+def ai_ssid(own: int) -> int:
+    """The SSID first suggested for the assistant of the station at SSID `own`, spread so that two of an operator's
+    stations that never heard each other still differ: -5..-8 -> -12..-15 (own + 7), -2..-4 -> -12..-14 (own + 10)."""
+    for n in (own + 7, own + 10):
+        if n in SSIDS:
+            return n
+    return DEFAULT_SSID
 REPLY_CHARS = 1500            # one reply on the air (a file for anything longer)
 PER_STATION_HOUR = 20         # questions from one station per hour
 FILES_PER_HOUR = 8            # files to one station per hour
@@ -1017,6 +1029,23 @@ class Einstein:
         c = self.rcfg(rid).get("call")
         return c or self.suggest_call(rid)
 
+    def call_warn(self, rid: str) -> str | None:
+        """Why Einstein's call on this radio may collide with another station's: a caution in Modem setup."""
+        c = self.call(rid).upper()
+        try:
+            mine = self._modem(rid)
+            for m in [mine, *mine.siblings()]:
+                r = (m.chan.load().get("roster") or {}).get(c)
+                if r and not (r.get("ai") or {}).get("mine"):
+                    return f"{c} has been heard on this radio as another station: give Einstein another SSID"
+        except Exception:  # noqa: BLE001
+            pass
+        n = c.partition("-")[2]
+        if n.isdigit() and int(n) <= 11:
+            return (f"-{n} is by convention " + ("a gateway or igate" if int(n) >= 10 else "a home station, "
+                    "digipeater, handheld or mobile") + ": -12 to -15 keep Einstein clear of those")
+        return None
+
     def suggest_call(self, rid: str) -> str:
         b = base(self.of(rid))
         taken = set()
@@ -1026,15 +1055,16 @@ class Einstein:
                 c = self.rcfg(m["id"]).get("call")
                 if c and m["id"] != rid:
                     taken.add(c.upper())
-            taken |= set((self._modem(rid).chan.load().get("roster") or {}).keys())
+            mine = self._modem(rid)
+            for m in [mine, *mine.siblings()]:           # every call heard on this radio, on either of its modems
+                taken |= {str(c).upper() for c in (m.chan.load().get("roster") or {})}
         except Exception:  # noqa: BLE001
             pass
         try:                                     # W9XYZ-7 -> -14, W9XYZ-8 -> -15: two of your stations never suggest one call
             own = int(self.of(rid).split("-")[1])
         except (IndexError, ValueError):
             own = 0
-        first = own + 7 if 9 <= own + 7 <= 15 else DEFAULT_SSID
-        for n in (first,) + SSIDS:
+        for n in (ai_ssid(own),) + SSIDS:
             if f"{b}-{n}" not in taken:
                 return f"{b}-{n}"
         return f"{b}-{DEFAULT_SSID}"
@@ -1069,6 +1099,8 @@ class Einstein:
                         if not ok:
                             raise ValueError(why)
                         r["paused"] = None
+                        if not r.get("call"):    # the call it goes on the air with is kept from now on: a suggestion
+                            r["call"] = self.suggest_call(rid)   # would change as other stations are heard
                     r["on"] = bool(body["on"])
                 self.cfg["radios"][rid] = r
             self._save()
@@ -1161,7 +1193,8 @@ class Einstein:
             covers = bool(self._modem(rid).covers())
         except Exception:  # noqa: BLE001
             covers = False
-        return {"on": rc["on"], "call": self.call(rid), "call_set": bool(rc.get("call")), "state": word, "why": why,
+        return {"on": rc["on"], "call": self.call(rid), "call_set": bool(rc.get("call")), "call_warn": self.call_warn(rid),
+                "state": word, "why": why,
                 "cover": bool(rc.get("cover", False)), "covers": covers, "of": self.of(rid),
                 "announce": r["announce"], "answer": r["answer"], "can_on": self.can_switch_on(rid),
                 "unread": sum(1 for x in self.mail(rid) if not x.get("read")),

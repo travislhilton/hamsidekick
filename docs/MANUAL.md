@@ -364,7 +364,9 @@ you chose is remembered. Each column shows:
     change. The station gives VARA this call (MYCALL) each time it connects; the window shows it ("VARA FM as W9XYZ-8").
 
   **Einstein on the air** (owner 2026-11-21; [EINSTEIN.md](EINSTEIN.md)): the panel's **🤖 Einstein on the air** bar
-  switches the AI assistant on for this radio, at a call of its own (yours with another SSID, e.g. W9XYZ-15). Other
+  switches the AI assistant on for this radio, at a call of its own (yours with another SSID, e.g. W9XYZ-15). The station suggests one from -12 to
+  -15 only (0 to 9 are home stations, digipeaters, handhelds and mobiles by convention, 10 and 11 gateways and igates),
+  skips any heard on the radio, keeps it once Einstein is switched on, and warns when the one typed may collide. Other
   amateurs link to that call and ask it anything; it sends CHIRP files, the band plan, weather / HF conditions as an
   ICS-213, an ICS-205, an ICS-309, and takes notes for you (**✉ Notes**). **Serving the field** (owner 2026-11-28): a
   station at an EOC or shelter with internet answers operators in the field who have none; with you away Einstein also

@@ -319,8 +319,8 @@ class Channel:
         """A station heard only by its announcement says nothing about itself: a VARA CQ frame carries a call and no
         more, and what a station is ("+AI") comes with a link's handshake. Owner 2026-11-30: two stations on one
         frequency, and the other station's Einstein was on the list as a bare call, so nothing offered to ask it.
-        HAM Sidekick gives an operator's AI assistant the operator's SSID + 7 (W9XYZ-7 -> W9XYZ-14), so a call heard at
-        <base>-(n+7) beside <base>-n is shown as that station's AI assistant, marked as a guess, until the first
+        HAM Sidekick gives an operator's AI assistant the operator's SSID + 7 (W9XYZ-7 -> W9XYZ-14; + 10 for -2 to -4),
+        so a call heard at <base>-(n+7) beside <base>-n is shown as that station's AI assistant, marked as a guess, until the first
         link with it says what it is."""
         ros = d["roster"]
         for c, r in ros.items():
@@ -331,9 +331,13 @@ class Channel:
             b, _, n = c.partition("-")
             if not (n.isdigit() and 9 <= int(n) <= 15):
                 continue
-            p = f"{b}-{int(n) - 7}"
-            if p in ros and not (ros[p].get("ai") or {}).get("of"):
-                r["ai"] = {"of": p, "name": self._guess_name(b), "guess": True}
+            for back in (7, 10):                     # own + 7 (and, since 2026-12-16, own + 10 for -2..-4: einstein.ai_ssid)
+                p = f"{b}-{int(n) - back}"
+                if back == 10 and not (2 <= int(n) - back <= 4):
+                    continue
+                if p in ros and not (ros[p].get("ai") or {}).get("of"):
+                    r["ai"] = {"of": p, "name": self._guess_name(b), "guess": True}
+                    break
 
     def _guess_name(self, b: str) -> str:
         """The name shown for a guessed AI station until a link gives its own: another of the operator's own stations
