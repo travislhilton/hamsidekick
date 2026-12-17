@@ -145,26 +145,26 @@ the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against on
 
 | | measured | so |
 |---|---|---|
-| the station's command to its transmitter keyed | 0.07 to 0.17 s | |
-| keyed to `BUSY` at the other stations | 0.26 to 0.44 s | a slot of **1.0 s** (worst case 0.6 s, the station's 0.1 s timer, and a margin) |
-| `BUSY` held after the signal ends | 5.3 s at every station | a fixed gap of only **0.5 s**: the modem's own hold already outlasts the pauses inside a link |
+| the station's command to its transmitter keyed | 0.04 to 0.26 s on three PCs; up to 0.63 s on a small gateway PC running six modems | |
+| keyed to `BUSY` at the other stations | 0.23 to 0.44 s | a slot of **1.3 s** (worst case 1.07 s, the station's 0.1 s timer, and a margin) |
+| `BUSY` held after the signal ends | 5.0 to 5.4 s at every station | a fixed gap of only **0.5 s**: the modem's own hold already outlasts the pauses inside a link |
 | an ID frame (announcement) on the air | 8.5 s | |
 
-**VARA FM**, measured the same day between two stations: the command to the transmitter keyed 0.08 to 0.19 s;
-another station's call burst flagged `BUSY` in 0.18 to 0.62 s; every `BUSY` lasts at least 1.4 s. Its detector is
-less dependable than ARDOP's, in both directions. On an open squelch it reports about 1.45 s of `BUSY` every few
-seconds with nobody sending, and it often never flags another station's 1.9 s announcement frame, or an ARDOP
-frame. So:
+**VARA FM**, measured the same day between two stations: the command to the transmitter keyed 0.07 to 0.37 s
+(twice over 1.1 s: VARA holds a frame while its own detector says `BUSY`); another station's VARA frame flagged
+`BUSY` in 0.13 to 0.30 s and an ARDOP frame in about 0.6 s; `BUSY` held 1.0 to 1.8 s after a signal. On an open
+squelch its detector also reports about 1.45 s of `BUSY` every few seconds with nobody sending. So:
 
-- the VARA FM slot is **1.5 s** (a call burst is noticed well inside it) and the gap **1.0 s** (each false `BUSY`
-  costs the gap again; a longer gap starved a station on a noisy radio);
+- the VARA FM slot is **1.5 s** (worst ordinary case 1.0 s, the timer, a margin) and the gap **1.0 s** (each false
+  `BUSY` costs the gap again; a longer gap starved a station on a noisy radio);
 - an announcement that is **decoded** counts as a transmission that just ended, whether or not `BUSY` was ever
   reported for it;
 - with VARA and ARDOP on one radio, the VARA modem holds for what the ARDOP modem's detector hears, but the ARDOP
   modem does not hold for the VARA modem's `BUSY` (it waited 13 s, once 68 s, for a turn of a few slots when it
   did); each always holds for the other's transmitter and links;
-- two VARA FM keep-alives drawn in neighbouring slots can still overlap, because neither station may see the
-  other's frame as busy. The cost is one keep-alive, sent again at the next interval.
+- a station whose detector says `BUSY` much of the time (seen: a radio with an open squelch, busy half the time,
+  which waited 178 s for nine slots) is not left waiting: after 20 s for a message, 30 s for Einstein's call or an
+  answer, 60 s for a keep-alive, it goes at the next moment the frequency has been clear for the gap.
 
 VARA HF and ARDOP HF use 2.5 s slots; those are estimates, not measured. A `BUSY` shorter than a quarter of a
 second (VARA reports a few milliseconds of it now and then) does not start the gap again.

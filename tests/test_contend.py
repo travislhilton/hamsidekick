@@ -63,8 +63,8 @@ def test_the_count_pauses_and_goes_on_from_where_it_was(turns):
     c.air(True, 110.0 + BASE_S["fm"] + 2 * SLOT_S["fm"])     # two of its three slots counted, then another station
     left = c.pend["message"]["left"]
     assert left == pytest.approx(SLOT_S["fm"])
-    c.air(False, 150.0)
-    t = 150.0 + BASE_S["fm"] + SLOT_S["fm"]
+    c.air(False, 116.0)
+    t = 116.0 + BASE_S["fm"] + SLOT_S["fm"]
     assert not c.go("message", t - 0.1) and c.go("message", t)
     assert c.log[-1]["slots"] == 3
 
@@ -97,8 +97,25 @@ def test_ardop_fm_uses_its_measured_slot_and_short_gap(turns):
     c.air(True, 100.0)
     assert not c.go("message", 100.0)
     c.air(False, 110.0)
-    assert SLOT_S["ardop-fm"] == 1.0 and BASE_S["ardop-fm"] == 0.5
-    assert not c.go("message", 112.4) and c.go("message", 112.5)
+    assert SLOT_S["ardop-fm"] == 1.3 and BASE_S["ardop-fm"] == 0.5
+    assert not c.go("message", 113.0) and c.go("message", 113.1)
+
+
+def test_a_station_whose_detector_keeps_saying_busy_is_not_starved(turns):
+    """Seen on the air: an open-squelch radio whose modem said BUSY half the time waited 178 s for nine slots."""
+    c = Contention(rng=Rng(slots=11))
+    c.air(False, 0.0)
+    c.air(True, 100.0)
+    assert not c.go("announce", 100.0)
+    t = 100.0
+    while t + 2.7 < 100.0 + contend.MAX_WAIT_S["announce"]:    # clear for 1.2 s, busy for 1.5 s, over and over
+        c.air(False, t); assert not c.go("announce", t + 1.2)
+        c.air(True, t + 1.2); t += 2.7
+    c.air(False, t); c.air(True, t + 0.5); t += 3.0      # (past the limit now)
+    c.air(False, t)
+    assert not c.go("announce", t + BASE_S["fm"] - 0.1)  # still the gap
+    assert c.due(t) == pytest.approx(t + BASE_S["fm"])
+    assert c.go("announce", t + BASE_S["fm"])
 
 
 def test_urgent_traffic_draws_from_fewer_slots_and_a_failed_call_from_more(turns):

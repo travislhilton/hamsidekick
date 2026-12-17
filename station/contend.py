@@ -28,17 +28,21 @@ import threading
 
 # By modem and band ("fm", "hf": VARA; "ardop-fm", "ardop-hf"). Measured 2026-12-17 on five stations on one 70 cm FM
 # frequency, ARDOP FM (ARDOP_Win), from the modems' own PTT and BUSY lines, the PCs' clocks corrected against one
-# time server: command to transmitter keyed 0.07 to 0.17 s; keyed to BUSY at the other stations 0.26 to 0.44 s; and
-# the TNC holds BUSY for 5.3 s after a signal ends, the same at every station. So an ARDOP FM slot is 1.0 s (the
-# worst case seen, 0.6 s, plus this program's 0.1 s timer and a margin), and its fixed gap is short: the TNC's own
-# 5.3 s already outlasts the pauses inside a link.
-# VARA FM, the same day, two stations: command to keyed 0.08 to 0.19 s; another station's call burst flagged BUSY in
-# 0.18 to 0.62 s (ARDOP's detector flags the same burst in 0.3 s); every BUSY lasts at least 1.4 s. But its detector
-# also says BUSY for about 1.45 s every few seconds on an open squelch with nobody sending, and often never flags
-# another station's 1.9 s announcement frame (the station learns of that one when it is decoded: heard()). So the
-# VARA FM slot stays 1.5 s, which covers a call burst with a margin, and the gap is 1.0 s: each false BUSY costs
-# the gap again, and a longer one starved a station on a noisy radio. HF figures are estimates (not measured).
-SLOT_S = {"fm": 1.5, "hf": 2.5, "ardop-fm": 1.0, "ardop-hf": 2.5}   # longer than key-up to "busy" at the others
+# time server: command to transmitter keyed 0.04 to 0.26 s on three PCs and up to 0.63 s on a small gateway PC running
+# six modems; keyed to BUSY at the other stations 0.23 to 0.44 s; and the TNC holds BUSY for 5.0 to 5.4 s after a
+# signal ends, the same at every station. So an ARDOP FM slot is 1.3 s (the worst case seen, 1.07 s, plus this
+# program's 0.1 s timer and a margin), and its fixed gap is short: the TNC's own 5 s already outlasts the pauses
+# inside a link.
+# VARA FM, the same day, two stations: command to keyed 0.07 to 0.37 s (twice over 1.1 s: VARA holds a frame while its
+# own detector says BUSY); another station's frame flagged BUSY in 0.13 to 0.62 s (an ARDOP frame at the slow end;
+# ARDOP's detector flags a VARA frame in 0.3 s); BUSY held 1.0 to 1.8 s after a signal. Its detector also says BUSY
+# for about 1.45 s every few seconds on an open squelch with nobody sending. So the VARA FM slot is 1.5 s (worst
+# ordinary case 1.0 s plus the timer and a margin) and the gap 1.0 s: each false BUSY costs the gap again, and a
+# longer one starved a station on a noisy radio. A decoded announcement counts as a transmission in any case
+# (heard()). HF figures are estimates (not measured).
+# A station whose detector says BUSY half the time (seen: an open-squelch radio) would wait minutes for a turn of a
+# few slots: past MAX_WAIT_S a waiting transmission goes at the next moment the frequency has been clear for the gap.
+SLOT_S = {"fm": 1.5, "hf": 2.5, "ardop-fm": 1.3, "ardop-hf": 2.5}   # longer than key-up to "busy" at the others
 BASE_S = {"fm": 1.0, "hf": 2.0, "ardop-fm": 0.5, "ardop-hf": 1.0}   # after the frequency clears, before a slot counts
 BLIP_S = 0.25                          # a "busy" shorter than this is noise: the frequency counts as having stayed clear
 WINDOWS = {                            # slots drawn from lo..hi, by what is to be sent
@@ -47,6 +51,7 @@ WINDOWS = {                            # slots drawn from lo..hi, by what is to 
     "answer": (0, 5),                  # our answer to "Who's here?", when its own slot found the frequency busy
     "announce": (4, 11),               # a keep-alive: the least urgent
 }
+MAX_WAIT_S = {"message": 20.0, "einstein": 30.0, "answer": 30.0, "announce": 60.0}
 MAX_SLOTS = 16
 RETRY_S = (20.0, 45.0)                 # a call that got no answer is tried again after a random time in this range
 EARLY = 0.10                           # a keep-alive goes up to this fraction of its interval early (never late)
@@ -125,7 +130,8 @@ class Contention:
                     return True                            # a quiet frequency: no wait
                 p = self._draw(cls, key, now)
             start = max(self.clear_at + BASE_S[k], p["since"])
-            if now - start >= p["left"] - 1e-6:
+            late = now - p["drawn"] >= MAX_WAIT_S[p["cls"]] and now - self.clear_at >= BASE_S[k]
+            if late or now - start >= p["left"] - 1e-6:
                 self.pend.pop(key, None)
                 self.log = (self.log + [{"at": now, "key": key, "cls": cls, "slots": p["slots"],
                                          "waited": round(now - p["drawn"], 2)}])[-40:]
@@ -146,7 +152,8 @@ class Contention:
             if self.clear_at is None or not self.pend:
                 return None
             base = self.clear_at + BASE_S[self.kind()]
-            return min(max(base, p["since"]) + p["left"] for p in self.pend.values())
+            return min(min(max(base, p["since"]) + p["left"], max(base, p["drawn"] + MAX_WAIT_S[p["cls"]]))
+                       for p in self.pend.values())
 
     def drop(self, key: str):
         with self.lock:
