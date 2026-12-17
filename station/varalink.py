@@ -35,13 +35,14 @@ from . import bandplan
 
 USES = ("chat", "shared", "winlink")
 MODEM = {"radio": None, "kind": "hf", "host": "127.0.0.1", "cmd_port": 8300, "data_port": 8301, "bw": None,
-         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None, "drive": None, "answer_only": False,
+         "use": "shared", "enabled": False, "handed_off": False, "fm_width": "narrow", "ssid": None, "call": None, "drive": None, "gateway": False, "tnc_from": None,
          "modem": "vara", "digi": False}
 # A radio can have TWO modems that listen together (owner 2026-12-16: "allow VARA and ARDOP to listen together on one
 # radio from the start"): its VARA modem is kept under the radio's own id, as before; its ARDOP modem (station/ardop.py)
 # under the radio's id + ARDOP_SEP. Everything keyed "by radio" in the modem list (settings, the dashboard's panels,
 # the folders) is keyed by that modem id; Modem.rid stays the radio (its Transmit switch, frequency, Einstein).
 ARDOP_SEP = "__ardop"
+GATEWAY_CLEAR_S = 15               # a gateway-frequency modem announces only after this long with nothing on the air
 
 
 def radio_of(mid: str) -> str:
@@ -164,6 +165,7 @@ class Modem:
         self.last_event = None
         self.lock = threading.Lock()
         self.cover_peer = None                    # the station linked to the operator's call that Einstein answers (cover)
+        self.air_at = link.clock()                # the last time this modem heard or sent anything (clear_ok)
 
     @property
     def st(self):
@@ -219,9 +221,9 @@ class Modem:
         only, automatic control as a data station (97.221; station/einstein.py). purpose: None / "operator", "listen",
         "ptt", "cq:<call>", "data:<our call on the link>"."""
         if purpose in (None, "operator") or str(purpose).startswith("cq:"):
-            if self.cfg().get("answer_only"):            # beside a gateway on the same frequency (owner 2026-12-16):
-                return False, ("this modem only answers calls (Answer only, in Modem setup): it starts no call "
-                               "and sends no announcement")   # ... what a caller's link carries still goes out
+            if self.gateway() and str(purpose).startswith("cq:") and not self.clear_ok():
+                return False, (f"this frequency is shared with a gateway: an announcement waits until it has been "
+                               f"clear for {GATEWAY_CLEAR_S} s")
             v = self.vara                                # starting something (a call, an announcement), not a link
             try:                                         # already ours: wait for the radio's other modem
                 idle = not v or v.state().get("session") == "idle"
@@ -271,6 +273,8 @@ class Modem:
         control as its own call (97.221): data only, and only where the frequency allows it."""
         e = self.einstein()
         try:
+            if self.gateway():                       # the operator's call is never on a gateway-frequency modem
+                return False
             return bool(e is not None and e.rcfg(self.rid).get("cover", False) and e.answering(self.rid)
                         and e.rules(self.rid)["answer"][0])
         except Exception:  # noqa: BLE001 - Einstein never widens permission by failing
@@ -298,7 +302,37 @@ class Modem:
         except Exception:  # noqa: BLE001
             return False
 
+    def gateway(self) -> bool:
+        """Gateway frequency (Modem setup; owner 2026-12-16): this radio's frequency is shared with a gateway (a Winlink
+        RMS on the same radio, say). The modem is Einstein's alone: it answers only Einstein's call, never the
+        operator's, starts no call, and its announcements (keep-alive, the answer to "Who's here?") wait for the
+        frequency to have been clear for GATEWAY_CLEAR_S."""
+        c = self.cfg()
+        return bool(c.get("gateway") or c.get("answer_only"))        # answer_only: its first name, for a day
+
+    def clear_ok(self) -> bool:
+        """Nothing heard and nothing sent on this modem for GATEWAY_CLEAR_S: a gateway's session has pauses of a few
+        seconds between bursts, and on the gateway's own radio we hear only the far station's half of it."""
+        v = self.vara
+        try:
+            s = v.state() if v else {}
+        except Exception:  # noqa: BLE001
+            return False
+        if not v or s.get("busy") or s.get("ptt") or s.get("session") != "idle":
+            return False
+        return self.link.clock() - self.air_at >= GATEWAY_CLEAR_S
+
     def operator_ok(self) -> tuple[bool, str]:
+        ok, why = self.base_ok()
+        if not ok:
+            return ok, why
+        if self.gateway():
+            return False, ("this modem shares its frequency with a gateway: only Einstein uses it, at its own call "
+                           "(Modem setup → Gateway frequency)")
+        return self.operator_here()
+
+    def operator_here(self) -> tuple[bool, str]:
+        """The operator is at a dashboard and the radio may transmit (gateway frequency or not)."""
         ok, why = self.base_ok()
         if not ok:
             return ok, why
@@ -371,7 +405,7 @@ class Modem:
                 self.tnc.stop()
             self.link._publish("status", self.mid)
             return
-        shared = c["use"] == "shared"
+        shared = c["use"] == "shared" and not self.gateway()   # beside a gateway its ARDOP always runs: no turns
         kw = dict(data_dir=self.st.data, log_dir=self.dir(), mycall=self.call(), kind=c["kind"],
                   host=c["host"], cmd_port=c["cmd_port"], data_port=c["data_port"], tx_allowed=self.tx_allowed,
                   bw=c["bw"] if c["kind"] == "hf" else None, on_event=self._event,
@@ -386,7 +420,10 @@ class Modem:
                 if self.tnc is None or (self.tnc.folder, self.tnc.kind, self.tnc.port) != (folder, c["kind"], c["cmd_port"]):
                     if self.tnc is not None:
                         self.tnc.stop()
-                    self.tnc = Tnc(folder, c["kind"], c["cmd_port"])
+                    frm = c.get("tnc_from")              # e.g. a gateway program's folder with a working setup
+                    from .ardop import express_folders
+                    self.tnc = Tnc(folder, c["kind"], c["cmd_port"],
+                                   sources=(lambda frm=frm: ([Path(frm)] if frm else []) + express_folders()))
             kw.update(fm_width=c["fm_width"], digi=bool(c.get("digi")), tnc=self.tnc, drive=c.get("drive"),
                       winlink_open=(lambda: self.link._express_ardop(c["kind"])) if shared else (lambda: False))
         else:
@@ -495,6 +532,8 @@ class Modem:
                 if self.mid in d["modems"]:
                     d["modems"][self.mid]["drive"] = int(data["level"])
                     self.link._save(d)
+        if name in ("busy", "ptt", "connected", "disconnected", "cq_heard", "abort", "link"):
+            self.air_at = self.link.clock()                  # something on the air, or the modem just came up
         try:
             self.chan.on_event(name, data)                   # the channel's roster and threads (varachan.py)
         except Exception:  # noqa: BLE001 - the channel never breaks the link
@@ -522,6 +561,13 @@ class Modem:
                "call": self.call(), "tx_ok": ok, "tx_why": why, "state": s, "last": self.last_event, "status": self._status(c, s),
                "warn": self.link.ptt_clashes().get(c["cmd_port"])
                if not self.ardop and c["host"] in ("127.0.0.1", "localhost") else None}
+        if self.ardop:
+            try:
+                from .ardop import setup_folders
+                out["tnc_sources"] = setup_folders(c["kind"])
+            except Exception:  # noqa: BLE001
+                out["tnc_sources"] = []
+        out["gateway"] = self.gateway()
         if self.ardop and c["enabled"] and c["use"] == "chat":   # two copies answering one call would both transmit
             try:
                 wl = self.link.winlink_call()
@@ -573,7 +619,15 @@ class Modem:
             return {"key": "connected", "text": f"Connected to {s.get('peer')}"}
         if s.get("session") == "connecting":
             return {"key": "connecting", "text": f"Calling {s.get('peer')}…"}
-        ao = " (answer only: it never calls or announces)" if c.get("answer_only") else ""
+        ao = ""
+        if self.gateway():
+            e = self.einstein()
+            try:
+                on = bool(e is not None and e.answering(self.rid))
+            except Exception:  # noqa: BLE001
+                on = False
+            ao = (" (gateway frequency: Einstein only)" if on else
+                  " (gateway frequency: Einstein is off or may not answer here, so this modem sends nothing)")
         return {"key": "listening" if s.get("listening") else "ready",
                 "text": ("Listening for calls" if s.get("listening") else "Ready (not listening)") + ao}
 
@@ -890,6 +944,7 @@ class Link:
             return self.view()
         new = rid not in mods
         c = self.modem_cfg(rid)
+        gateway_set, reseed = None, False
         if new and "cmd_port" not in body:
             c["cmd_port"], c["data_port"] = self.suggest_ports(ardop)
         if new and ardop and "use" not in body:              # the same call as Winlink Express: take turns with it
@@ -908,8 +963,17 @@ class Link:
             if not 0 <= v <= 100:
                 raise ValueError("the drive level is a number from 0 to 100")
             c["drive"] = v
-        if "answer_only" in body:                            # never starts a call or an announcement
-            c["answer_only"] = bool(body["answer_only"])
+        if "gateway" in body or "answer_only" in body:       # a frequency shared with a gateway: Einstein only
+            c["gateway"] = bool(body.get("gateway", body.get("answer_only")))
+            c.pop("answer_only", None)
+            gateway_set = c["gateway"]
+        if "tnc_from" in body and ardop:                     # the folder our ARDOP copy takes its settings from
+            v = str(body["tnc_from"] or "").strip() or None
+            if v and not (Path(v) / "ARDOP_Win.exe").is_file():
+                raise ValueError(f"there is no ARDOP_Win.exe in {v}")
+            if v != c.get("tnc_from"):
+                c["tnc_from"] = v
+                reseed = True
         if "digi" in body:                                   # ARDOP FM: relay other stations' links while here
             c["digi"] = bool(body["digi"]) and ardop
         if "use" in body:
@@ -985,7 +1049,19 @@ class Link:
             d["modems"][rid] = {k: c[k] for k in list(MODEM) + (["legacy_dir"] if c.get("legacy_dir") else [])
                                 if k != "radio"} | {"radio": rid}
             self._save(d)
-        self.modem(rid).restart()
+        m = self.modem(rid)
+        if reseed and m.tnc is not None:                     # other settings to copy: our copy's own are dropped, and
+            m.tnc.stop()                                     # the next start takes the new folder's
+            m.tnc.forget_settings()
+            m.tnc = None
+        if gateway_set:                                      # beside a gateway: a slower keep-alive unless one was chosen
+            try:
+                from .varachan import EVERY, GATEWAY_EVERY
+                if m.chan.load().get("every_min") == EVERY["fm" if c["kind"] != "hf" else "hf"]:
+                    m.chan.settings({"every_min": GATEWAY_EVERY})
+            except Exception:  # noqa: BLE001
+                pass
+        m.restart()
         self._ensure_checker()
         return self.view()
 

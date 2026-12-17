@@ -104,16 +104,32 @@ listen under **the same call** would both answer a call to it, at once. So:
 Either way, with one radio the two take turns on the air: a Winlink session makes the frequency busy and what waits
 in the chat goes out when it is free.
 
-## Answer only: a frequency shared with a gateway
+## Gateway frequency: Einstein beside a gateway
 
-**Answer only** (Modem setup, VARA and ARDOP modems alike) is for a radio whose frequency something else also uses,
-such as a Winlink gateway (RMS Packet) on the same radio and PC. The modem answers calls to its call (yours, and
-Einstein's when it is on) and everything inside such a link goes out as usual: chat, files, Einstein's answers. It
-never transmits by itself: no announcements, no keep-alives, no outgoing calls, no level test. A message written for
-a station waits until that station calls. Other stations do not see this one on their channel list; they call it by
-callsign. The gateway's own modems are its own program's: the station cannot see their sessions, which is why it
-starts nothing there. Code: `varalink.Modem.tx_allowed`;
-`tests/test_varalink.py::test_an_answer_only_modem_starts_nothing_and_still_answers`.
+**Gateway frequency: Einstein only** (Modem setup, ARDOP and VARA modems alike) is for a radio whose frequency a
+gateway also uses, such as a Winlink RMS Packet gateway on the same radio and PC. The modem is then Einstein's alone:
+
+* It answers only calls to Einstein's call. Your own call is never on the modem, whether you are at the station or not.
+* It starts no call. A message written for a station is not sent from this modem.
+* So that operators can see it is there and what it is called, Einstein announces its call every keep-alive period
+  (15 minutes to start with; Channel settings) and answers "Who's here?". Each announcement waits until this modem
+  has heard nothing and sent nothing for 15 seconds: a gateway session has pauses between its bursts, and on the
+  gateway's own radio the station hears only the far station's half of it.
+* With Einstein off (or where the frequency does not allow automatic control, [PART97.md](PART97.md) §3) the modem
+  sends nothing at all.
+* It takes no turns with the gateway program's own ARDOP, which runs all the time.
+
+ARDOP FM is the modem to use beside a gateway: the gateway program keeps its VARA for itself (VARA serves one program
+at a time), while the station runs its own copy of ARDOP next to the gateway's. A VARA modem can be set the same way
+when a VARA copy is free for the station. **Sound card and PTT settings from** (Modem setup) chooses which ARDOP
+already set up on the PC the station's copy takes its sound card, PTT and levels from: Winlink Express's, or a gateway
+program's folder (RMS Packet, RMS Trimode under `C:\RMS`).
+
+Give Einstein the same call on each of the gateway's frequencies if you like; it must differ from the gateway's own
+(-10 and -11 by convention) and from other stations heard there. Code: `varalink.Modem.gateway`, `clear_ok`,
+`operator_ok`; `ardop.setup_folders`;
+`tests/test_einstein.py::test_on_a_gateway_frequency_only_einstein_uses_the_modem_and_announces_into_a_clear_channel`,
+`tests/test_varalink.py::test_a_gateway_frequency_modem_never_transmits_for_the_operator`.
 
 ## Tried on the air
 

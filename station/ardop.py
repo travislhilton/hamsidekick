@@ -83,6 +83,33 @@ def express_folders() -> list[Path]:
         return []
 
 
+def setup_folders(kind: str, roots=None) -> list[dict]:
+    """Folders on this PC that hold an ARDOP_Win with settings for this kind (a sound card chosen): Winlink Express's,
+    and those of gateway programs that bring their own copy (RMS Packet, RMS Trimode under C:\\RMS). The operator
+    picks which one a modem's copy takes its sound card, PTT and levels from."""
+    main = SECTIONS[kind][0]
+    seen, out = set(), []
+    dirs = list(express_folders())
+    for root in (roots if roots is not None else [Path("C:/RMS")]):
+        try:
+            dirs += sorted(d for d in Path(root).iterdir() if d.is_dir())
+        except OSError:
+            pass
+    for d in dirs:
+        d = Path(d)
+        if str(d).lower() in seen or not (d / EXE).is_file():
+            continue
+        seen.add(str(d).lower())
+        try:
+            sec = ini_read((d / INI).read_text(encoding="latin-1")).get(main) or {}
+        except OSError:
+            sec = {}
+        if sec.get("CaptureDevice"):
+            out.append({"path": str(d), "name": d.name, "device": sec.get("CaptureDevice"),
+                        "port": sec.get("TCPIP Port")})
+    return out
+
+
 class Tnc:
     """The station's own copy of ARDOP_Win for one modem: installed from Winlink Express's folder, given its own
     settings, started on the desktop (it does not open its ports from a background session: W9XYZ-3, 2026-12-16) and
@@ -162,6 +189,13 @@ class Tnc:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(ini_write(mine), encoding="latin-1", newline="")
         tmp.replace(path)
+
+    def forget_settings(self) -> None:
+        """Drop our copy's settings so the next start takes them again from the source folder."""
+        try:
+            (self.folder / INI).unlink()
+        except OSError:
+            pass
 
     def listening(self) -> bool:
         """Has the TNC opened its two ports? Asked WITHOUT connecting: ARDOP_Win started by a host ends itself when

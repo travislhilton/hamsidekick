@@ -45,6 +45,7 @@ from pathlib import Path
 
 EVERY = {"fm": 10, "hf": 15}       # minutes between keep-alives
 MIN_EVERY, MAX_EVERY = 5, 60
+GATEWAY_EVERY = 15                 # the keep-alive a modem starts with on a frequency shared with a gateway
 GRACE_S = 180                      # a keep-alive may be late by this much before the station greys out
 LINGER_S = {"fm": 20, "hf": 40}    # a link we opened closes after this long with nothing to send
 ORPHAN_S = 90                      # a link found already up when the station started (it restarted under the link, so
@@ -454,9 +455,10 @@ class Channel:
         if now > a["until"]:
             self.answer = None                           # the frequency stayed busy: overtaken
             return False
-        if s.get("session") != "idle" or s.get("busy"):
-            a["due"] = now + ANSWER_SLOT_S[self._kind()]     # someone is sending: the next slot
-            return False
+        gw = getattr(self.m, "gateway", None)
+        if s.get("session") != "idle" or s.get("busy") or (gw and gw() and not self.m.clear_ok()):
+            a["due"] = now + ANSWER_SLOT_S[self._kind()]     # someone is sending (beside a gateway: or sent in the last
+            return False                                     # 15 s): the next slot
         sent = False
         if ok and d["on"]:
             if (d.get("last_announce") or 0) <= a["asked_at"]:  # not if we announced since the question anyway

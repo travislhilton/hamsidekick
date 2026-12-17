@@ -1157,7 +1157,7 @@ class Einstein:
         c = m.cfg()
         if not c.get("enabled") or c.get("use") == "winlink":
             return False, "set up this radio's VARA modem for chat first (Set up the VARA modem…)"
-        ok, why = m.operator_ok()
+        ok, why = m.operator_here() if hasattr(m, "operator_here") else m.operator_ok()
         if not ok:
             return False, "switch Einstein on from a dashboard with transmitting allowed: " + why
         ok, why = self.rules(rid)["answer"]

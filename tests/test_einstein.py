@@ -208,6 +208,50 @@ def test_with_the_operator_away_only_einsteins_call_answers(tmp_path):
     assert m.tx_allowed("data:W9XYZ-14")[0] is False
 
 
+def test_on_a_gateway_frequency_only_einstein_uses_the_modem_and_announces_into_a_clear_channel(tmp_path):
+    """Owner 2026-12-16: an Einstein on each frequency of a Winlink gateway, beside the gateway on the same radio.
+    "It should only respond to queries to Einstein", it tells listeners it is alive each keep-alive period and answers
+    "Who's here?", and "it should ensure that no one is transmitting": 15 s with nothing heard or sent."""
+    st, rid, m, clk, e = _setup(tmp_path)
+    e.settings({"radio": rid, "on": True, "cover": True})
+    st.vara.settings({"radio": rid, "gateway": True})
+    m = st.vara.modem(rid)
+    v = m.vara
+    m.einstein_sync()
+    assert st.agent.sender.here and v.st["calls"] == ["W9XYZ-14"] and v.st["listening"]   # the operator is here: still
+    assert m.tx_allowed("data:W9XYZ-14") == (True, "") and not m.covers()                 # Einstein's call only
+    assert m.tx_allowed("data:W9XYZ-7")[0] is False and m.tx_allowed("operator")[0] is False
+    ok, why = m.tx_allowed("cq:W9XYZ-14")                       # the modem just came up: not known clear yet
+    assert not ok and "clear for 15 s" in why
+    m.chan.send("K7ABC", "hello")                               # the operator's message never starts a call here
+    m.chan.tick()
+    assert not any(c[0] in ("connect", "cq") for c in v.calls)
+    clk.t += 16
+    m.chan.tick()
+    assert v.calls.count(("cq", "W9XYZ-14")) == 1               # the keep-alive, at Einstein's call
+    assert not any(c[0] == "connect" for c in v.calls)
+    clk.t += 15 * 60 + 1                                        # the next one is due ...
+    m._event("busy", {"on": True})                              # ... and a gateway session is on the frequency
+    m._event("busy", {"on": False})
+    clk.t += 10                                                 # a pause between its bursts
+    m.chan.tick()
+    assert v.calls.count(("cq", "W9XYZ-14")) == 1
+    clk.t += 6
+    m.chan.tick()
+    assert v.calls.count(("cq", "W9XYZ-14")) == 2
+    m._event("cq_heard", {"call": "K7ABC-5"})                   # a newcomer's announcement: "Who's here?"
+    clk.t += 20
+    m.chan.tick()                                               # its slot is not due, or the 30 s are not over
+    assert v.calls.count(("cq", "W9XYZ-14")) == 2
+    for _ in range(12):
+        clk.t += 6
+        m.chan.tick()
+    assert v.calls.count(("cq", "W9XYZ-14")) == 3               # answered, at Einstein's call, once clear
+    e.settings({"radio": rid, "on": False})                     # Einstein off: the modem sends nothing at all
+    assert m.tx_allowed("cq:W9XYZ-14")[0] is False and m.tx_allowed("listen")[0] is False
+    assert "sends nothing" in m.view(False)["status"]["text"]
+
+
 def test_away_einstein_also_answers_the_operators_own_call_for_field_stations(tmp_path):
     """Owner 2026-11-28: a station at an EOC with internet serves operators in the field who have none. They call the
     station by the call they know; with the operator away its Einstein answers there too."""

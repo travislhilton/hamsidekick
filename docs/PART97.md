@@ -23,7 +23,7 @@ keyboard, mouse or touch on the station's page within the last 3 minutes.
 | **Keep-alive announcements** on a VARA channel, and the answers to **Who's here?** | Local control | Remote control | Only the assistant's, only where 97.221(b) allows (§3) |
 | **Winlink Express** using the same VARA modem | Winlink Express is its own program; the station only gets out of its way | | |
 | **ARDOP chat and files** ([ARDOP.md](ARDOP.md)): the same rows as VARA, on the station's own copy of the ARDOP TNC | as VARA | as VARA | as VARA |
-| **An answer-only modem** (Modem setup; a frequency shared with a gateway) | Answers calls and replies inside those links; starts no call and no announcement, by anyone | same | same, where §3 allows Einstein to answer |
+| **A gateway-frequency modem** (Modem setup; a frequency shared with a gateway) | Einstein's call only, under automatic control as in the last column; the operator's call is never on this modem | same | Einstein's call only, where §3 allows it: answers calls; announces its call each keep-alive period and answers "Who's here?", only after 15 s with nothing heard or sent on the modem; starts no call |
 | **ARDOP FM level test** (test tones and reports with one named station, about 25 s) | Local control, only when you press **Level test** and confirm | Remote control | **Never** |
 | **Relaying for other stations** (an ARDOP FM digipeater), only when you tick it | Local control: on only while this modem may answer calls for you | Remote control | **Never.** `DIGIPEATER NONE` goes with every `LISTEN FALSE` |
 

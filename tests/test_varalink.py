@@ -538,22 +538,29 @@ def test_ardop_drive_level_is_saved_and_a_level_test_keeps_what_it_set(tmp_path)
         st.vara.settings({"radio": rid, "kind": "fm", "enabled": True}) and st.vara.act("leveltest", {"radio": rid, "call": "K7ABC"})
 
 
-def test_an_answer_only_modem_starts_nothing_and_still_answers(tmp_path):
-    """Owner 2026-12-16: radio chat with Einstein on a frequency a Winlink gateway uses on the same radio. The modem
-    answers calls and what a caller's link carries goes out; it never starts a call or an announcement."""
+def test_a_gateway_frequency_modem_never_transmits_for_the_operator(tmp_path):
+    """Owner 2026-12-16: radio chat with Einstein on a frequency a Winlink gateway uses on the same radio. The modem is
+    Einstein's alone (tests/test_einstein.py has what Einstein does there): the operator's call never goes out, the
+    modem takes no turns with the gateway's own ARDOP, and it can copy that program's sound card and PTT settings."""
     st, rid = _st(tmp_path, freq=145.05)
-    v = st.vara.settings({"radio": rid, "modem": "ardop", "kind": "fm", "enabled": True, "call": "W9XYZ-7"})
+    v = st.vara.settings({"radio": rid, "modem": "ardop", "kind": "fm", "enabled": True, "call": "W9XYZ-7", "use": "shared"})
     aid = v["modems"][0]["radio"]
+    assert st.vara.modem(aid).tx_allowed("operator")[0] and st.vara.modem(aid).tx_allowed("cq:W9XYZ-7")[0]
+    v = st.vara.settings({"radio": aid, "gateway": True})
     m = st.vara.modem(aid)
-    assert m.tx_allowed("operator")[0] and m.tx_allowed("cq:W9XYZ-7")[0]
-    v = st.vara.settings({"radio": aid, "answer_only": True})
-    m = st.vara.modem(aid)
-    assert v["modems"][0]["cfg"]["answer_only"] is True and "answer only" in v["modems"][0]["status"]["text"]
-    for purpose in (None, "operator", "cq:W9XYZ-7", "cq:W9XYZ-14"):
-        ok, why = m.tx_allowed(purpose)
-        assert not ok and "only answers calls" in why
-    for purpose in ("listen", "ptt", "data:W9XYZ-7"):                    # answering, and the link's own traffic
-        assert m.tx_allowed(purpose)[0]
-    assert st.vara.modem(aid).tx_allowed("operator")[0] is False
-    st.vara.settings({"radio": aid, "answer_only": False})
+    assert v["modems"][0]["cfg"]["gateway"] is True and v["modems"][0]["gateway"] is True
+    assert "gateway frequency" in v["modems"][0]["status"]["text"]
+    for purpose in (None, "operator", "cq:W9XYZ-7", "data:W9XYZ-7", "listen"):
+        assert m.tx_allowed(purpose)[0] is False
+    assert "only Einstein" in m.tx_allowed("operator")[1] and m.operator_here()[0]
+    assert FakeVara.made[-1].kw["winlink_open"]() is False              # no turns with the gateway's own ARDOP
+    assert m.chan.load()["every_min"] == 15                             # a slower keep-alive beside a gateway
+    st.vara.settings({"radio": aid, "answer_only": False})              # its first name still switches it
     assert st.vara.modem(aid).tx_allowed("operator")[0]
+    with pytest.raises(ValueError, match="no ARDOP_Win.exe"):
+        st.vara.settings({"radio": aid, "tnc_from": str(tmp_path / "nowhere")})
+    src = tmp_path / "RMS Packet 2m"
+    src.mkdir()
+    (src / "ARDOP_Win.exe").write_bytes(b"x")
+    assert st.vara.settings({"radio": aid, "tnc_from": str(src)})["modems"][0]["cfg"]["tnc_from"] == str(src)
+
