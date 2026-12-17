@@ -165,13 +165,26 @@ def test_the_radios_other_modem_hearing_a_signal_holds_this_one(tmp_path, turns)
 
     class Sib:
         rid, vara = m.rid, type("V", (), {"state": lambda self: {"link": "up", "busy": True, "session": "idle"}})()
-        chan = m.chan
+        chan, ardop = m.chan, True
     st.vara.modems["other"] = Sib()
     try:
-        assert m.air_busy()
+        assert m.air_busy()                              # an ARDOP modem beside this VARA one hears a signal
+        Sib.ardop = False                                # a VARA modem's BUSY is noise half the time (measured):
+        assert not m.air_busy()                          # it does not hold the radio's other modem
+        Sib.vara = type("V", (), {"state": lambda self: {"link": "up", "ptt": True, "session": "idle"}})()
+        assert m.air_busy()                              # ... but its transmitter and its links do
     finally:
         st.vara.modems.pop("other")
     assert not m.air_busy()
+
+
+def test_a_decoded_announcement_counts_as_a_transmission_that_just_ended(turns):
+    c = Contention(rng=Rng(slots=1))
+    c.air(False, 0.0)
+    assert c.go("message", 500.0)                        # quiet for long
+    c.heard(600.0)                                       # VARA never said BUSY for the frame; it was decoded
+    assert not c.go("message", 600.1)
+    assert c.go("message", 600.0 + BASE_S["fm"] + SLOT_S["fm"])
 
 
 def test_a_call_with_no_answer_is_tried_again_after_a_random_time(tmp_path, turns):

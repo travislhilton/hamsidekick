@@ -925,6 +925,8 @@ class Channel:
     def on_event(self, name: str, data: dict):
         data = data or {}
         if name in ("busy", "ptt", "connected", "disconnected", "abort", "link", "cq_heard"):
+            if name == "cq_heard":
+                self.cont.heard(self.clock())            # a frame just ended, flagged busy or not
             self._air()
         with self.lock:
             d = self.load()

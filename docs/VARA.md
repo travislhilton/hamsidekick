@@ -150,10 +150,24 @@ the modems' own `PTT` and `BUSY` lines with each PC's clock corrected against on
 | `BUSY` held after the signal ends | 5.3 s at every station | a fixed gap of only **0.5 s**: the modem's own hold already outlasts the pauses inside a link |
 | an ID frame (announcement) on the air | 8.5 s | |
 
-VARA lets go of `BUSY` the moment a signal ends, so VARA FM keeps a real gap (2.0 s) and a 1.5 s slot; VARA HF and
-ARDOP HF use 2.5 s slots. Those three are estimates until two stations with those modems are measured the same
-way. A `BUSY` shorter than a quarter of a second (VARA reports a few milliseconds of it on noise) does not start
-the gap again.
+**VARA FM**, measured the same day between two stations: the command to the transmitter keyed 0.08 to 0.19 s;
+another station's call burst flagged `BUSY` in 0.18 to 0.62 s; every `BUSY` lasts at least 1.4 s. Its detector is
+less dependable than ARDOP's, in both directions. On an open squelch it reports about 1.45 s of `BUSY` every few
+seconds with nobody sending, and it often never flags another station's 1.9 s announcement frame, or an ARDOP
+frame. So:
+
+- the VARA FM slot is **1.5 s** (a call burst is noticed well inside it) and the gap **1.0 s** (each false `BUSY`
+  costs the gap again; a longer gap starved a station on a noisy radio);
+- an announcement that is **decoded** counts as a transmission that just ended, whether or not `BUSY` was ever
+  reported for it;
+- with VARA and ARDOP on one radio, the VARA modem holds for what the ARDOP modem's detector hears, but the ARDOP
+  modem does not hold for the VARA modem's `BUSY` (it waited 13 s, once 68 s, for a turn of a few slots when it
+  did); each always holds for the other's transmitter and links;
+- two VARA FM keep-alives drawn in neighbouring slots can still overlap, because neither station may see the
+  other's frame as busy. The cost is one keep-alive, sent again at the next interval.
+
+VARA HF and ARDOP HF use 2.5 s slots; those are estimates, not measured. A `BUSY` shorter than a quarter of a
+second (VARA reports a few milliseconds of it now and then) does not start the gap again.
 
 This does nothing for two stations that cannot hear each other: neither hears the other key up. There only the
 random retry separates them.

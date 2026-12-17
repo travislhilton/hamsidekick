@@ -31,10 +31,15 @@ import threading
 # time server: command to transmitter keyed 0.07 to 0.17 s; keyed to BUSY at the other stations 0.26 to 0.44 s; and
 # the TNC holds BUSY for 5.3 s after a signal ends, the same at every station. So an ARDOP FM slot is 1.0 s (the
 # worst case seen, 0.6 s, plus this program's 0.1 s timer and a margin), and its fixed gap is short: the TNC's own
-# 5.3 s already outlasts the pauses inside a link. VARA's detector lets go at once (no hold), so VARA keeps a real
-# gap. The VARA and HF figures are estimates: no two stations with those modems free were on one frequency that day.
+# 5.3 s already outlasts the pauses inside a link.
+# VARA FM, the same day, two stations: command to keyed 0.08 to 0.19 s; another station's call burst flagged BUSY in
+# 0.18 to 0.62 s (ARDOP's detector flags the same burst in 0.3 s); every BUSY lasts at least 1.4 s. But its detector
+# also says BUSY for about 1.45 s every few seconds on an open squelch with nobody sending, and often never flags
+# another station's 1.9 s announcement frame (the station learns of that one when it is decoded: heard()). So the
+# VARA FM slot stays 1.5 s, which covers a call burst with a margin, and the gap is 1.0 s: each false BUSY costs
+# the gap again, and a longer one starved a station on a noisy radio. HF figures are estimates (not measured).
 SLOT_S = {"fm": 1.5, "hf": 2.5, "ardop-fm": 1.0, "ardop-hf": 2.5}   # longer than key-up to "busy" at the others
-BASE_S = {"fm": 2.0, "hf": 4.0, "ardop-fm": 0.5, "ardop-hf": 1.0}   # after the frequency clears, before a slot counts
+BASE_S = {"fm": 1.0, "hf": 2.0, "ardop-fm": 0.5, "ardop-hf": 1.0}   # after the frequency clears, before a slot counts
 BLIP_S = 0.25                          # a "busy" shorter than this is noise: the frequency counts as having stayed clear
 WINDOWS = {                            # slots drawn from lo..hi, by what is to be sent
     "message": (0, 3),                 # an operator's message: a call to a station
@@ -87,6 +92,14 @@ class Contention:
                 self.clear_at = self.was_clear_at if blip else now     # a few ms of "busy" (VARA on noise): not a
                 for p in self.pend.values():                           # transmission, the gap does not start again
                     p["since"] = now
+
+    def heard(self, now: float):
+        """A frame was just decoded (an announcement): a transmission ended now, whether or not the modem's detector
+        ever said BUSY for it (VARA FM often does not for another station's announcement frame)."""
+        self.air(True, now)
+        with self.lock:
+            self.busy_at = now - 2 * BLIP_S              # not a blip
+        self.air(False, now)
 
     # ----- may it go -----
     def window(self, cls: str, key: str) -> tuple[int, int]:

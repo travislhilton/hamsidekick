@@ -196,8 +196,12 @@ class Modem:
         return None
 
     def air_busy(self) -> bool:
-        """The frequency as this radio hears it now, for taking turns (contend.py): either of the radio's modems
-        hears a signal, is transmitting, or has a link up or a call going out."""
+        """The frequency as this radio hears it now, for taking turns (contend.py): this modem hears a signal, or
+        either of the radio's modems is transmitting or has a link up or a call going out. The other modem's BUSY
+        counts only when that modem is ARDOP: measured 2026-12-17, VARA FM reports about 1.45 s of BUSY every few
+        seconds on an open squelch with nobody sending (an ARDOP modem that paused for it waited 13 s, once 68 s,
+        for a turn of a few slots), while ARDOP's detector flagged every ARDOP frame and VARA call burst within
+        half a second."""
         for m in [self, *self.siblings()]:
             v = m.vara
             if not v:
@@ -208,7 +212,9 @@ class Modem:
                 continue
             if s.get("link") != "up":
                 continue
-            if s.get("busy") or s.get("ptt") or s.get("session") != "idle":
+            if s.get("ptt") or s.get("session") != "idle":
+                return True
+            if s.get("busy") and (m is self or getattr(m, "ardop", False)):
                 return True
         return False
 
