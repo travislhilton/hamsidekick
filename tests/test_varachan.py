@@ -1140,3 +1140,32 @@ def test_on_ardop_a_relayed_announce_route_is_a_check_in_link(tmp_path):
     clk.t += 1300
     m.chan.tick()
     assert len([c for c in v.calls if c[0] == "connect"]) == 2
+
+
+def test_a_close_the_modem_never_confirms_is_dropped(tmp_path):
+    """On the air 2026-12-17: an ARDOP FM link through a digipeater closed at the far end, the confirmation never
+    came back, and the caller's TNC held the frequency for its 120 s timeout while DISCONNECT was repeated."""
+    st, m, v, clk = _chan(tmp_path)
+    m.act("csend", {"to": "K7ABC", "text": "hello"})
+    _link(m, v, "K7ABC")
+    m.chan.tick()
+    m._event("buffer", {"bytes": 0})
+    clk.t += 120
+    m.chan.tick()
+    assert v.calls[-1] == ("disconnect",)
+    clk.t += vc.CLOSE_S - 1
+    m.chan.tick()
+    assert v.calls[-1] == ("disconnect",)                # asked again; still the modem's to finish
+    clk.t += 2
+    m.chan.tick()
+    assert v.calls[-1][0] == "abort"                     # the link is still up: dropped
+    m.chan.link_via = ["N0CALL-4"]                       # through a relay it gets twice as long
+    clk.t += 5
+    m.chan.tick()
+    assert v.calls[-1] == ("disconnect",)
+    clk.t += vc.CLOSE_S + 1
+    m.chan.tick()
+    assert v.calls[-1] == ("disconnect",)
+    clk.t += vc.CLOSE_S
+    m.chan.tick()
+    assert v.calls[-1][0] == "abort"

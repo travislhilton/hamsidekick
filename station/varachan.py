@@ -50,6 +50,11 @@ MIN_EVERY, MAX_EVERY = 5, 60
 GATEWAY_EVERY = 15                 # the keep-alive a modem starts with on a frequency shared with a gateway
 GRACE_S = 180                      # a keep-alive may be late by this much before the station greys out
 LINGER_S = {"fm": 20, "hf": 40}    # a link we opened closes after this long with nothing to send
+# A close the modem does not finish: on the air 2026-12-17 an ARDOP FM link through a digipeater closed at the far end
+# 12 s after DISCONNECT, but the confirmation never came back through the relay, and our TNC held the link (and the
+# frequency, for every waiting message) until its own 120 s timeout. After this long, per station in the path, the
+# link is dropped with ABORT.
+CLOSE_S = 20
 ORPHAN_S = 90                      # a link found already up when the station started (it restarted under the link, so
                                    # neither end remembers opening it): let go after this long with nothing moving
 MIN_QUIET_S = 5                    # with others waiting, a link is let go after this long with nothing moving
@@ -175,6 +180,7 @@ class Channel:
         self.seq_map: dict[tuple, str] = {}      # (peer, "chat"|"file", seq) -> message id
         self.backoff: dict[str, float] = {}
         self.linked = False
+        self.closing_at = None         # when we first asked the modem to close the link that is up
         self.last_peer = None
         self.dirty = False
         self.local = None              # our call on the link now (the operator's, or Einstein's: station/einstein.py)
@@ -769,6 +775,7 @@ class Channel:
                 if not -20 <= x <= 40:
                     raise ValueError("the weakest signal for a direct link is -20 to 40 dB")
                 d["direct_min_sn"] = x
+                self._reroute_all(d)                             # each row's route and its reason, by the new figure
             if "pin" in body:
                 d["pinned"] = str(body["pin"]).upper() if body["pin"] else None
             self.save(d)
@@ -1271,12 +1278,20 @@ class Channel:
                 if (not said and (self.opened == peer and idle or orphan) and d.get("pinned") != peer and not waiting
                         and not unconfirmed and not s.get("sending") and not s.get("buffer")
                         and not s.get("receiving")):             # never under a file that is arriving
+                    self.closing_at = self.closing_at or now
                     try:
-                        v.disconnect()                           # quiet: let the frequency go
+                        if now - self.closing_at > CLOSE_S * (1 + len(self.link_via or [])):
+                            v.abort("the close was not confirmed")   # the far end has it; ours never heard so
+                            self.closing_at = None
+                        else:
+                            v.disconnect()                       # quiet: let the frequency go
                     except Exception:  # noqa: BLE001
                         pass
+                else:
+                    self.closing_at = None
                 self.save(d)
                 return
+            self.closing_at = None
             if session == "connecting":
                 hops = len(self.opened_via or [])
                 if self.connect_at and now - self.connect_at > CONNECT_TIMEOUT_S * (1 + hops):
