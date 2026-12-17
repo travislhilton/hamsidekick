@@ -486,7 +486,8 @@ class Station:
         whether this PC can do it at all (Windows only)."""
         a = getattr(self, "awake", None)
         return {"on": bool(getattr(a, "held", False)), "why": self.awake_why, "mode": self.awake_mode,
-                "can": bool(getattr(a, "ok", False)), "saver": bool(getattr(self, "awake_saver", False))}
+                "can": bool(getattr(a, "ok", False)) and not getattr(self, "data_only", False),   # data-only: no such mode
+                "saver": bool(getattr(self, "awake_saver", False))}
 
     def set_awake_saver(self, on: bool) -> dict:
         """Battery saver: performance mode off by hand while the radios keep listening (owner 2026-12-06), or back on.
@@ -508,8 +509,19 @@ class Station:
         with lk:
             self._keep_awake_once(wanted)
 
+    DATA_ONLY_WHY = "data-only station: the PC stays awake; the screen and power plan are your own"
+
     def _keep_awake_once(self, wanted):
         try:
+            if getattr(self, "data_only", False):        # nothing is transcribed: never the screen, never full speed
+                was = self.awake_view()
+                self.awake_why = self.DATA_ONLY_WHY
+                self.awake.set(False)
+                if self.awake.hold_system(True):
+                    print(f"{datetime.now():%H:%M:%S} keep awake: system only ({self.awake_why})", flush=True)
+                if self.awake_view() != was:
+                    self.bus.publish("pc", {"awake": self.awake_view()})
+                return
             with self.lock:
                 radios = [dict(r, id=k) for k, r in self.radios.items()]
             acc = getattr(self, "accurate", None)

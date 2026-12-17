@@ -186,7 +186,9 @@ Software can refuse to transmit; it cannot take your responsibilities. These sta
 5. **Remote control: post the license copy and the contact label at the station** (97.213(d)), and arrange to hear
    the frequency for voice.
 6. **Listen first and choose frequencies with care.** The station holds a transmission while it hears a signal on
-   the radio, and VARA waits for a clear channel, but the choice of frequency and following the local band plan are
+   the radio, and VARA waits for a clear channel. After the frequency clears, a radio chat modem waits a short
+   random time before it sends, so that stations which all waited do not key up together (`station/contend.py`,
+   `tests/test_contend.py`; this changes when the station transmits, never what). But the choice of frequency and following the local band plan are
    yours (97.101).
 7. **Emergencies come first** (97.101(c)). The assistant keeps silent on voice during emergency or priority traffic
    unless net control calls it, tells anyone in danger to call 911 or a local emergency net, and alerts you.

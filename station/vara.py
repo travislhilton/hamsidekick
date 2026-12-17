@@ -735,7 +735,8 @@ class Vara:
             if p.exists() and p.stat().st_size > 200_000:
                 p.replace(self.dir / "raw.1.log")
             with open(p, "a", encoding="utf-8") as fh:
-                fh.write(f"{datetime.fromtimestamp(self.clock()):%Y-%m-%d %H:%M:%S} {way} {line}\n")
+                at = datetime.fromtimestamp(self.clock())     # to the millisecond: slot timing is read from here
+                fh.write(f"{at:%Y-%m-%d %H:%M:%S}.{at.microsecond // 1000:03d} {way} {line}\n")
         except OSError:
             pass
 

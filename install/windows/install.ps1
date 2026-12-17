@@ -189,7 +189,9 @@ if ($PSBoundParameters.ContainsKey('DataOnly')) {
   else { Remove-Item -Force $dataOnlyMark -ErrorAction SilentlyContinue }
 }
 $dataOnly = Test-Path $dataOnlyMark
-if ($dataOnly) { $SkipModels = $true; $SkipVoice = $true; Write-Host "`n== Data-only station: no speech models, no radio audio (radio chat modems and Einstein only)" -ForegroundColor Cyan }
+if ($dataOnly) { $SkipModels = $true; $SkipVoice = $true; Write-Host "`n== Data-only station: no speech models, no radio audio (radio chat modems and Einstein only)" -ForegroundColor Cyan
+                 Write-Host '   The station keeps this PC from going to sleep and changes nothing else: the screen turns off by your own' -ForegroundColor Cyan
+                 Write-Host '   Windows power plan (Settings > System > Power > Screen and sleep), at your own power mode.' -ForegroundColor Cyan }
 
 if (-not $SkipModels) {
   Step "Whisper models (OpenVINO, Intel GPU/NPU/CPU; first run ~3 GB)"

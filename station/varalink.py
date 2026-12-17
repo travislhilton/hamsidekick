@@ -56,6 +56,7 @@ def is_ardop(mid: str) -> bool:
 
 PORTS = (8300, 8310, 8320, 8330, 8340, 8350)       # suggested pairs: cmd, cmd + 1
 CHECK_S = 5
+FAST_S = 0.2                       # the turn timer (contend.py)
 
 
 VARA_SCAN_S = 60.0            # how long the scan of VARA copies on this PC (vara_copies) is kept
@@ -193,6 +194,23 @@ class Modem:
                 who = f" with {s['peer']}" if s.get("peer") else ""
                 return f"this radio's {m.name} modem has the frequency{who}: {self.name} waits until it is done"
         return None
+
+    def air_busy(self) -> bool:
+        """The frequency as this radio hears it now, for taking turns (contend.py): either of the radio's modems
+        hears a signal, is transmitting, or has a link up or a call going out."""
+        for m in [self, *self.siblings()]:
+            v = m.vara
+            if not v:
+                continue
+            try:
+                s = v.state()
+            except Exception:  # noqa: BLE001
+                continue
+            if s.get("link") != "up":
+                continue
+            if s.get("busy") or s.get("ptt") or s.get("session") != "idle":
+                return True
+        return False
 
     def call(self) -> str:
         """The call this modem's VARA uses: the one typed for it (with its SSID, as in Winlink Express), else the
@@ -552,6 +570,11 @@ class Modem:
                     self.link._save(d)
         if name in ("busy", "ptt", "connected", "disconnected", "cq_heard", "abort", "link"):
             self.air_at = self.link.clock()                  # something on the air, or the modem just came up
+            for m in self.siblings():                        # the radio's other modem takes turns on the same air
+                try:
+                    m.chan._air()
+                except Exception:  # noqa: BLE001
+                    pass
         try:
             self.chan.on_event(name, data)                   # the channel's roster and threads (varachan.py)
         except Exception:  # noqa: BLE001 - the channel never breaks the link
@@ -1129,10 +1152,25 @@ class Link:
             return
         self._checker = threading.Thread(target=self._check_loop, daemon=True, name="vara-check")
         self._checker.start()
+        threading.Thread(target=self._fast_loop, daemon=True, name="vara-turns").start()
 
     def _check_loop(self):
         while not self.stop_ev.wait(CHECK_S):
             self.check()
+
+    def _fast_loop(self):
+        """Slots on a shared frequency are a second or two (contend.py): a channel whose count is up, or whose
+        frequency just cleared, is looked at now and not at the next check."""
+        while not self.stop_ev.wait(FAST_S):
+            for rid, m in list(self.modems.items()):
+                try:
+                    if m.chan.fast_due():
+                        m.chan.tick()
+                        if m.chan.dirty:
+                            m.chan.dirty = False
+                            self._publish("channel", rid)
+                except Exception:  # noqa: BLE001
+                    pass
 
     def check(self) -> dict:
         out = {rid: m.check() for rid, m in list(self.modems.items())}

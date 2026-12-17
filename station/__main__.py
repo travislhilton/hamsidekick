@@ -65,6 +65,9 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001
         print("QRZ unavailable:", e)
     st = Station(cfg, final, partial, callbook=Callbook(qrz=qrz))
+    if a.data_only:
+        st.data_only = True                               # the PC stays awake; the screen and power plan stay the operator's
+        st.awake.reason = "HAM Sidekick Station is listening for radio data"
     if a.engine != "fake" and not a.data_only:
         st.accurate_spec = choice.get("accurate")         # the accurate pass on this PC (tools/pick_accurate.py)
         if (choice["final"].get("device") or "CPU").upper() != "CPU":   # a stuck graphics engine: the same model on the CPU

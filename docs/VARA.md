@@ -117,6 +117,32 @@ file waits for its receipt, longer than 10 minutes.
 VARA serves one program at a time: while Winlink Express is open, the station does not connect to VARA, and it lets
 go of VARA when Winlink Express opens while no session is up.
 
+## Taking turns on the frequency
+
+Several stations that wait for the same transmission to end would all key up together when it does. So a station
+does not send the moment the frequency clears (`station/contend.py`):
+
+- **A quiet frequency costs nothing.** When the frequency has been clear for longer than the longest wait any
+  station could have drawn, a message or keep-alive goes at once.
+- **Otherwise: a fixed gap, then a random number of slots.** The gap is longer than the pause between the bursts of
+  a link in progress, so a third station does not start inside one. A slot is longer than the time the other
+  stations need to notice that one has keyed up, so the station with the next number hears the first and holds.
+- **The count pauses; it does not start again.** When someone else transmits first, the station keeps what is left
+  of its count for the next clear moment, so the one that has waited longest tends to go next.
+- **Urgent traffic draws from fewer slots:** an operator's message 0 to 3, Einstein's call back 2 to 5, a keep-alive
+  4 to 11.
+- **A call that got no answer** is tried again after a random 20 to 45 s (it was a fixed 30 s, so two stations
+  whose calls collided would collide again), and its next turn is drawn from twice as many slots, up to 16.
+- **Keep-alives** go up to a tenth of their interval early, never late, so stations started together drift apart.
+  The slot in which a station answers "Who's here?" is drawn at random for each question.
+
+"The frequency" is what either of the radio's modems hears (VARA and ARDOP beside each other), this station's own
+transmitter, and a link up here. Each wait that ends is written to the modem's `raw.log` (`# TURN <what>
+slots=<n> waited=<s>`), whose lines are stamped to the millisecond.
+
+This does nothing for two stations that cannot hear each other: neither hears the other key up. There only the
+random retry separates them.
+
 ## The channel (who is on the frequency)
 
 VARA links one station at a time, and the only frame it sends without a link is the **CQ frame** (`CQFRAME`, which

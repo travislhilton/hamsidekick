@@ -1,0 +1,190 @@
+"""Taking turns on a shared frequency (station/contend.py; owner 2026-12-17: stations that all waited for the same
+transmission "will all want to transmit at the same time resulting in collisions")."""
+import random
+
+import pytest
+
+from station import awake, contend
+from station.contend import BASE_S, SLOT_S, Contention, long_s
+from tests.test_varachan import _chan
+
+
+class Rng:
+    """Draws what the test says."""
+
+    def __init__(self, slots=0, frac=0.0):
+        self.slots, self.frac = slots, frac
+
+    def randint(self, lo, hi):
+        return max(lo, min(hi, self.slots))
+
+    def randrange(self, n):
+        return self.slots % n
+
+    def uniform(self, a, b):
+        return a + (b - a) * self.frac
+
+
+@pytest.fixture
+def turns(monkeypatch):
+    monkeypatch.setattr(Contention, "enabled", True)
+
+
+def test_a_quiet_frequency_is_taken_at_once(turns):
+    c = Contention(rng=Rng(slots=3))
+    c.air(False, 100.0)                                  # the first look: taken as clear for long
+    assert c.go("message", 100.0) and not c.pend
+    c.air(True, 200.0)
+    c.air(False, 210.0)
+    assert c.go("announce", 210.0 + long_s("fm"))        # clear for long again: no draw, no wait
+
+
+def test_after_it_clears_each_station_waits_its_own_slots(turns):
+    a, b = Contention(rng=Rng(slots=1)), Contention(rng=Rng(slots=3))
+    for c in (a, b):
+        c.air(False, 0.0)
+        c.air(True, 100.0)                               # someone is sending: both have a message waiting
+        assert not c.go("message", 105.0)
+        c.air(False, 110.0)
+    t_a = 110.0 + BASE_S["fm"] + 1 * SLOT_S["fm"]
+    t_b = 110.0 + BASE_S["fm"] + 3 * SLOT_S["fm"]
+    assert not a.go("message", t_a - 0.1) and a.go("message", t_a)
+    assert a.due(t_a) is None and b.due(t_a) == pytest.approx(t_b)
+    b.air(True, t_a + 0.5)                               # b hears a key up, half a second later
+    assert not b.go("message", t_b)                      # ... and holds
+
+
+def test_the_count_pauses_and_goes_on_from_where_it_was(turns):
+    c = Contention(rng=Rng(slots=3))
+    c.air(False, 0.0)
+    c.air(True, 100.0)
+    assert not c.go("message", 100.0)
+    c.air(False, 110.0)
+    c.air(True, 110.0 + BASE_S["fm"] + 2 * SLOT_S["fm"])     # two of its three slots counted, then another station
+    left = c.pend["message"]["left"]
+    assert left == pytest.approx(SLOT_S["fm"])
+    c.air(False, 150.0)
+    t = 150.0 + BASE_S["fm"] + SLOT_S["fm"]
+    assert not c.go("message", t - 0.1) and c.go("message", t)
+    assert c.log[-1]["slots"] == 3
+
+
+def test_the_pause_inside_a_link_is_not_a_clear_frequency(turns):
+    c = Contention(rng=Rng(slots=0))
+    c.air(False, 0.0)
+    c.air(True, 100.0)
+    c.air(False, 103.0)                                  # between two bursts of someone's link
+    assert not c.go("message", 103.0 + BASE_S["fm"] - 0.2)   # zero slots drawn, and still it waits BASE
+    c.air(True, 103.0 + BASE_S["fm"] - 0.1)
+    assert not c.go("message", 110.0)
+
+
+def test_urgent_traffic_draws_from_fewer_slots_and_a_failed_call_from_more(turns):
+    c = Contention(rng=random.Random(7))
+    assert c.window("message", "call:K7ABC") == (0, 3) and c.window("announce", "announce") == (4, 11)
+    assert c.window("einstein", "x")[0] >= 2
+    w = c.failed("call:K7ABC")
+    assert contend.RETRY_S[0] <= w <= contend.RETRY_S[1]
+    assert c.window("message", "call:K7ABC") == (0, 7)
+    c.failed("call:K7ABC"); c.failed("call:K7ABC"); c.failed("call:K7ABC"); c.failed("call:K7ABC")
+    assert c.window("message", "call:K7ABC") == (0, contend.MAX_SLOTS)
+    c.worked("call:K7ABC")
+    assert c.window("message", "call:K7ABC") == (0, 3)
+    assert {c.failed("call:N0CALL") for _ in range(8)} != {30.0}     # the retry time is random
+
+
+def test_a_keep_alive_is_a_little_early_never_late(turns):
+    c = Contention(rng=random.Random(3))
+    xs = [c.early(600) for _ in range(50)]
+    assert max(xs) <= 600 and min(xs) >= 600 * (1 - contend.EARLY) and len(set(xs)) > 10
+
+
+def test_a_message_waits_its_turn_after_the_frequency_clears(tmp_path, turns):
+    st, m, v, clk = _chan(tmp_path)
+    m.chan.cont.rng = Rng(slots=2)
+    m.act("join", {})                                    # our announcement went: the frequency was just in use
+    v.st.update(busy=True)
+    m._event("busy", {"on": True})
+    m.act("csend", {"to": "K7ABC", "text": "hello"})
+    clk.t += 5
+    m.chan.tick()
+    assert not any(c[0] == "connect" for c in v.calls)
+    v.st.update(busy=False)
+    m._event("busy", {"on": False})
+    assert m.chan.fast_due()                             # the frequency just cleared: looked at at once
+    m.chan.tick()
+    assert not any(c[0] == "connect" for c in v.calls)   # ... and its slots are drawn, not sent yet
+    due = m.chan.cont.due(clk())
+    assert due == pytest.approx(clk() + BASE_S["fm"] + 2 * SLOT_S["fm"])
+    clk.t = due - 0.3
+    assert not m.chan.fast_due()
+    clk.t = due + 0.01
+    assert m.chan.fast_due()
+    m.chan.tick()
+    assert [c for c in v.calls if c[0] == "connect"][-1][1] == "K7ABC"
+
+
+def test_a_message_on_a_quiet_frequency_goes_on_the_next_look(tmp_path, turns):
+    st, m, v, clk = _chan(tmp_path)
+    m.chan.cont.rng = Rng(slots=3)
+    m.act("join", {})
+    clk.t += long_s("fm") + 1
+    m.act("csend", {"to": "K7ABC", "text": "hello"})
+    m.chan.tick()
+    assert [c for c in v.calls if c[0] == "connect"][-1][1] == "K7ABC"
+
+
+def test_the_radios_other_modem_hearing_a_signal_holds_this_one(tmp_path, turns):
+    st, m, v, clk = _chan(tmp_path)
+    m.chan.cont.rng = Rng(slots=0)
+    m.act("join", {})
+    clk.t += long_s("fm") + 1
+    m.chan.tick()
+
+    class Sib:
+        rid, vara = m.rid, type("V", (), {"state": lambda self: {"link": "up", "busy": True, "session": "idle"}})()
+        chan = m.chan
+    st.vara.modems["other"] = Sib()
+    try:
+        assert m.air_busy()
+    finally:
+        st.vara.modems.pop("other")
+    assert not m.air_busy()
+
+
+def test_a_call_with_no_answer_is_tried_again_after_a_random_time(tmp_path, turns):
+    st, m, v, clk = _chan(tmp_path)
+    m.chan.cont.rng = Rng(slots=0, frac=0.5)
+    m.act("join", {})
+    clk.t += long_s("fm") + 1
+    m.act("csend", {"to": "K7ABC", "text": "hello"})
+    m.chan.tick()
+    v.st.update(session="idle", peer=None)
+    clk.t += 60
+    m._event("disconnected", {"peer": "K7ABC", "why": "no answer"})
+    wait = m.chan.backoff["K7ABC"] - clk()
+    assert wait == pytest.approx(sum(contend.RETRY_S) / 2)
+    assert m.chan.cont.window("message", "call:K7ABC")[1] == 7
+
+
+def test_a_data_only_station_keeps_the_pc_awake_and_nothing_more():
+    calls = []
+
+    class K:
+        def PowerSetRequest(self, h, kind): calls.append(("set", kind))
+        def PowerClearRequest(self, h, kind): calls.append(("clear", kind))
+        def SetThreadExecutionState(self, x): calls.append(("state", x))
+
+    a = awake.KeepAwake()
+    a.ok, a.handle, a.k = True, 1, K()
+    assert a.hold_system(True) and not a.hold_system(True)
+    assert calls == [("set", 1)]                         # the system request alone: never the display (kind 0)
+    assert not a.held and a.sys_held
+    a.set(True)                                          # (a station that transcribes holds both)
+    a.set(False)
+    assert ("clear", 1) not in calls and ("clear", 0) in calls     # letting go of the screen keeps the PC awake
+    import inspect
+    from station import core, __main__ as main
+    src = inspect.getsource(core.Station._keep_awake_once)
+    assert "data_only" in src and "hold_system(True)" in src and src.index("data_only") < src.index("wanted(")
+    assert "st.data_only = True" in inspect.getsource(main)

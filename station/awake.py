@@ -181,6 +181,7 @@ class KeepAwake:
 
     def __init__(self, reason: str = "HAM Sidekick Station is transcribing", snapshot: Path | None = None):
         self.held = False
+        self.sys_held = False                # a data-only station: the system request alone (hold_system)
         self.handle = None
         self.ok = sys.platform == "win32"
         self.reason = reason
@@ -210,6 +211,25 @@ class KeepAwake:
             raise OSError(f"PowerCreateRequest failed ({ctypes.get_last_error()})")
         self.k, self.handle = k, h
 
+    def hold_system(self, want: bool) -> bool:
+        """A data-only station (radio chat modems and Einstein, nothing transcribed; often a small PC with nobody at
+        it, beside a gateway): the PC must not go to sleep, since its modems listen around the clock, and nothing
+        more. The screen turns off by the operator's own power plan, which stays the active one, at the operator's
+        own power mode (owner 2026-12-17: a gateway PC's screen "has been on all night", and "not overrun the fans
+        on its small puck computer"). Returns True when the state changed."""
+        if not self.ok or want == self.sys_held:
+            return False
+        try:
+            if self.handle is None:
+                self._create()
+            (self.k.PowerSetRequest if want else self.k.PowerClearRequest)(self.handle, 1)   # SystemRequired only
+        except Exception as e:  # noqa: BLE001
+            print(f"keep awake: {type(e).__name__}: {e}", flush=True)
+            self.ok = False
+            return False
+        self.sys_held = want
+        return True
+
     def set(self, want: bool) -> bool:
         """Hold or release. Returns True when the state changed."""
         if self.ok and want and self.held and self.plan is not None:
@@ -223,6 +243,8 @@ class KeepAwake:
             if self.handle is None:
                 self._create()
             for kind in (0, 1):                                  # PowerRequestDisplayRequired, SystemRequired
+                if kind == 1 and not want and self.sys_held:
+                    continue                                     # a data-only station keeps the system request
                 (self.k.PowerSetRequest if want else self.k.PowerClearRequest)(self.handle, kind)
             if want:                                             # light a screen that is already off
                 self.k.SetThreadExecutionState(0x2 | 0x1)        # ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED, once

@@ -366,7 +366,10 @@ you chose is remembered. Each column shows:
   **A data-only station** (2026-12-16): `install.ps1 -DataOnly` (or `python -m station --data-only`) runs the
   station for radio chat modems and Einstein only, with no speech engine: nothing is transcribed and no radio's audio
   input is opened. It is meant for a small PC that runs a gateway or only data radios; the dashboard, modems,
-  Einstein on the air and the band plan work as usual.
+  Einstein on the air and the band plan work as usual. **Power:** a data-only station keeps the PC from going to
+  sleep (its modems listen around the clock) and changes nothing else: the screen turns off by your own Windows
+  power plan (Settings → System → Power → Screen and sleep), and the PC stays at your own power mode, so a small
+  PC is not held at full speed with its fans running. (There is no Performance mode on such a station.)
 
   **Looking at a station from another PC.** The dashboard opens in any browser on your network (`http://<station-name>:8091/`), and that is the way to watch or run a station from elsewhere. To see the station PC's own desktop (the modem windows, Winlink Express, a gateway program), use a remote viewer that shows **the desktop already on its screen** (RustDesk, VNC and the like), with its audio forwarding off. **Do not use Windows Remote Desktop**: it moves the desktop into a remote session where the PC's sound cards do not exist, so every modem on it (VARA, ARDOP, the station's and a gateway's alike) loses its sound card for as long as you are connected, and after you disconnect until someone signs in at the PC again (seen 2026-12-16 on a gateway PC: about four minutes off the air; switching audio redirection off did not prevent it).
 
@@ -408,6 +411,8 @@ you chose is remembered. Each column shows:
   messages** fill the box, with {me} {them} {name} {grid} filled in; **Edit** them. **Reply to a message**: **↩ Reply** under it (the message you answer shows above the box; ✕ or Esc puts it away), then type and send. Your reply is shown with that message quoted, here and at the other station; tap the quote to see the original. Each thread has its own number and colour (**🧵 1**, **🧵 2**) on the left edge of every message in it; tap the number to show only that thread, and again for all. **Signal reports are automatic**: on every link each station tells the other how it receives it, and each station's row in the list carries a badge such as **▼+14.9 ▲+15.9**: ▼ how well you hear them, ▲ how well they hear you (S/N in dB from your last link, on green from +10, amber from +3, red below; hover for the words and speeds). Click the badge for [how to read it and fix a weak figure](SIGNAL.md). Nobody needs to ask, so the quick messages no longer include "how copy?" and its answer (2026-11-30). A message can also carry VARA's own figures for the link, put in as it goes out: **{report}** writes them all ("VARA FM here: S/N +12.3 dB, receiving 1415 bit/s (VARA level 4), sending 2100 bit/s (VARA level 5)"), {sn} {rx} {tx} one each. They are your station's side of the link, as VARA measures it). Tick several, or **Select
   everyone here**, to send one message to each. **VARA links one station at a time**, so nothing is "connected" to
   several stations at once: each message waits its turn (⏳), goes out over a short link when the frequency is clear
+  (after someone else's transmission the station waits a few seconds, a different random time at each station, so
+  that everyone who was waiting does not transmit at once; on a frequency that has been quiet it goes at once)
   (✓ sent, ✓✓ delivered when VARA confirms it), and the link is let go after 20 s of quiet (**Keep the link open** for a
   back-and-forth). Replies come back the same way. A station that does not answer is called 3 times, then ⚠ **Retry**.
   **Send a file:** choose the station, then **📎 Send a file…** beside Send and pick the file (up to 5 MB). You are

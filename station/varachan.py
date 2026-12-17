@@ -43,7 +43,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import routes
+from . import contend, routes
 
 EVERY = {"fm": 10, "hf": 15}       # minutes between keep-alives
 MIN_EVERY, MAX_EVERY = 5, 60
@@ -185,6 +185,52 @@ class Channel:
         self.link_via = None           # the path of the link that is up: [] direct, None not known
         self.ann_q: list[dict] = []    # announcement frames still to go, one per route: {via, call, until}
         self.ann_at = 0.0
+        self.cont = contend.Contention(self._kind)       # taking turns on the frequency (contend.py)
+        self.early = 1.0               # this keep-alive's interval, as a fraction (a little early, never late)
+        self.poke = False              # the frequency just cleared: the fast timer looks at once
+        self.fast_at = 0.0
+
+    # ----- taking turns -----
+    def _air(self, now: float | None = None):
+        """Tell contend.py what the frequency is doing as this station hears it: someone sending (either of the
+        radio's modems hears it), our own transmitter, or a link up here."""
+        try:
+            f = getattr(self.m, "air_busy", None)
+            if f is not None:
+                busy = bool(f())
+            else:
+                s = self.m.vara.state()
+                busy = bool(s.get("busy") or s.get("ptt") or s.get("session") != "idle")
+        except Exception:  # noqa: BLE001
+            return
+        was = self.cont.clear_at is None and self.cont.seen
+        self.cont.air(busy, self.clock() if now is None else now)
+        if was and not busy:
+            self.poke = True
+
+    def _turn_note(self, v):
+        """A wait that just ended, in the modem's raw.log (how the slots were measured on the air)."""
+        try:
+            e = self.cont.log[-1] if self.cont.log else None
+            if e and e is not getattr(self, "_turn_seen", None):
+                self._turn_seen = e
+                v._raw("#", f"TURN {e['key']} slots={e['slots']} waited={e['waited']}")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def fast_due(self) -> bool:
+        """The link's fast timer asks this several times a second: is a slot count up, or did the frequency just
+        clear? (The ordinary tick is every few seconds: too coarse for slots.)"""
+        now = self.clock()
+        if self.poke:
+            self.poke = False
+            self.fast_at = now
+            return True
+        t = self.cont.due(now)
+        if t is not None and now >= t and now - self.fast_at >= 1.0:
+            self.fast_at = now
+            return True
+        return False
 
     # ----- storage -----
     def _path(self) -> Path:
@@ -477,6 +523,8 @@ class Channel:
             paths = self._paths(d, n, ask, extra)
         v.cq(paths[0])
         now = self.clock()
+        self.early = self.cont.early(1.0)
+        self.cont.drop("announce")
         with self.lock:
             d = self.load()
             d["last_announce"], d["ann_n"] = now, n + 1
@@ -555,11 +603,12 @@ class Channel:
         return "hf" if self.m.cfg().get("kind") == "hf" else "fm"
 
     def _slot_s(self) -> float:
-        """When this station answers a question, after hearing it: its own slot, so that several answers do not all
-        key up at once (a stable pick by call: the same station always takes the same slot)."""
+        """When this station answers a question, after hearing it: a slot drawn at random each time, so that several
+        answers do not all key up at once (it was a fixed pick by call until 2026-12-17: two calls that fell on
+        the same slot then collided on every question)."""
         import zlib
         k = self._kind()
-        n = zlib.crc32(str(self.m.call() or "").upper().encode()) % ANSWER_SLOTS
+        n = self.cont.pick(ANSWER_SLOTS, zlib.crc32(str(self.m.call() or "").upper().encode()))
         return ANSWER_FIRST_S[k] + n * ANSWER_SLOT_S[k]
 
     def _question(self, d: dict, call: str, now: float, back=()):
@@ -862,6 +911,8 @@ class Channel:
 
     def on_event(self, name: str, data: dict):
         data = data or {}
+        if name in ("busy", "ptt", "connected", "disconnected", "abort", "link", "cq_heard"):
+            self._air()
         with self.lock:
             d = self.load()
             v = self.m.vara
@@ -911,6 +962,7 @@ class Channel:
                 self.activity_at = self.clock()
                 self.backoff.pop(peer or "", None)
                 self.refused.pop(peer or "", None)
+                self.cont.worked("call:" + (peer or ""))
             elif name == "sn" and peer:
                 self._heard(d, peer, "link", sn=data.get("sn"), sn_at=self.clock(), sn_from="link")
                 if self.link_via == [] and data.get("sn") is not None:   # measured on a direct link: what "good enough" goes by
@@ -1109,7 +1161,9 @@ class Channel:
                 hit = True
                 if it["tries"] >= TRIES:
                     it.update(status="failed", why=f"{call} did not answer ({TRIES} tries)")
-        self.backoff[call] = self.clock() + BACKOFF_S * (1 + len(self.backoff))
+        # tried again after a random time (two stations whose calls collided would collide again after a fixed
+        # one), and its next turn is drawn from twice as many slots (contend.py)
+        self.backoff[call] = self.clock() + self.cont.failed("call:" + call) * (1 + len(self.backoff))
         return hit
 
     # ----- the clock: keep-alives, the queue, closing quiet links -----
@@ -1135,6 +1189,7 @@ class Channel:
             return
         ok, _ = self.m.tx_allowed()
         now = self.clock()
+        self._air(now)
         with self.lock:
             d = self.load()
             if not self.swept and s.get("session") == "idle":
@@ -1231,7 +1286,13 @@ class Channel:
                 #                                                  announcement): the call goes when it stops
             if nxt:
                 q = [it for it in d["threads"].get(nxt, []) if it["dir"] == "out" and it["status"] == "queued"]
-                via = (list(q[0].get("via") or []) if q and all(it.get("kind") == "checkin" for it in q)
+                checkin = bool(q) and all(it.get("kind") == "checkin" for it in q)
+                cls = ("announce" if checkin else
+                       "einstein" if q and all(it.get("by") == "einstein" for it in q) else "message")
+                if not self.cont.go(cls, now, "call:" + nxt):
+                    return                                       # its turn on the frequency has not come (contend.py)
+                self._turn_note(v)
+                via = (list(q[0].get("via") or []) if checkin
                        else self._reroute(d, nxt))               # a check-in goes by its announce route
                 try:
                     v.connect(nxt, via)
@@ -1243,7 +1304,11 @@ class Channel:
                     self.backoff[nxt] = now + BACKOFF_S
                 self.save(d)
                 return
-            if d["on"] and now - (d.get("last_announce") or 0) >= d["every_min"] * 60:
+            self.cont.keep({"announce", "e_announce"})          # no call waits: forget their counts
+            if d["on"] and now - (d.get("last_announce") or 0) >= d["every_min"] * 60 * self.early:
+                if not self.cont.go("announce", now):
+                    return
+                self._turn_note(v)
                 try:
                     self.announce()
                 except Exception:  # noqa: BLE001
@@ -1496,9 +1561,12 @@ class Channel:
         try:
             if not e.answering(self.m.rid) or not e.rules(self.m.rid)["announce"][0]:
                 return
-            if now - (d.get("e_last_announce") or 0) < d["every_min"] * 60:
+            if now - (d.get("e_last_announce") or 0) < d["every_min"] * 60 * self.early:
+                return
+            if not self.cont.go("announce", now, "e_announce"):
                 return
             self._einstein_frames(d, v, e, now, False)
+            self.early = self.cont.early(1.0)
         except Exception:  # noqa: BLE001
             pass
 
@@ -1577,6 +1645,7 @@ class Channel:
                                                        * ANSWER_SLOT_S[self._kind()] - now)),
                    "answered": sorted(c for c, r in d["roster"].items() if (r.get("ann_at") or 0) > asked)}
         return {"on": d["on"], "every_min": d["every_min"], "next_announce_s": nxt, "presets": d["presets"], "ask": ask,
+                "turns": self.cont.view(now),
                 "asks": d.get("asks") or [], "asks_max": ASKS_MAX, "share_loc": d.get("share_loc", True),
                 "pinned": d.get("pinned"), "roster": roster,
                 "announce_via": next((rt["via"] for rt in d["routes"] if rt.get("via") and rt.get("on", True)), []),

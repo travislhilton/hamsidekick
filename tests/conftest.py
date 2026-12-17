@@ -29,3 +29,12 @@ def _no_real_restart(monkeypatch):
     `schtasks /run` would start the real station's task."""
     from station.core import Station
     monkeypatch.setattr(Station, "restart_soon", lambda self: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_turn_waits(monkeypatch):
+    """Taking turns on the frequency (station/contend.py) makes a station wait a random few seconds after the
+    frequency clears. The channel tests step a made-up clock and expect a call at once; tests/test_contend.py turns
+    the waits on for itself."""
+    from station import contend
+    monkeypatch.setattr(contend.Contention, "enabled", False)

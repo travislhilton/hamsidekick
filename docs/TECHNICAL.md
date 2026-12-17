@@ -312,5 +312,7 @@ refuses (`FAULT ... NOT IDLE`) ends as failed and is retried. Tests: `tests/test
 sockets); proven on the air on ARDOP FM 2026-12-16.
 
 **A data-only station** (`python -m station --data-only`, `install.ps1 -DataOnly`): `engine.NoEngine` and no audio
-capture, for a PC that runs only modems and Einstein. **Einstein's call**: `einstein.ai_ssid` (SSIDs 12 to 15 only),
+capture, for a PC that runs only modems and Einstein; power: `awake.KeepAwake.hold_system` (the system request
+alone: no display request, no power plan switch). **Taking turns** on a shared frequency: `station/contend.py`
+(random slots after the frequency clears; the link's fast timer `varalink._fast_loop`; docs/VARA.md). **Einstein's call**: `einstein.ai_ssid` (SSIDs 12 to 15 only),
 `suggest_call`, `call_warn`; a file's speed on its line is size over time (`varachan._file_bps`).

@@ -1,0 +1,163 @@
+"""Taking turns on a shared frequency: a random short wait after it clears.
+
+Stations that all waited for the same transmission to end would otherwise all key up together when it does (owner
+2026-12-17: "they will all want to transmit at the same time resulting in collisions"). The method is the one packet
+radio and wireless networks use (carrier sense with a random back-off):
+
+- A frequency that has been clear for LONG (the longest wait anyone could have drawn) is taken at once: nothing waits
+  on a quiet channel.
+- Otherwise the station draws a random number of slots for what it wants to send and counts them down while the
+  frequency stays clear, starting BASE after it cleared (the pause between the bursts of a link in progress is
+  shorter than BASE, so a third station does not start in the middle of one).
+- The count pauses when someone else transmits and goes on from where it was at the next clear moment: the station
+  that has waited longest tends to go next, and nobody is starved.
+- More urgent traffic draws from fewer slots (WINDOWS). A call that got no answer draws from twice as many the next
+  time (a collision is the likely cause), up to MAX_SLOTS.
+
+A slot is longer than the time it takes the other stations to notice that one has keyed up (its transmitter's
+delay, the modem's leader and the listeners' busy detectors), so the station with the next number hears the first
+and holds. Two stations that cannot hear each other gain nothing from this; only the random retry helps them.
+
+The figures were measured on the air between five stations on one FM frequency (docs/VARA.md, "Taking turns").
+Pure: no modem, no clock of its own. varachan.py feeds it what the modem says and asks it when to send.
+"""
+from __future__ import annotations
+
+import random
+import threading
+
+SLOT_S = {"fm": 1.5, "hf": 2.5}        # one slot: longer than key-up to "busy" at the other stations
+BASE_S = {"fm": 2.0, "hf": 4.0}        # after the frequency clears, before any slot counts
+WINDOWS = {                            # slots drawn from lo..hi, by what is to be sent
+    "message": (0, 3),                 # an operator's message: a call to a station
+    "einstein": (2, 5),                # the assistant's own call back with an answer
+    "answer": (0, 7),                  # our answer to "Who's here?" (several stations answer one question)
+    "announce": (4, 11),               # a keep-alive: the least urgent
+}
+MAX_SLOTS = 16
+RETRY_S = (20.0, 45.0)                 # a call that got no answer is tried again after a random time in this range
+EARLY = 0.10                           # a keep-alive goes up to this fraction of its interval early (never late)
+
+
+def long_s(kind: str) -> float:
+    """Clear this long: nobody can still be counting slots, so a transmission goes at once."""
+    return BASE_S[kind] + MAX_SLOTS * SLOT_S[kind]
+
+
+class Contention:
+    enabled = True                     # False (the older tests, which step a made-up clock): nothing ever waits
+
+    def __init__(self, kind=lambda: "fm", rng: random.Random | None = None):
+        self.kind = kind
+        self.rng = rng or random.Random()
+        self.lock = threading.Lock()
+        self.clear_at: float | None = None     # when the frequency last became clear; None: busy, or not known yet
+        self.seen = False                      # air() has been told something
+        self.pend: dict[str, dict] = {}        # key -> {"left": seconds of clear time still to wait, "since": t}
+        self.fails: dict[str, int] = {}        # key -> calls in a row with no answer (widens the draw)
+        self.log: list[dict] = []              # the last draws, for the modem's Diagnostics and the tests on air
+
+    # ----- what the modem says -----
+    def air(self, busy: bool, now: float):
+        """The frequency as this station hears it now: busy = someone is sending, we are, or a link is up here."""
+        with self.lock:
+            if not self.seen and not busy:                 # the first look: taken as clear for long (the modem
+                self.clear_at = now - long_s(self.kind())  # has been starting for longer than that)
+            self.seen = True
+            if busy:
+                if self.clear_at is not None:
+                    start = self.clear_at + BASE_S[self.kind()]
+                    for p in self.pend.values():           # the count stops where it is
+                        p["left"] = max(0.0, p["left"] - max(0.0, now - max(start, p["since"])))
+                        p["since"] = now
+                    self.clear_at = None
+            elif self.clear_at is None:
+                self.clear_at = now
+                for p in self.pend.values():
+                    p["since"] = now
+
+    # ----- may it go -----
+    def window(self, cls: str, key: str) -> tuple[int, int]:
+        lo, hi = WINDOWS[cls]
+        n = self.fails.get(key, 0)
+        return lo, min(MAX_SLOTS, (hi + 1) * 2 ** n - 1)
+
+    def go(self, cls: str, now: float, key: str | None = None) -> bool:
+        """True when `key` (default: the class) may transmit now. Draws its wait the first time it is asked on a
+        frequency that has not been clear for long."""
+        key = key or cls
+        k = self.kind()
+        if not self.enabled:
+            return True
+        with self.lock:
+            if self.clear_at is None:
+                if key not in self.pend:
+                    self._draw(cls, key, now)
+                return False
+            p = self.pend.get(key)
+            if p is None:
+                if now - self.clear_at >= long_s(k):
+                    return True                            # a quiet frequency: no wait
+                p = self._draw(cls, key, now)
+            start = max(self.clear_at + BASE_S[k], p["since"])
+            if now - start >= p["left"] - 1e-6:
+                self.pend.pop(key, None)
+                self.log = (self.log + [{"at": now, "key": key, "cls": cls, "slots": p["slots"],
+                                         "waited": round(now - p["drawn"], 2)}])[-40:]
+                return True
+            return False
+
+    def _draw(self, cls: str, key: str, now: float) -> dict:
+        lo, hi = self.window(cls, key)
+        n = self.rng.randint(lo, hi)
+        p = {"left": n * SLOT_S[self.kind()], "since": now, "slots": n, "drawn": now, "cls": cls}
+        self.pend[key] = p
+        return p
+
+    def due(self, now: float) -> float | None:
+        """When the earliest waiting transmission may go if the frequency stays clear (the fast timer looks then).
+        None: nothing waits, or the frequency is busy."""
+        with self.lock:
+            if self.clear_at is None or not self.pend:
+                return None
+            base = self.clear_at + BASE_S[self.kind()]
+            return min(max(base, p["since"]) + p["left"] for p in self.pend.values())
+
+    def drop(self, key: str):
+        with self.lock:
+            self.pend.pop(key, None)
+
+    def keep(self, keys):
+        """Forget the waits of what is no longer to be sent."""
+        with self.lock:
+            for k in [k for k in self.pend if k not in keys]:
+                self.pend.pop(k)
+
+    # ----- calls that got no answer -----
+    def failed(self, key: str) -> float:
+        """A call got no answer: the next draw for it is from twice as many slots. Returns the random time to wait
+        before trying again."""
+        with self.lock:
+            self.fails[key] = min(4, self.fails.get(key, 0) + 1)
+            return self.rng.uniform(*RETRY_S) if self.enabled else 30.0
+
+    def worked(self, key: str):
+        with self.lock:
+            self.fails.pop(key, None)
+
+    def early(self, every_s: float) -> float:
+        """A keep-alive interval, shortened by a random part so that stations started together drift apart."""
+        return every_s * (1.0 - self.rng.uniform(0.0, EARLY)) if self.enabled else every_s
+
+    def pick(self, n: int, fixed: int = 0) -> int:
+        """One of n slots at random."""
+        return self.rng.randrange(n) if self.enabled else fixed % n
+
+    def view(self, now: float) -> dict:
+        with self.lock:
+            k = self.kind()
+            return {"clear_for": None if self.clear_at is None else round(now - self.clear_at, 1),
+                    "slot_s": SLOT_S[k], "base_s": BASE_S[k],
+                    "waiting": [{"key": key, "slots": p["slots"], "left": round(p["left"], 1)}
+                                for key, p in self.pend.items()],
+                    "last": self.log[-5:]}
