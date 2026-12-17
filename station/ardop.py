@@ -628,6 +628,9 @@ class Ardop(Vara):
             elif text.startswith("FM SESSION"):
                 with self.lock:
                     self.st["fm_session"] = "wide" if "WIDE" in text else "narrow"
+        elif k == "ABORT" and len(w) == 1:               # the echo of our ABORT. After a real call DISCONNECTED came
+            if self.st["session"] == "connecting" and self.st.get("tnc_state") in (None, "DISC"):   # first; with the
+                self._ended("no answer")             # TNC already idle (the call never went out) the echo is all there is
         elif k == "FAULT":
             text = " ".join(w[1:])
             low = text.lower()

@@ -270,6 +270,10 @@ def test_a_call_the_tnc_refuses_or_would_refuse_is_freed_to_be_tried_again(pair)
     A_.v.connect("K7ABC")
     assert wait(lambda: A_.got("disconnected"))
     assert "refused the call" in A_.got("disconnected")[-1]["why"] and A_.v.state()["session"] == "idle"
+    with A_.v.lock:                                                      # a call the TNC never made, then our abort:
+        A_.v.st.update(session="connecting", peer="K7ABC", tnc_state="DISC")      # only the echo comes back
+    A_.fake.push("ABORT")
+    assert wait(lambda: A_.v.state()["session"] == "idle")
 
 
 def test_an_announcement_is_an_id_frame_and_the_other_station_hears_it(pair):
