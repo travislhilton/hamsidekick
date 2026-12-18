@@ -62,10 +62,11 @@ def direct_state(r: dict, now: float, on_relay: bool, min_sn: float = MIN_SN) ->
     return True, ""
 
 
-def relays(d: dict, r: dict, now: float, mine=()) -> list[tuple[list, str]]:
-    """The relayed paths there is evidence for, best first: [(via, why)]."""
+def relays(d: dict, r: dict, now: float, mine=(), failed: bool = False) -> list[tuple[list, str]]:
+    """The relayed paths there is evidence for, best first: [(via, why)]. `failed`: also those a call just failed on."""
     call, out, seen = r.get("call"), [], set()
     mine = {str(c or "").upper() for c in mine}
+    bad = (lambda *a: False) if failed else _failed
 
     def add(via, why):
         via = [str(x).upper() for x in via or () if x]
@@ -73,16 +74,16 @@ def relays(d: dict, r: dict, now: float, mine=()) -> list[tuple[list, str]]:
             seen.add(key(via))
             out.append((via, why))
     rel = r.get("relay") or {}
-    if rel.get("via") and now - (rel.get("at") or 0) <= RELAY_S and not _failed(r, rel["via"], rel.get("at") or 0):
+    if rel.get("via") and now - (rel.get("at") or 0) <= RELAY_S and not bad(r, rel["via"], rel.get("at") or 0):
         add(rel["via"], "it reached you this way")
     sb = r.get("seen_by") or {}
     if sb.get("by") and now - (sb.get("at") or 0) <= SHARE_S:
         p = (d.get("roster") or {}).get(sb["by"]) or {}
-        if p.get("digi") and now - (p.get("direct_at") or 0) <= DIRECT_S and not _failed(r, [p["digi"]], sb["at"]):
+        if p.get("digi") and now - (p.get("direct_at") or 0) <= DIRECT_S and not bad(r, [p["digi"]], sb["at"]):
             add([p["digi"]], f"heard by {sb['by']}")
     if _failed(r, (), now - RELAY_RETRY_S):                    # a direct call has just failed: try a relay you named
         for c in d.get("relays") or []:
-            if not _failed(r, [c], now - RELAY_RETRY_S):
+            if not bad(r, [c], now - RELAY_RETRY_S):
                 add([c], "a relay you added")
     return out
 
@@ -98,6 +99,15 @@ def choose(d: dict, r: dict, now: float, mine=()) -> dict:
     cands = relays(d, r, now, mine)
     if cands:
         return {"via": cands[0][0], "auto": True, "why": f"{cands[0][1]}; {why}"}
+    # Every way has failed since it was last heard: go round them, the one that failed longest ago first. On the
+    # air 2026-12-17 a direct call failed, the one relayed call after it was stopped by the TNC, and the last two
+    # tries both went direct again: one failure had ruled the relay out for good.
+    fail = r.get("fail") or {}
+    ways = [(fail.get(key(via)) or 0, via, w) for via, w in relays(d, r, now, mine, failed=True)]
+    if ways and fail.get("direct"):
+        at, via, w = min(ways, key=lambda x: x[0])
+        if at < fail["direct"]:
+            return {"via": via, "auto": True, "why": f"{w}; {why}; taking turns between the ways that failed"}
     return {"via": [], "auto": True, "why": why if r.get("direct_at") else ""}
 
 

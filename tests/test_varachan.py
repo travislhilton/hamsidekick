@@ -1211,3 +1211,22 @@ def test_a_link_that_stops_passing_anything_is_dropped(tmp_path):
         assert any(c[0] == "abort" for c in v.calls) is (not moving)
         if not moving:
             assert [it.get("tries") for it in m.chan.load()["threads"]["K7ABC"] if it["dir"] == "out"] == [1]
+
+
+def test_ways_that_have_all_failed_take_turns():
+    """On the air 2026-12-17: a direct call failed, the one relayed call after it was stopped by the TNC, and the
+    last two tries both went direct again."""
+    from station import routes
+    now = 10_000.0
+    r = {"call": "K7ABC", "direct_at": now - 600, "relay": {"via": ["N0CALL-10"], "at": now - 900}}
+    d = {"roster": {"K7ABC": r}}
+    assert routes.choose(d, r, now)["via"] == []                             # heard directly: direct
+    r["fail"] = {"direct": now - 100}
+    assert routes.choose(d, r, now)["via"] == ["N0CALL-10"]                  # direct failed: the relay
+    r["fail"]["N0CALL-10"] = now - 50
+    assert routes.choose(d, r, now)["via"] == []                             # both failed, direct longer ago
+    r["fail"]["direct"] = now - 10
+    ch = routes.choose(d, r, now)
+    assert ch["via"] == ["N0CALL-10"] and "taking turns" in ch["why"]        # then the relay again
+    r["direct_at"] = now                                                     # heard directly since: direct, as before
+    assert routes.choose(d, r, now)["via"] == []
