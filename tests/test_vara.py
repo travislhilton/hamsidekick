@@ -664,3 +664,13 @@ def test_a_relayed_call_says_via_in_capitals_and_a_refused_call_ends(tmp_path):
     finally:
         S.v.stop()
         f.close()
+
+
+def test_vara_fms_width_word_is_never_taken_for_a_relay():
+    """On the air 2026-12-17 a station called "CONNECT W9XYZ-3 K7ABC VIA NARROW N0CALL-10": the width word had been
+    learned as part of a relayed link's path."""
+    from station import vara as V
+    assert V.via_of("via NARROW N0CALL-10".split()) == ["N0CALL-10"]
+    assert V.via_of("NARROW via N0CALL-10 N0CALL-4".split()) == ["N0CALL-10", "N0CALL-4"]
+    assert V.via_of("via N0CALL-10 2300".split()) == ["N0CALL-10"]
+    assert V.via_of(["NARROW"]) == [] and V.via_of([]) == []

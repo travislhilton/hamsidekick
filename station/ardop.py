@@ -50,6 +50,16 @@ DRIVE = 50                         # the drive level of a copy that had no confi
                                    # ARDOP's own default of 90 overdrives most FM radios; the FM Level Test sets it
 REPEATS = 5                                        # connect requests before a call gives up (ARDOP's own default)
 ARQ_TIMEOUT_S = 120
+# A busy detector that never lets go. ARDOP_Win's FM detector compares the receiver's audio with the static it has
+# learned ("Busy Profile" in its settings). On the air 2026-12-17 a station's TNC was restarted with a profile that
+# no longer matched the radio (a different radio and volume, and a transmission in progress at the restart): it
+# took the radio's own static for a signal, said BUSY for 19 minutes without a break, and the station, which waits
+# for a clear frequency, sent nothing. Started without the saved profile the TNC learned the static again in
+# seconds. So: BUSY without a break for this long, with no link of ours up, and our own copy of the TNC is restarted
+# without its profile; not again for BUSY_RELEARN_EVERY_S (a frequency really in use that long is left alone).
+BUSY_STUCK_S = 300
+BUSY_WARN_S = 120
+BUSY_RELEARN_EVERY_S = 1800
 CHUNK = 4000                                       # bytes per frame to the TNC's data port
 TAGS = (b"ARQ", b"FEC", b"ERR", b"IDF")
 ID_RE = re.compile(r"\b([A-Z0-9]{3,7}(?:-(?:1[0-5]|[0-9A-Z]))?)\b")
@@ -196,6 +206,22 @@ class Tnc:
             (self.folder / INI).unlink()
         except OSError:
             pass
+
+    def forget_busy_profile(self) -> bool:
+        """Drop the static the TNC's busy detector learned, so the next start learns it again."""
+        path = self.folder / INI
+        try:
+            d = ini_read(path.read_text(encoding="latin-1"))
+        except OSError:
+            return False
+        had = False
+        for kv in d.values():
+            had = kv.pop("Busy Profile", None) is not None or had
+        if had:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(ini_write(d), encoding="latin-1", newline="")
+            tmp.replace(path)
+        return had
 
     def listening(self) -> bool:
         """Has the TNC opened its two ports? Asked WITHOUT connecting: ARDOP_Win started by a host ends itself when
@@ -386,6 +412,7 @@ class Ardop(Vara):
         under automatic control the modem still listens, but it never digipeats then), back on when they return."""
         super().watchdog()
         now = time.monotonic()
+        self._busy_watch(now)
         if self.kind != "fm" or not self.digi or now - getattr(self, "_digi_at", 0) < 3:
             return
         self._digi_at = now
@@ -393,6 +420,27 @@ class Ardop(Vara):
             up, listening, have = self.st.get("link") == "up", self.listening, bool(self.st.get("digi"))
         if up and have != bool(listening and self._operator_here()):
             self._digi(listening)
+
+    def _busy_watch(self, now: float):
+        """BUSY without a break (BUSY_STUCK_S above): say so on the card, then relearn the detector."""
+        since = getattr(self, "_busy_since", None)
+        with self.lock:
+            idle = self.st.get("link") == "up" and self.st.get("session") == "idle" and not self.st.get("ptt")
+            if not idle or since is None:
+                if since is not None and not idle:
+                    self._busy_since = now               # a link of ours: the count starts after it
+                self.st["busy_for"] = None
+                return
+            self.st["busy_for"] = int(now - since) if now - since >= BUSY_WARN_S else None
+        if now - since < BUSY_STUCK_S or self.tnc is None or not self.tnc.running():
+            return                                       # not ours to restart (Winlink Express's copy): the card says so
+        if now - getattr(self, "_busy_relearn_at", -BUSY_RELEARN_EVERY_S) < BUSY_RELEARN_EVERY_S:
+            return
+        self._busy_relearn_at, self._busy_since = now, None
+        self._raw("#", f"BUSY for {int(now - since)} s without a break: restarting the TNC to learn the receiver's "
+                       f"static again")
+        self.tnc.stop()                                  # the link drops; _open starts it again
+        self.tnc.forget_busy_profile()
 
     def _digi(self, on: bool):
         """Relaying for other stations (ARDOP FM): only when ticked, only while this modem answers calls, and only
@@ -628,6 +676,12 @@ class Ardop(Vara):
             if self.st["session"] != "idle":
                 super()._status("DISCONNECTED")
         elif k in ("PTT", "BUSY") and len(w) > 1:
+            if k == "BUSY":
+                on = up[1] == "TRUE"
+                if not on:
+                    self._busy_since = None
+                elif getattr(self, "_busy_since", None) is None:
+                    self._busy_since = time.monotonic()
             super()._status(f"{k} {'ON' if up[1] == 'TRUE' else 'OFF'}")
         elif k in ("BUFFER", "PENDING", "CANCELPENDING"):
             super()._status(line)

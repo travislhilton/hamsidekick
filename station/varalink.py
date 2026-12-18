@@ -617,6 +617,10 @@ class Modem:
                 out["tnc_sources"] = setup_folders(c["kind"])
             except Exception:  # noqa: BLE001
                 out["tnc_sources"] = []
+        if self.ardop and s and s.get("busy_for"):
+            out["warn"] = (f"ARDOP has heard the frequency busy for {s['busy_for'] // 60} min without a break, and "
+                           "nothing is sent while it is busy. If nobody is transmitting, check the radio's volume "
+                           "and squelch; after 5 min this station restarts ARDOP to learn the receiver's static again")
         out["gateway"] = self.gateway()
         if self.ardop and c["enabled"] and c["use"] == "chat":   # two copies answering one call would both transmit
             try:

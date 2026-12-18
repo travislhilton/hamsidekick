@@ -516,3 +516,58 @@ def test_relaying_is_never_on_under_automatic_control(tmp_path):
     finally:
         v.stop()
         f.close()
+
+
+def test_a_busy_detector_that_never_lets_go_is_relearned(tmp_path):
+    """On the air 2026-12-17: a TNC restarted with a saved busy profile that no longer matched the radio said BUSY
+    for 19 minutes without a break and the station sent nothing. Started without the profile it learned again."""
+    f = FakeTnc()
+
+    class OurTnc:
+        error = None
+        stopped = forgot = 0
+        def listening(self): return True
+        def running(self): return True
+        def ensure(self): return False
+        def stop(self): self.stopped += 1
+        def forget_busy_profile(self): self.forgot += 1; return True
+
+    t = OurTnc()
+    v = A.Ardop(tmp_path / "x", "W9XYZ-7", kind="fm", host="127.0.0.1", cmd_port=f.ports[0], data_port=f.ports[1],
+                tx_allowed=lambda p=None: (True, ""), on_event=lambda n, d: None, reconnect_s=0.1, tick_s=0.05, tnc=t)
+    v.start()
+    try:
+        assert wait(lambda: v.state()["link"] == "up")
+        f.push("BUSY TRUE")
+        assert wait(lambda: getattr(v, "_busy_since", None) is not None)
+        since = v._busy_since
+        v._busy_watch(since + A.BUSY_WARN_S + 1)
+        assert v.state()["busy_for"] >= A.BUSY_WARN_S and not t.stopped      # said on the card first
+        f.push("BUSY FALSE")                                                 # it let go: nothing to do
+        assert wait(lambda: v._busy_since is None)
+        v._busy_watch(since + A.BUSY_STUCK_S + 1)
+        assert not t.stopped and v.state()["busy_for"] is None
+        f.push("BUSY TRUE")
+        assert wait(lambda: v._busy_since is not None)
+        since = v._busy_since
+        v._busy_watch(since + A.BUSY_STUCK_S + 1)
+        assert (t.stopped, t.forgot) == (1, 1)
+        v._busy_since = since                                                # still busy after the restart: a
+        v._busy_watch(since + 2 * A.BUSY_STUCK_S)                            # frequency really in use is left alone
+        assert t.stopped == 1
+    finally:
+        v.stop()
+        f.close()
+
+
+def test_the_busy_profile_is_dropped_from_our_copys_settings(tmp_path):
+    t = A.Tnc(tmp_path / "ours-fm", "fm", 8525, sources=lambda: [])
+    t.write_ini()
+    p = tmp_path / "ours-fm" / A.INI
+    p.write_text(p.read_text(encoding="latin-1").replace("TCPIP Port=", "Busy Profile=48000:10.1,6.5\r\nTCPIP Port="),
+                 encoding="latin-1", newline="")
+    assert "Busy Profile" in p.read_text(encoding="latin-1")
+    assert t.forget_busy_profile() is True
+    text = p.read_text(encoding="latin-1")
+    assert "Busy Profile" not in text and "TCPIP Port=8525" in text
+    assert t.forget_busy_profile() is False

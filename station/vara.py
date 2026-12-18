@@ -131,6 +131,17 @@ def parse_here(words) -> list[dict]:
         got.append({"call": p[0].upper(), "age_s": int(p[1]), "sn": sn})
     return got
 
+
+def via_of(rest) -> list[str]:
+    """The relays in the words after the two calls of a CONNECTED line: those after "via", without a bandwidth
+    figure or VARA FM's width word (on the air 2026-12-17 "NARROW" was learned as a relay and called through)."""
+    low = [str(x).lower() for x in rest]
+    if "via" not in low:
+        return []
+    return [str(x).upper() for x in rest[low.index("via") + 1:]
+            if not str(x).isdigit() and str(x).upper() not in ("NARROW", "WIDE")]
+
+
 class VaraRefused(RuntimeError):
     """An action refused before anything was sent (no transmit permission, not connected, a bad argument)."""
 
@@ -246,7 +257,8 @@ class Vara:
 
     def connect(self, dest: str, via=()):
         dest = str(dest or "").strip().upper()
-        via = [str(v).strip().upper() for v in via or () if str(v).strip()]
+        via = [str(v).strip().upper() for v in via or () if str(v).strip()
+               and str(v).strip().upper() not in ("NARROW", "WIDE")]   # VARA FM's width word, once learned as a relay
         if not CALL_RE.match(dest) or any(not CALL_RE.match(v) for v in via):
             raise VaraRefused("that is not a callsign")
         if via and self.kind != "fm":
@@ -752,9 +764,7 @@ class Vara:
         if k == "CONNECTED" and len(w) >= 3:
             src, dst = w[1].upper(), w[2].upper()
             rest = w[3:]
-            via = []
-            if rest and rest[0].lower() == "via":
-                via = [x.upper() for x in rest[1:] if not x.isdigit()]
+            via = via_of(rest)
             bw = next((int(x) for x in reversed(rest) if x.isdigit()), None)
             mine = [self.mycall] + list(self.calls)
             out = any(_same_call(src, c) for c in mine)   # W9XYZ-7 calling W9XYZ-8: different stations, same base call

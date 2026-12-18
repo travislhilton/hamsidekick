@@ -175,4 +175,15 @@ A station's busy detector can be late for a weaker station. The same day, one st
 near neighbour within 0.25 s every time, but by two others (which hear it 6 dB weaker) after 0.8 to 4.1 s in 6 of 15
 cases: longer than a turn-taking slot, and once two links ran over each other because of it (both got through).
 
+A busy detector that never lets go. ARDOP_Win's FM detector compares the receiver's audio with the static it has
+learned and keeps in its settings (`Busy Profile`). A TNC that starts with a profile that does not match the radio
+(another radio or volume since, or a start in the middle of someone's transmission) can take the radio's own static
+for a signal: seen 2026-12-17, BUSY for 19 minutes without a break (its log marks the lines `squelched`), while it
+still decoded other stations. The station waits for a clear frequency, so it sent nothing. Started without the
+profile the TNC learned the static again in seconds (`provisional` in its log). The station now does this by itself:
+BUSY for 2 minutes without a break shows on the radio card; after 5 minutes with no link up it restarts its own copy
+of the TNC without the profile, at most once in 30 minutes (a frequency really in use that long is left alone). A
+TNC that belongs to Winlink Express is not restarted; the card's warning is all there is. Receive audio that clips
+(the TNC's log: `[Receive audio] peak=100%`) also needs the radio's volume turned down.
+
 Not yet seen: the 15 s hold-off measured against a gateway session in progress, and ARDOP HF.
