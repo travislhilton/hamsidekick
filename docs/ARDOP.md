@@ -187,3 +187,17 @@ TNC that belongs to Winlink Express is not restarted; the card's warning is all 
 (the TNC's log: `[Receive audio] peak=100%`) also needs the radio's volume turned down.
 
 Not yet seen: the 15 s hold-off measured against a gateway session in progress, and ARDOP HF.
+
+## Files over ARDOP FM (measured 2026-12-18)
+
+Files of random bytes (the worst case), FM narrow on 70 cm, checked whole at the far end (SHA-256):
+
+| File and path | S/N | Call to receipt | The transfer itself | Sender keyed | Receiver keyed |
+|---|---|---|---|---|---|
+| 10,240 bytes, direct | 15 dB | 53 s | 32 s (2.6 kbit/s) | 28 s | 7 s |
+| 5,120 bytes, through one digipeater (RMS Packet's ARDOP_Win) | 10 dB | 94 s | 50 s (0.8 kbit/s) | 22 s | 11 s |
+
+ARDOP FM starts at its working speed, where VARA FM starts slow and steps up, so for a file of this size it is as
+fast as VARA FM (10,240 bytes direct on VARA FM narrow the same day: 56 to 64 s from the call). Nothing above
+10 KB has been measured on ARDOP FM. Which modem to use for which file, and how to send files from a handheld
+without overheating it, is in [MANUAL.md](MANUAL.md) (*Which modem for a file*, *Sending files from a handheld*).

@@ -504,6 +504,41 @@ you chose is remembered. Each column shows:
   it shows beside the station, under the chat, and in the question asked before a file goes. It runs only when you
   press it, and uses the frequency for that long: check the frequency is clear first. A longer test shows more of
   the step-up. Text files usually go faster than the table says (VARA compresses them).
+  **Which modem for a file** (measured on the air 2026-12-18, FM narrow on 70 cm, files of random bytes, the worst
+  case; text goes faster):
+
+  | File and path | Modem | Call to checked receipt | Sender keyed | Receiver keyed |
+  |---|---|---|---|---|
+  | 10 KB, direct, 20 to 25 dB | VARA FM | 56 to 64 s | 29 to 39 s (about half) | 14 to 17 s (a quarter) |
+  | 10 KB, direct, 15 dB | ARDOP FM | 53 s | 28 s (half) | 7 s (an eighth) |
+  | 5 KB, through one digipeater, 10 dB | ARDOP FM | 94 s | 22 s (a fifth) | 11 s (a tenth) |
+
+    - **A small file (up to about 20 KB): either modem; ARDOP FM is the safer choice.** It starts at full speed (VARA
+      starts slow and steps up), it worked through the digipeater when VARA FM's relayed calls did not connect that
+      day, and its receiving side transmits least.
+    - **A large file (50 KB and up): VARA FM, on a good direct path** (about 10 dB or better both ways). Once it has
+      stepped up it is several times faster: 140 KB went in about 5 minutes on 2026-11-18 (3.8 to 4.9 kbit/s), and a
+      good link reports 7 to 8.5 kbit/s. Rule of thumb: 100 KB about 4 minutes, 1 MB 35 to 45 minutes. ARDOP FM has
+      not been measured above 10 KB.
+    - **A weak or uneven path, or through a digipeater: ARDOP FM, and keep the file small.** Every burst through a
+      digipeater is sent twice, so allow at least double the time.
+    - **The limit is 5 MB, but the real limit is time on the frequency.** Nobody else can use it while a file goes.
+      Press **Test link speed** first for anything large, and send text or a compressed file when you can.
+  **Sending files from a handheld** (owner 2026-12-18: "how to not burn out an HT"). A handheld is built for short
+  voice transmissions; its final amplifier has almost no heat sink. In a file transfer the sending radio is keyed
+  about half the time, in bursts of up to 10 to 14 s, for as long as the file takes; the receiving radio is keyed a
+  tenth to a quarter of the time, in bursts of 1 to 3 s. A rule of thumb (the radio's own manual has its rating, and
+  that comes first):
+    - **Low power.** 1 W, or the radio's low setting, reaches across a town to a station with a good antenna and
+      makes a fraction of the heat. Never high power for a file.
+    - **Keep a file to about 20 KB** (roughly a minute of the radio being keyed), then **let it rest 5 minutes** before
+      the next one. Chat messages and receiving files are light: no rest needed.
+    - **A large file goes from a mobile or base radio,** not a handheld; or ask the other station to send while the
+      handheld only receives.
+    - **A handheld is a poor digipeater:** a relay is keyed for both stations' bursts.
+    - **Feel the radio.** Warm is normal; too hot to hold comfortably means stop: **Cancel** on the file, and let it
+      cool. Take it out of a case or pouch, keep it out of the sun, and do not charge it while it transmits. A sagging
+      battery also distorts the signal: start a file on a full charge.
   All of this is under the radio on the dashboard (owner 2026-11-18), so the stations on the channel and the chat
   stay in view beside your net radios; a message you are typing is kept while the list updates. The status line
   there shows your call on this modem (click it to change it). After each announcement it says whether **VARA
