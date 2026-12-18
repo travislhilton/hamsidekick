@@ -585,3 +585,33 @@ def test_a_modem_that_relays_says_so_in_its_handshake(tmp_path):
     assert m.digi_call() is None
     st.vara.settings({"radio": rid, "gateway": False, "digi_call": ""})
     assert m.digi_call() is None and not m.cfg()["digi"]
+
+
+def test_a_dashboard_view_opens_the_modem_settings_file_once_not_once_per_question(tmp_path, monkeypatch):
+    """2026-12-18: one view read vara.json 87 times, and on a PC where each open is slow the dashboard took 4 to
+    30 s to answer. The file is read again only when it changed."""
+    import os
+    from pathlib import Path
+    st, rid = _st(tmp_path)
+    st.vara.settings({"enabled": True})
+    path, reads, real = st.vara._path(), [], Path.read_text
+
+    def counting(self, *a, **kw):
+        if self == path:
+            reads.append(1)
+        return real(self, *a, **kw)
+    monkeypatch.setattr(Path, "read_text", counting)
+    st.vara.view(); st.vara.view(); st.vara.check()
+    assert len(reads) <= 1
+    st.vara.settings({"kind": "hf", "bw": 500})                    # a save is seen at once
+    assert st.vara.modem_cfg(rid)["bw"] == 500
+    d = json.loads(real(path, encoding="utf-8"))                    # and so is a file changed from outside
+    d["modems"][rid]["bw"] = 2300
+    path.write_text(json.dumps(d), encoding="utf-8")
+    os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 1_000_000_000))
+    assert st.vara.modem_cfg(rid)["bw"] == 2300
+    got = st.vara._load()
+    got["modems"].clear()                                           # what a caller changes is its own copy
+    assert rid in st.vara._load()["modems"]
+    path.unlink()
+    assert st.vara._load() == {"modems": {}}

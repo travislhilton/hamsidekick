@@ -24,6 +24,7 @@ import re
 import shutil
 import string
 import subprocess
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -39,7 +40,25 @@ TEMPLATES = {"ics309": ("ICS USA Forms", "Form-309 Communications Log.txt"),
 # ---------- discovery ----------
 def find_installs(extra=()) -> list[str]:
     """Every folder holding 'RMS Express.exe': the default, the Windows uninstall registry, and `extra`."""
-    cands = [DEFAULT_DIR, *extra]
+    cands = [DEFAULT_DIR, *extra, *_registry_dirs()]
+    out = []
+    for c in cands:
+        p = str(Path(c)).rstrip("\\/")
+        if c and (Path(p) / "RMS Express.exe").exists() and p.lower() not in [o.lower() for o in out]:
+            out.append(p)
+    return out
+
+
+_REG = [0.0, None]
+REG_KEEP_S = 60
+
+
+def _registry_dirs() -> list[str]:
+    """Install folders named in the Windows uninstall registry, kept a minute: walking it reads every installed
+    program's entry (seen 2026-12-18 taking 40% of a slow dashboard answer)."""
+    if _REG[1] is not None and time.monotonic() - _REG[0] < REG_KEEP_S:
+        return list(_REG[1])
+    cands = []
     if os.name == "nt":
         try:
             import winreg
@@ -59,12 +78,8 @@ def find_installs(extra=()) -> list[str]:
                         continue
         except ImportError:
             pass
-    out = []
-    for c in cands:
-        p = str(Path(c)).rstrip("\\/")
-        if c and (Path(p) / "RMS Express.exe").exists() and p.lower() not in [o.lower() for o in out]:
-            out.append(p)
-    return out
+    _REG[0], _REG[1] = time.monotonic(), cands
+    return list(cands)
 
 
 def accounts(install: str) -> list[str]:

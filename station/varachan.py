@@ -277,10 +277,29 @@ class Channel:
     def _path(self) -> Path:
         return self.m.dir() / "channel.json"
 
+    def _text(self) -> str:
+        """channel.json as text, read again only when the file changed (as varalink.Link._text: opening a file can
+        be slow, asking its time and size is not)."""
+        p = self._path()
+        try:
+            st = p.stat()
+            key = (str(p), st.st_mtime_ns, st.st_size)
+        except OSError:
+            self._text_cache = None
+            return ""
+        c = getattr(self, "_text_cache", None)
+        if c is None or c[0] != key:
+            try:
+                c = (key, p.read_text(encoding="utf-8"))
+            except OSError:
+                return ""
+            self._text_cache = c
+        return c[1]
+
     def load(self) -> dict:
         try:
-            d = json.loads(self._path().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            d = json.loads(self._text())                 # parsed each time: callers change what they are given
+        except ValueError:
             d = {}
         d.setdefault("on", False)
         d.setdefault("every_min", EVERY[self.m.cfg().get("kind", "fm")])
@@ -308,6 +327,7 @@ class Channel:
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
         tmp.replace(p)
+        self._text_cache = None
         self.dirty = True
 
     def _files(self) -> Path:

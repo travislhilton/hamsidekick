@@ -835,10 +835,30 @@ class Link:
     def _path(self) -> Path:
         return Path(self.st.data) / "vara.json"
 
+    def _text(self) -> str:
+        """vara.json as text, read again only when the file changed. Measured 2026-12-18: one dashboard view read
+        the file 87 times with one modem and nobody on the list, and on a PC where opening a file is slow (a virus
+        scanner looks at each open) `/api/vara` took 4 to 30 s. Asking the file's time and size opens nothing."""
+        p = self._path()
+        try:
+            st = p.stat()
+            key = (str(p), st.st_mtime_ns, st.st_size)
+        except OSError:
+            self._text_cache = None
+            return ""
+        c = getattr(self, "_text_cache", None)
+        if c is None or c[0] != key:
+            try:
+                c = (key, p.read_text(encoding="utf-8"))
+            except OSError:
+                return ""
+            self._text_cache = c
+        return c[1]
+
     def _load(self) -> dict:
         try:
-            d = json.loads(self._path().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            d = json.loads(self._text())                 # parsed each time: callers change what they are given
+        except ValueError:
             d = {}
         if "modems" not in d:                        # before 2026-11-16: one modem, handed over by hand (= shared)
             mods = {}
@@ -852,6 +872,7 @@ class Link:
         tmp = self._path().with_suffix(".tmp")
         tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
         tmp.replace(self._path())
+        self._text_cache = None                          # two saves inside one clock tick: never the older text
 
     def modem_cfg(self, rid: str) -> dict:
         c = MODEM | (self._load()["modems"].get(rid) or {}) | {"radio": rid}
