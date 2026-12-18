@@ -401,6 +401,18 @@ def test_a_link_test_needs_a_station_that_understands_it_and_reports_a_cut_link(
     assert A.got("test_done")[0]["result"]["partial"] and A.v.state()["testing"] is None
 
 
+def test_the_handshake_is_written_before_the_link_shows_as_connected(tmp_path):
+    """On the air 2026-12-18: the queue (another thread) wrote a waiting message between "connected" and the
+    handshake, so "MSG 1 15" went out ahead of "HSK1" and the other station showed both as chat text."""
+    seen, wrote = [], []
+    v = V.Vara(tmp_path, "W9XYZ", winlink_open=lambda: False,
+               on_event=lambda name, data: seen.append((name, list(wrote))) if name == "connected" else None)
+    v._data = lambda b: wrote.append((b, v.st["session"]))
+    v._status("CONNECTED W9XYZ K7ABC")
+    assert wrote and wrote[0][0].startswith(b"HSK1 W9XYZ ") and wrote[0][1] != "connected"
+    assert seen and seen[0][1] and v.state()["session"] == "connected"      # the handshake was out when it was told
+
+
 def test_the_handshake_counts_only_when_its_whole_line_has_arrived(tmp_path):
     """On the air 2026-11-18: at 566 bps the handshake came in pieces, "HSK1" was believed after its first 5 bytes,
     and a link test was refused ("no link test") before "+TEST" had arrived."""

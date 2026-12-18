@@ -246,6 +246,9 @@ waiting is tried once by the path Auto picks next, before the usual three tries 
 for 30 minutes (`routes.HEARD_RETRY_S`) whatever is heard that way afterwards, because hearing a station is not being
 heard by it (2026-12-17: a station heard another at 12 dB that could not hear it at all); a link that comes up by that
 path, opened from either end, clears the failure at once.
+A link the station drops because it came up and passed nothing (`DEAD_S`, `STUCK_S`) marks its path failed in the
+same way, so the next try goes another way (2026-12-18: seen on the air, a link through a relay dropped at 124 s and
+tried again through the same relay).
 When every way has failed since the station was last heard (direct, and each relay there is evidence for), the next
 try goes the way that failed longest ago, so they take turns (2026-12-17: one failed relayed call had ruled the relay
 out, and every later try went direct again). Seen on the air that day: a direct call that got no answer was followed

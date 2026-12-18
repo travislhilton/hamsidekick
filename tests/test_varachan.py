@@ -1230,6 +1230,30 @@ def test_a_link_that_stops_passing_anything_is_dropped(tmp_path):
             assert [it.get("tries") for it in m.chan.load()["threads"]["K7ABC"] if it["dir"] == "out"] == [1]
 
 
+def test_a_link_dropped_for_passing_nothing_counts_against_its_route(tmp_path):
+    """On the air 2026-12-18: a link through a relay came up, passed nothing and was dropped; the next try went
+    through the same relay again, because the link coming up had just made it the way that works."""
+    st, m, v, clk = _chan(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC", "via": []})
+    clk.t += 5
+    m._event("cq_heard", {"call": "K7ABC", "via": ["N0CALL-4"]})
+    d = m.chan.load()
+    d["roster"]["K7ABC"]["fail"] = {"direct": clk.t}                 # so Auto is on the relay
+    m.chan.save(d)
+    m.act("csend", {"to": "K7ABC", "text": "hello"})
+    m.chan.tick()
+    assert v.calls[-1] == ("connect", "K7ABC", ["N0CALL-4"])
+    v.st.update(session="connected", peer="K7ABC", peer_proto="hsk", buffer=187, kind="fm")
+    m._event("connected", {"peer": "K7ABC", "via": ["N0CALL-4"]})
+    m.chan.tick()
+    for _ in range(9):
+        clk.t += vc.STUCK_S["fm"] / 4 - 1
+        m.chan.tick()
+    assert any(c[0] == "abort" for c in v.calls)
+    r = m.chan.load()["roster"]["K7ABC"]
+    assert r["fail"].get("N0CALL-4") and r["via"] == []              # both failed: direct, the older failure, is next
+
+
 def test_ways_that_have_all_failed_take_turns():
     """On the air 2026-12-17: a direct call failed, the one relayed call after it was stopped by the TNC, and the
     last two tries both went direct again."""

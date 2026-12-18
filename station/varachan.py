@@ -1190,6 +1190,16 @@ class Channel:
             if changed:
                 self.save(d)
 
+    def _link_failed(self, d: dict, call: str, now: float):
+        """A link that came up and passed nothing (DEAD_S, STUCK_S): that way counts as failed, like a call with no
+        answer, so Auto tries another way next. On the air 2026-12-18 a link through a relay that could not decode
+        the caller was dropped at 124 s, and the next try went through the same relay (the link coming up had just
+        made it the way that works)."""
+        r = d["roster"].get(call)
+        if r is not None and self.link_via is not None:
+            r.setdefault("fail", {})[routes.key(self.link_via)] = now
+            self._reroute(d, call)
+
     def _connecting_failed(self, d: dict, call: str) -> bool:
         """A link we asked for never came up: count a try on what waits for that station; give up after TRIES."""
         hit = False
@@ -1282,6 +1292,7 @@ class Channel:
                         and not s.get("receiving")
                         and now - self.up_at > DEAD_S * (1 + len(self.link_via or []))):
                     self.up_at = None
+                    self._link_failed(d, peer, now)
                     for it in d["threads"].get(peer, []):        # a try each; the disconnect queues them again
                         if it["dir"] == "out" and it["status"] in ("sending", "sent", "queued"):
                             it["tries"] = it.get("tries", 0) + 1
@@ -1303,6 +1314,7 @@ class Channel:
                 if (self.opened == peer and buf
                         and now - self.buf_at > STUCK_S.get(s.get("kind") or "fm", 60) * (1 + len(self.link_via or []))):
                     self.buf_last = self.buf_at = None
+                    self._link_failed(d, peer, now)
                     for it in d["threads"].get(peer, []):        # a try each; the disconnect queues them again
                         if it["dir"] == "out" and it["status"] in ("sending", "sent", "queued"):
                             it["tries"] = it.get("tries", 0) + 1

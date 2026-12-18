@@ -770,13 +770,10 @@ class Vara:
             out = any(_same_call(src, c) for c in mine)   # W9XYZ-7 calling W9XYZ-8: different stations, same base call
             peer = dst if out else src
             local = src if out else next((c for c in mine if _same_call(dst, c)), self.mycall)
-            with self.lock:                          # bytes may already be here (two sockets): keep the buffer;
-                self.st.update(session="connected", peer=peer, via=via, bw=bw,   # the last session's end cleared it
-                               peer_proto=self.st["peer_proto"], local=local)
-                self.session_at = self.clock()
-            self._log({"kind": "connected", "peer": peer, "via": via, "bw": bw,
-                       "dir": "out" if out else "in", "local": local})
-            self._emit("connected", {"peer": peer, "via": via, "bw": bw, "local": local, "dir": "out" if out else "in"})
+            # The handshake is the first thing on the link, so it is written BEFORE the session shows as connected:
+            # on the air 2026-12-18 a waiting message was written in the moment between (the queue runs on another
+            # thread), its "MSG" header went out ahead of "HSK1", and the other station took this one for a plain
+            # terminal and showed the header and the handshake as chat text.
             try:
                 caps = self.caps(local) or CAPS
             except Exception:  # noqa: BLE001
@@ -786,6 +783,13 @@ class Vara:
                 self.id_at, self.unid = self.clock(), False
             except VaraRefused:
                 pass
+            with self.lock:                          # bytes may already be here (two sockets): keep the buffer;
+                self.st.update(session="connected", peer=peer, via=via, bw=bw,   # the last session's end cleared it
+                               peer_proto=self.st["peer_proto"], local=local)
+                self.session_at = self.clock()
+            self._log({"kind": "connected", "peer": peer, "via": via, "bw": bw,
+                       "dir": "out" if out else "in", "local": local})
+            self._emit("connected", {"peer": peer, "via": via, "bw": bw, "local": local, "dir": "out" if out else "in"})
         elif k == "DISCONNECTED":
             self._ended("disconnected")
         elif k == "BUFFER" and len(w) > 1 and w[1].isdigit():
