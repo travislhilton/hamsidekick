@@ -346,6 +346,16 @@ you chose is remembered. Each column shows:
   the modem, at its own call, and announces only into a channel clear for 15 s ([ARDOP.md](ARDOP.md)). Two stations chat only when both use the same modem. **Audio level** in Modem setup has the drive level (copied
   from the ARDOP setup in Winlink Express, else 50) and, on FM, **Level test** with the station you want to reach:
   ARDOP sets the drive level for you. Setup steps and details: [ARDOP.md](ARDOP.md).
+- **Radio chat looks after a link that goes wrong** (2026-12-17, from tests on the air):
+  - *A call gets no answer:* with the route on **Auto** the next try goes the other way (through the relay the
+    station knows, or direct), and when both have failed they take turns until the message's three tries are used.
+  - *A link comes up but nothing gets through:* after a minute (two through a relay) the station drops the link and
+    tries the message again, instead of holding the frequency.
+  - *"ARDOP has heard the frequency busy for … min"* on the radio's card: nothing is sent while ARDOP says the
+    frequency is busy. If nobody is transmitting, check the radio's volume (too loud clips) and squelch. After five
+    minutes the station restarts its own ARDOP so it learns the receiver's static again; this covers a station
+    whose radio or modem was switched on in the middle of someone else's transmission. With **Shared with Winlink
+    Express** using Express's own ARDOP, restart that copy yourself.
 - **Radio chat and files** (owner 2026-11-15; several modems 2026-11-16): on a radio's card set **Used for** to
   **Data (Winlink / VARA)**. The radio's column then becomes its **VARA workspace**: instead of the nets strip, the
   Coach / Net board tabs and the voice log, **Radio chat and files** sits under the radio's card (the stations on the

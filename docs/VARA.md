@@ -243,6 +243,15 @@ Otherwise the first of: the path the station last reached us by, reversed (a CQ 
 `CONNECTED`); `+DIGI` of a station whose `HERE` line lists it and which we hear directly; a digipeater the operator
 added, only within 30 minutes of a failed direct call. A call that is not answered marks its path failed, and what was
 waiting is tried once by the path Auto picks next, before the usual three tries count on.
+When every way has failed since the station was last heard (direct, and each relay there is evidence for), the next
+try goes the way that failed longest ago, so they take turns (2026-12-17: one failed relayed call had ruled the relay
+out, and every later try went direct again). Seen on the air that day: a direct call that got no answer was followed
+14 s later by a call through the relay, with nobody touching the station.
+
+A link that comes up and then passes nothing is dropped: a link this station opened whose send buffer has not gone
+down for 60 s on FM (180 s on HF), per station in the path, with nothing arriving, is ended with ABORT and the message
+counts a try (`STUCK_S`, `station/varachan.py`; [ARDOP.md](ARDOP.md) has the case it came from). VARA FM's width
+word in a `CONNECTED` line (NARROW, WIDE) is never part of a path.
 
 On ARDOP an ID frame cannot name digipeaters. A relayed announce route there is a check-in: one `BURSTCALL <call> VIA
 <digi> 5` per station named on the route at each keep-alive, the handshake (`HSK1`, `ID`, `RPT`, `HERE`) and nothing
