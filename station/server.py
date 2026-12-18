@@ -175,6 +175,13 @@ def make_handler(station):
                 return self._json({"found": station.maps.find(qs.get("q", [""])[0][:80], qs.get("near", [""])[0][:80])})
             if u.path == "/api/pc":                                # Settings → This PC (station/pccheck.py)
                 return self._json(station.pc_view())
+            if u.path == "/api/pc/threads":                        # what the station itself is busy with (station/busy.py)
+                from . import busy
+                try:
+                    secs = float(parse_qs(u.query).get("s", ["2"])[0])
+                except ValueError:
+                    secs = 2.0
+                return self._json(busy.watch(secs))
             if u.path == "/api/radio-list":                        # Radios…: the list + the sound inputs plugged in
                 return self._json(station.radio_list())
             lv = re.fullmatch(r"/api/radios/([\w-]+)/level", u.path)          # Set level…: meter vs target
