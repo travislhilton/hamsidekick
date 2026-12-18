@@ -605,6 +605,9 @@ class Walk:
             raise Skip("nothing completed in this log yet (today and yesterday)")
         return "the radio's log has its Completed list (one line each, open to read)"
 
+    def h_scan_steer_8(self):                                                 # the scan card sends you to the same list
+        return self.h_conversation_find_today_and_yesterday()
+
     def h_conversation_find_any_day(self):
         self.goto()
         self.p.click("#openNets")
