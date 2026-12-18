@@ -1191,3 +1191,23 @@ def test_a_link_that_came_up_at_our_end_only_is_dropped(tmp_path):
         assert any(c[0] == "abort" for c in v.calls) is (not taken)
         if not taken:
             assert [it.get("tries") for it in m.chan.load()["threads"]["K7ABC"] if it["dir"] == "out"] == [1]
+
+
+def test_a_link_that_stops_passing_anything_is_dropped(tmp_path):
+    """On the air 2026-12-17: a link through a digipeater shook hands, then every data burst reached the digipeater
+    undecodable; our buffer sat at 187 bytes for six minutes and neither TNC let the frequency go."""
+    for moving in (False, True):
+        st, m, v, clk = _chan(tmp_path / str(moving))
+        m.act("csend", {"to": "K7ABC", "text": "hello"})
+        m.chan.tick()
+        v.st.update(session="connected", peer="K7ABC", peer_proto="hsk", buffer=187, kind="fm")
+        m._event("connected", {"peer": "K7ABC", "via": []})
+        m.chan.tick()
+        for _ in range(5):
+            clk.t += vc.STUCK_S["fm"] / 4 - 1
+            if moving:
+                v.st["buffer"] -= 20                     # a slow link that still moves is left alone
+            m.chan.tick()
+        assert any(c[0] == "abort" for c in v.calls) is (not moving)
+        if not moving:
+            assert [it.get("tries") for it in m.chan.load()["threads"]["K7ABC"] if it["dir"] == "out"] == [1]

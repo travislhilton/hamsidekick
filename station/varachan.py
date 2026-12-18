@@ -61,6 +61,12 @@ CLOSE_S = 20
 # still unsent, is dropped after this long per station in the path. (A working link passes the handshake in 5 to
 # 20 s; a station with no handshake still takes our bytes, so its buffer empties.)
 DEAD_S = 45
+# A link that is up at both ends and still passes nothing: on the air 2026-12-17 a link through a digipeater shook
+# hands, then every data burst from our end reached the digipeater undecodable (64QAM at 10 dB); it repeated
+# stand-ins, the far station got nothing, and neither TNC gave up: 187 bytes sat in our buffer for six minutes with
+# the frequency held. A link we opened whose buffer has not gone down for this long, per station in the path, with
+# nothing arriving either, is dropped with ABORT and the messages count a try.
+STUCK_S = {"fm": 60, "hf": 180}
 ORPHAN_S = 90                      # a link found already up when the station started (it restarted under the link, so
                                    # neither end remembers opening it): let go after this long with nothing moving
 MIN_QUIET_S = 5                    # with others waiting, a link is let go after this long with nothing moving
@@ -188,6 +194,8 @@ class Channel:
         self.linked = False
         self.closing_at = None         # when we first asked the modem to close the link that is up
         self.up_at = None              # when the link that is up came up
+        self.buf_last = None           # the modem's send buffer at the last look, and when it last went down
+        self.buf_at = None
         self.last_peer = None
         self.dirty = False
         self.local = None              # our call on the link now (the operator's, or Einstein's: station/einstein.py)
@@ -1170,6 +1178,7 @@ class Channel:
                 self.opened, self.connect_at, self.linked, self.local = None, None, False, None
                 self.opened_via = self.link_via = None
                 self.orphan_at = self.up_at = self.closing_at = None
+                self.buf_last = self.buf_at = None
                 self.m.cover_peer = None
                 if d.get("pinned") == gone:
                     d["pinned"] = None
@@ -1278,6 +1287,27 @@ class Channel:
                                                                f"{routes.label(self.link_via)}")
                     try:
                         v.abort("the other station never answered on the link")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    self.save(d)
+                    return
+                buf = s.get("buffer") or 0
+                if (not buf or self.buf_last is None or buf < self.buf_last or s.get("receiving")
+                        or self.buf_at is None):
+                    self.buf_at = now
+                self.buf_at = max(self.buf_at, min(self.activity_at, now))
+                self.buf_last = buf
+                if (self.opened == peer and buf
+                        and now - self.buf_at > STUCK_S.get(s.get("kind") or "fm", 60) * (1 + len(self.link_via or []))):
+                    self.buf_last = self.buf_at = None
+                    for it in d["threads"].get(peer, []):        # a try each; the disconnect queues them again
+                        if it["dir"] == "out" and it["status"] in ("sending", "sent", "queued"):
+                            it["tries"] = it.get("tries", 0) + 1
+                            if it["tries"] >= TRIES:
+                                it.update(status="failed", why=f"the link to {peer} came up but nothing got through "
+                                                               f"{routes.label(self.link_via)}")
+                    try:
+                        v.abort("the link stopped passing anything")
                     except Exception:  # noqa: BLE001
                         pass
                     self.save(d)

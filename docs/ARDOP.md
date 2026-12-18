@@ -164,4 +164,15 @@ four at one threshold, so `Squelch` does not move it either. A test copy of ARDO
 station's own TNC folder: anywhere else, the station takes an FM copy for Winlink Express's and a *Shared* chat modem
 lets go of the radio.
 
+A relayed link can come up at both ends and still pass nothing in one direction. Seen 2026-12-17: the caller's TNC
+sent its data as 64QAM from the first burst; the digipeater heard every burst (quality 0.8) and decoded none of the
+words, repeated stand-ins, and the called station got nothing. The caller's TNC kept sending the same 187 bytes and
+neither TNC ended the link. The station now drops a link it opened when its buffer has not gone down for 60 s per
+station in the path (`STUCK_S`, `station/varachan.py`) and tries the message again. The same message sent directly
+arrived in 10 s, and the same relay passed 64QAM bursts from a station it hears better.
+
+A station's busy detector can be late for a weaker station. The same day, one station's key-ups were flagged by a
+near neighbour within 0.25 s every time, but by two others (which hear it 6 dB weaker) after 0.8 to 4.1 s in 6 of 15
+cases: longer than a turn-taking slot, and once two links ran over each other because of it (both got through).
+
 Not yet seen: the 15 s hold-off measured against a gateway session in progress, and ARDOP HF.
