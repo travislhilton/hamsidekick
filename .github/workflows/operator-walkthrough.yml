@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install as the card says (steps 1-4), then open the dashboard
         shell: powershell
         run: ./tools/operator_install_check.ps1 -ZipUrl "https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip" -Report install-report.json
@@ -25,7 +25,7 @@ jobs:
           py -m tools.operator_walkthrough --sandbox --out operator-report
       - name: Keep the reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: operator-walkthrough
           path: |

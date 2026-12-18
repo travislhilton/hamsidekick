@@ -242,7 +242,10 @@ them, and theirs of us from `RPT`) is not below the threshold (3 dB by default; 
 Otherwise the first of: the path the station last reached us by, reversed (a CQ frame's path, or the `VIA` of its
 `CONNECTED`); `+DIGI` of a station whose `HERE` line lists it and which we hear directly; a digipeater the operator
 added, only within 30 minutes of a failed direct call. A call that is not answered marks its path failed, and what was
-waiting is tried once by the path Auto picks next, before the usual three tries count on.
+waiting is tried once by the path Auto picks next, before the usual three tries count on. A failed path stays failed
+for 30 minutes (`routes.HEARD_RETRY_S`) whatever is heard that way afterwards, because hearing a station is not being
+heard by it (2026-12-17: a station heard another at 12 dB that could not hear it at all); a link that comes up by that
+path, opened from either end, clears the failure at once.
 When every way has failed since the station was last heard (direct, and each relay there is evidence for), the next
 try goes the way that failed longest ago, so they take turns (2026-12-17: one failed relayed call had ruled the relay
 out, and every later try went direct again). Seen on the air that day: a direct call that got no answer was followed

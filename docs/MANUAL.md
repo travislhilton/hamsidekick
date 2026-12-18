@@ -458,7 +458,9 @@ you chose is remembered. Each column shows:
     (its announcement's or its call's path, backwards); a station that says on a link that it hears it *and* says it
     relays; and, only after a direct call has just failed, a digipeater you added under **Digipeaters you know**.
     The moment the station is heard directly again at a good level, the route goes back to direct, and a line says so
-    (*🛰 K7ABC is now reached direct*).
+    (*🛰 K7ABC is now reached direct*). One exception: after a direct call that got no answer, hearing the station
+    is not enough for half an hour (you can hear a station that cannot hear you); a direct link with it, opened from
+    either end, brings direct back at once.
   - **One try the other way.** A call that gets no answer marks that route as failed; if Auto then has another route,
     what is waiting is tried once more that way (it shows *no answer direct: trying via W9XYZ-4*) without using up
     one of the message's three tries.

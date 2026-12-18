@@ -394,15 +394,18 @@ class Channel:
         for c in list(d["roster"]):
             self._reroute(d, c)
 
-    def _evidence(self, r: dict, via, now: float):
-        """A frame or a link came this way (`via` = the path back): what Auto goes by."""
+    def _evidence(self, r: dict, via, now: float, link: bool = False):
+        """A frame or a link came this way (`via` = the path back): what Auto goes by. Only a link (`link`) shows
+        the other station hears us that way, so only a link forgets a call that failed that way; a frame heard
+        does after routes.HEARD_RETRY_S."""
         if via is None:
             return
         if via:
             r["relay"] = {"via": list(via), "at": now}
         else:
             r["direct_at"] = now
-        (r.get("fail") or {}).pop(routes.key(via), None)
+        if link:
+            (r.get("fail") or {}).pop(routes.key(via), None)
 
     # ----- "Who's here?" through a link (HERE line, docs/VARA.md) -----
     def here_list(self, local: str, peer: str) -> list[dict]:
@@ -1006,7 +1009,7 @@ class Channel:
                     self.link_via = [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
                 else:
                     self.link_via = None
-                self._evidence(d["roster"][peer], self.link_via, self.clock())
+                self._evidence(d["roster"][peer], self.link_via, self.clock(), link=True)
                 self._reroute(d, peer)
                 if self.opened == peer and self.connect_at:      # how long the call took: part of every file's time
                     d["roster"][peer]["setup_s"] = round(self.clock() - self.connect_at + 3, 1)

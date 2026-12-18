@@ -1016,9 +1016,26 @@ def test_a_call_with_no_answer_is_tried_once_by_another_route(tmp_path):
     m._event("disconnected", {"peer": "K7ABC", "why": "no answer"})
     it = m.chan.view()["threads"]["K7ABC"][-1]
     assert it["tries"] == 1                                              # no second free try: this one counted
-    # heard directly again: direct is tried again
-    clk.t += 600
+    # half an hour after the failed calls, a frame heard directly is believed again
+    clk.t += vc.routes.HEARD_RETRY_S
     m._event("cq_heard", {"call": "K7ABC", "via": []})
+    assert _row(m, "K7ABC")["via"] == [] and _row(m, "K7ABC")["route_view"]["why"] == "heard directly"
+
+
+def test_a_direct_link_that_comes_up_forgets_the_failed_direct_call_at_once(tmp_path):
+    st, m, v, clk = _chan(tmp_path)
+    m._event("cq_heard", {"call": "K7ABC", "via": ["N0CALL-4"]})
+    m._event("cq_heard", {"call": "K7ABC", "via": []})
+    m.act("csend", {"to": ["K7ABC"], "text": "hello"})
+    v.st.update(session="idle", peer=None)
+    clk.t += 20
+    m._event("disconnected", {"peer": "K7ABC", "why": "no answer"})
+    assert _row(m, "K7ABC")["via"] == ["N0CALL-4"]
+    clk.t += 60
+    m._event("cq_heard", {"call": "K7ABC", "via": []})                   # heard directly again: hearing it is not
+    assert _row(m, "K7ABC")["via"] == ["N0CALL-4"]                       # being heard by it (on the air 2026-12-17)
+    clk.t += 60
+    m._event("connected", {"peer": "K7ABC", "dir": "in", "via": []})     # it called us direct: it hears us
     assert _row(m, "K7ABC")["via"] == []
 
 
@@ -1228,5 +1245,7 @@ def test_ways_that_have_all_failed_take_turns():
     r["fail"]["direct"] = now - 10
     ch = routes.choose(d, r, now)
     assert ch["via"] == ["N0CALL-10"] and "taking turns" in ch["why"]        # then the relay again
-    r["direct_at"] = now                                                     # heard directly since: direct, as before
+    r["direct_at"] = now                                                     # heard since: not being heard by it
+    assert routes.choose(d, r, now)["via"] == ["N0CALL-10"]
+    del r["fail"]["direct"]                                                  # a direct link came up: direct
     assert routes.choose(d, r, now)["via"] == []

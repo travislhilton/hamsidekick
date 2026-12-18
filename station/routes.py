@@ -10,7 +10,8 @@ So a path is not something the operator configures station by station. The stati
 operator only overrides:
 
 * **A station's route** is Auto unless pinned (`route` on its roster row: {"via": [...]}, [] = direct). Auto prefers
-  DIRECT whenever the station was heard directly within DIRECT_S, no direct call has failed since, and the signal
+  DIRECT whenever the station was heard directly within DIRECT_S, no direct call has failed since (nor within
+  HEARD_RETRY_S, unless a direct link has come up after it: hearing is not being heard), and the signal
   measured on a direct link is not weak (both directions, when known; a margin keeps a marginal path from flipping).
   Otherwise it uses a relay it has evidence for, best first: the path the station last reached us by (reversed), then
   a station that reports hearing it (its HERE line) and says it relays (`+DIGI=<call>` in its handshake), then, only
@@ -33,6 +34,7 @@ MIN_SN = 3.0                       # dB: a direct link measured below this, eith
 MARGIN = 3.0                       # ... and coming back from a relay to direct needs this much more
 MAX_ROUTES = 3                     # relayed announce routes
 MAX_CHECK = 4                      # stations a relayed ARDOP route checks in with
+HEARD_RETRY_S = 30 * 60            # a way whose call got no answer is not believed again for this long on hearing alone
 SHARE_S = 30 * 60                  # a HERE sighting is believed this long (varachan.SHARE_S)
 
 
@@ -44,8 +46,13 @@ def label(via) -> str:
     return ("via " + ", ".join(via)) if via else "direct"
 
 
-def _failed(r: dict, via, since: float) -> bool:
-    return ((r.get("fail") or {}).get(key(via)) or 0) >= since
+def _failed(r: dict, via, since: float, now: float | None = None) -> bool:
+    """A call this way got no answer at or after `since`; with `now`, also one within HEARD_RETRY_S, whatever was
+    heard after it. Hearing a station is not being heard by it: on the air 2026-12-17 a station heard another well
+    that could not hear it at all, and each frame heard would have sent the next call direct again, to fail again.
+    Only a link that comes up that way forgets the failure at once (varachan._evidence)."""
+    f = (r.get("fail") or {}).get(key(via)) or 0
+    return bool(f) and (f >= since or (now is not None and now - f < HEARD_RETRY_S))
 
 
 def direct_state(r: dict, now: float, on_relay: bool, min_sn: float = MIN_SN) -> tuple[bool, str]:
@@ -53,7 +60,7 @@ def direct_state(r: dict, now: float, on_relay: bool, min_sn: float = MIN_SN) ->
     at = r.get("direct_at") or 0
     if not at or now - at > DIRECT_S:
         return False, "not heard directly"
-    if _failed(r, (), at):
+    if _failed(r, (), at, now):
         return False, "a direct call got no answer"
     dsn = r.get("dsn") or {}
     sns = [dsn[k] for k in ("rx", "tx") if dsn.get(k) is not None and now - (dsn.get(k + "_at") or 0) <= DIRECT_S]
@@ -66,7 +73,7 @@ def relays(d: dict, r: dict, now: float, mine=(), failed: bool = False) -> list[
     """The relayed paths there is evidence for, best first: [(via, why)]. `failed`: also those a call just failed on."""
     call, out, seen = r.get("call"), [], set()
     mine = {str(c or "").upper() for c in mine}
-    bad = (lambda *a: False) if failed else _failed
+    bad = (lambda *a: False) if failed else (lambda r_, via, since: _failed(r_, via, since, now))
 
     def add(via, why):
         via = [str(x).upper() for x in via or () if x]
