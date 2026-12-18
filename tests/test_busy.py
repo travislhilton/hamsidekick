@@ -52,3 +52,16 @@ def test_the_dashboard_serves_it_read_only(tmp_path):
     finally:
         srv.shutdown()
     assert {"seconds", "looks", "threads", "busy"} <= set(d)
+
+
+def test_the_voice_gate_runs_on_one_thread(monkeypatch):
+    """2026-12-18: with two, the second thread used a whole core for as long as the station ran."""
+    import sys
+    import types
+    asked = []
+    torch = types.SimpleNamespace(set_num_threads=asked.append)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "silero_vad", types.SimpleNamespace(load_silero_vad=lambda: object()))
+    from capture.gates import SileroGate
+    SileroGate({})
+    assert asked == [1]

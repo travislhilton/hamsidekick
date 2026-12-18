@@ -48,7 +48,11 @@ class SileroGate:
     def __init__(self, cfg: dict):
         import torch
         from silero_vad import load_silero_vad
-        torch.set_num_threads(2)
+        # One thread: with two, the second is a pool worker that keeps a whole processor core busy between frames
+        # (it waits by spinning for a fraction of a second, and a frame comes every 32 ms, so it never sleeps).
+        # Seen 2026-12-18 on every station with a voice-gated radio: one thread at 100% of a core from the moment
+        # the gate loaded, for as long as the station ran. The model is small: one frame costs well under 1 ms.
+        torch.set_num_threads(1)
         self.torch, self.model = torch, load_silero_vad()
         self.th = float(cfg.get("threshold", 0.5))
         self.last_prob = 0.0
