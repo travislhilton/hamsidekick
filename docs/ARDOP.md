@@ -156,4 +156,12 @@ RATE 648/1620 | LDPC 2/2`) names the burst's modulation and payload; `RATE` is t
 (information bits / coded bits), not a speed. So an ARDOP link shows no modem bit rate; a finished file's line shows
 its own average speed (size over time), and **Test link speed** measures what a link carries.
 
+The TNC's `Squelch` setting (1 to 10, default 5) does not stop the false frame starts that noise causes. Measured
+2026-12-17 with four receive-only copies of ARDOP_Win on one FM receiver for 70 minutes, digipeating on so each start
+is logged: two copies at Squelch 5 logged the same 27 starts, one at 7 logged 31 and one at 9 logged 29, all at
+quality 0.22 to 0.32 (real frames start near 0.7). The FM busy detector reported the same 109 busy periods in all
+four at one threshold, so `Squelch` does not move it either. A test copy of ARDOP_Win belongs in a folder under the
+station's own TNC folder: anywhere else, the station takes an FM copy for Winlink Express's and a *Shared* chat modem
+lets go of the radio.
+
 Not yet seen: the 15 s hold-off measured against a gateway session in progress, and ARDOP HF.
