@@ -99,7 +99,7 @@ PLAN = {
     "vara:speed.test-link-speed": ("2ffde850", "unit", 'The link test is queued, saved per station and gives file times; a finished file shows its average speed: tests/test_varachan.py, tests/test_vara.py'),
     "vara:join.here-quiet": ("0e4e11c7", "unit", 'Stations heard are here, then grey, then gone: tests/test_varachan.py'),
     "vara:join.linked": ("b5382f57", "unit", 'Linked, waiting and not-sent states; AI stations nested under their operator: tests/test_varachan.py, tests/test_einstein.py'),
-    "vara:speed.winlink-express-s-turn": ("12e430aa", "unit", 'Express open keeps us off VARA; hand-off and back: tests/test_vara.py, tests/test_varalink.py'),
+    "vara:speed.ardop-busy-for-3-min": ("83cf7f76", "unit", "A busy detector that never lets go is warned about on the radio's card and relearned: tests/test_ardop.py::test_a_busy_detector_that_never_lets_go_is_relearned"),
     "vara:speed.vara-is-not-answering": ("664aa691", "unit", 'The VARA copy not answering is named: tests/test_varalink.py'),
     "vara:einstein.switch-on": ("e9523a30", "unit", 'Switched on from a dashboard with the internet only, at its own call from SSID -12 to -15: tests/test_einstein.py'),
     "vara:einstein.ask-an-ai-station": ("64a171f4", "unit", 'The asker learns AI stations and waits for the answer; files, forms, the grouped quick requests (repeaters as a map): tests/test_einstein.py'),
