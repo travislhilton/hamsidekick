@@ -512,16 +512,17 @@ you chose is remembered. Each column shows:
   | 10 KB, direct, 20 to 25 dB | VARA FM | 56 to 64 s | 29 to 39 s (about half) | 14 to 17 s (a quarter) |
   | 10 KB, direct, 15 dB | ARDOP FM | 53 s | 28 s (half) | 7 s (an eighth) |
   | 5 KB, through one digipeater, 10 dB | ARDOP FM | 94 s | 22 s (a fifth) | 11 s (a tenth) |
+  | 10 KB, through one digipeater, 9 dB | VARA FM | 165 s | 58 s (a third) | 6 s |
 
     - **A small file (up to about 20 KB): either modem; ARDOP FM is the safer choice.** It starts at full speed (VARA
-      starts slow and steps up), it worked through the digipeater when VARA FM's relayed calls did not connect that
-      day, and its receiving side transmits least.
+      starts slow and steps up), and through the digipeater it was about twice as fast for its size as VARA FM
+      (which stays at its slowest speed through a relay).
     - **A large file (50 KB and up): VARA FM, on a good direct path** (about 10 dB or better both ways). Once it has
       stepped up it is several times faster: 140 KB went in about 5 minutes on 2026-11-18 (3.8 to 4.9 kbit/s), and a
       good link reports 7 to 8.5 kbit/s. Rule of thumb: 100 KB about 4 minutes, 1 MB 35 to 45 minutes. ARDOP FM has
       not been measured above 10 KB.
     - **A weak or uneven path, or through a digipeater: ARDOP FM, and keep the file small.** Every burst through a
-      digipeater is sent twice, so allow at least double the time.
+      digipeater is sent twice: 10 KB took almost three times as long through one on VARA FM as direct.
     - **The limit is 5 MB, but the real limit is time on the frequency.** Nobody else can use it while a file goes.
       Press **Test link speed** first for anything large, and send text or a compressed file when you can.
   **Sending files from a handheld** (owner 2026-12-18: "how to not burn out an HT"). A handheld is built for short
