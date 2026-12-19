@@ -8,6 +8,11 @@ that: it watches the station's own threads for a few seconds and lists them, bus
 For each thread: its name, the share of one core it used while watched (Windows, Linux; None where the system does
 not say), the share of looks at which it was running the station's code and not waiting, and the places it was seen
 most (file:function:line; names only, never values).
+
+`GET /api/pc/view-cost` (read only) answers the next question, "a view is slow: where does its time go?". It builds
+the radio chat view once more, timing it, and lists the functions the time went to (names and counts only, never
+what they returned), with the time by the clock beside the processor time the thread itself used: a view that took
+1.3 s of which the thread worked 0.2 s was waiting (for a file, for Windows, or for its turn among the threads).
 """
 from __future__ import annotations
 
@@ -118,3 +123,27 @@ def watch(seconds: float = 2.0, sleep=time.sleep, clock=time.monotonic) -> dict:
     rows.sort(key=lambda r: (-(r["cpu_pct"] or 0), -r["working_pct"], r["name"]))
     return {"seconds": round(took, 2), "looks": looks, "threads": len(rows),
             "busy": [r for r in rows if r["cpu_pct"] or r["working_pct"]][:20]}
+
+
+def view_cost(build, top: int = 30, clock=time.perf_counter) -> dict:
+    """Run build() (a view; its result is dropped) and say what it cost: seconds by the clock, processor seconds this
+    thread used, and the functions the time went to, by time including what they called. Names and counts only."""
+    import cProfile
+    import pstats
+    pr = cProfile.Profile()
+    c0, t0 = time.thread_time(), clock()
+    pr.enable()
+    try:
+        build()
+    finally:
+        pr.disable()
+    took, cpu = clock() - t0, time.thread_time() - c0
+    st = pstats.Stats(pr)
+    rows = []
+    for (filename, line, name), (cc, nc, tt, ct, _callers) in st.stats.items():
+        rows.append({"place": f"{Path(filename).name}:{name}:{line}" if filename and filename[0] != "~" else name,
+                     "calls": nc, "own_s": round(tt, 4), "with_called_s": round(ct, 4)})
+    rows.sort(key=lambda r: -r["with_called_s"])
+    own = sorted(rows, key=lambda r: -r["own_s"])
+    return {"seconds": round(took, 3), "thread_cpu_s": round(cpu, 3), "waiting_s": round(max(0.0, took - cpu), 3),
+            "by_total": rows[:top], "by_own": own[:top]}

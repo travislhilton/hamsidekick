@@ -664,3 +664,45 @@ def test_the_channel_file_is_looked_at_once_for_many_questions(tmp_path, monkeyp
     assert m.chan.load()["pinned"] == "K7ABC"
     _later(m.chan)
     assert m.chan.load()["pinned"] == "N0CALL"
+
+
+def test_the_log_and_the_received_files_are_read_once_not_on_every_view(tmp_path, monkeypatch):
+    """2026-12-18, a slowed station PC: every view read and took apart 300 KB of log, asked for each received file's
+    size and time four times, and opened every received pack. Each is done again only for a file that changed."""
+    import os
+    from pathlib import Path
+    from station import stationpack
+    st, rid = _st(tmp_path)
+    st.vara.settings({"enabled": True})
+    m = st.vara.modem(rid)
+    d = m.dir(); (d / "inbox").mkdir(parents=True, exist_ok=True)
+    log = d / "2026-12.jsonl"
+    log.write_text(json.dumps({"kind": "chat", "text": "one"}) + "\n", encoding="utf-8")
+    (d / "inbox" / "a.txt").write_text("hello", encoding="utf-8")
+    (d / "inbox" / "K7ABC.hspack").write_text("{}", encoding="utf-8")
+    reads, packs, real, real_sum = [], [], Path.read_text, stationpack.summary
+
+    def counting(self, *a, **kw):
+        if self == log:
+            reads.append(1)
+        return real(self, *a, **kw)
+    monkeypatch.setattr(Path, "read_text", counting)
+    monkeypatch.setattr(stationpack, "summary", lambda p: (packs.append(1), real_sum(p))[1])
+    for _ in range(3):
+        t, box = m.transcript(), m.inbox()
+    assert [x["text"] for x in t] == ["one"] and len(reads) == 1 and len(packs) == 1
+    assert {f["name"] for f in box} == {"a.txt", "K7ABC.hspack"} and "pack" in box[0] | box[1]
+    assert next(f for f in box if f["name"] == "a.txt")["bytes"] == 5
+    t[0]["text"] = "changed by a caller"                             # what a caller changes is its own copy
+    assert m.transcript()[0]["text"] == "one"
+    with open(log, "a", encoding="utf-8") as fh:                     # a new line is seen on the next look
+        fh.write(json.dumps({"kind": "chat", "text": "two"}) + "\n")
+    assert [x["text"] for x in m.transcript()] == ["one", "two"] and len(reads) == 2
+    (d / "inbox" / "b.bin").write_bytes(b"12345678")                 # and so is a new file, and one taken away
+    os.utime(d / "inbox" / "b.bin", (2_000_000_000, 2_000_000_000))
+    assert m.inbox()[0]["name"] == "b.bin"                           # newest first
+    (d / "inbox" / "K7ABC.hspack").unlink()
+    assert {f["name"] for f in m.inbox()} == {"a.txt", "b.bin"} and len(packs) == 1
+    import shutil
+    shutil.rmtree(d / "inbox")
+    assert m.inbox() == []

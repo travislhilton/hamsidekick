@@ -182,6 +182,9 @@ def make_handler(station):
                 except ValueError:
                     secs = 2.0
                 return self._json(busy.watch(secs))
+            if u.path == "/api/pc/view-cost":                      # where a radio chat view's time goes (station/busy.py)
+                from . import busy
+                return self._json(busy.view_cost(station.vara.view))
             if u.path == "/api/radio-list":                        # Radios…: the list + the sound inputs plugged in
                 return self._json(station.radio_list())
             lv = re.fullmatch(r"/api/radios/([\w-]+)/level", u.path)          # Set level…: meter vs target

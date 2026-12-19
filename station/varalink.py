@@ -686,33 +686,78 @@ class Modem:
                 "text": ("Listening for calls" if s.get("listening") else "Ready (not listening)") + ao}
 
     def transcript(self, n: int = 200) -> list[dict]:
-        out = []
+        """The last n lines of this modem's log (the two newest months). A month's file is read and taken apart
+        again only when it changed: every view did both for some 300 KB (measured 2026-12-18 on a slowed station
+        PC, where it was a large part of a 1.3 to 2.5 s view)."""
+        kept = self.__dict__.setdefault("_log_cache", {})
+        out, live = [], set()
         for p in sorted(self.dir().glob("*.jsonl"))[-2:]:
             try:
-                for line in p.read_text(encoding="utf-8").splitlines():
-                    try:
-                        out.append(json.loads(line))
-                    except ValueError:
-                        pass
+                st = p.stat()
+                key = (str(p), st.st_mtime_ns, st.st_size)
+                live.add(key[0])
+                c = kept.get(key[0])
+                if c is None or c[0] != key:
+                    rows = []
+                    for line in p.read_text(encoding="utf-8").splitlines():
+                        try:
+                            rows.append(json.loads(line))
+                        except ValueError:
+                            pass
+                    c = kept[key[0]] = (key, rows[-n:])
+                out += c[1]
             except OSError:
                 pass
-        return out[-n:]
+        for k in set(kept) - live:
+            kept.pop(k, None)
+        return [dict(r) if isinstance(r, dict) else r for r in out[-n:]]   # a caller's changes are its own
 
     def inbox(self) -> list[dict]:
+        """The files received, newest first. The folder is listed once (the listing carries each file's size and
+        time: before, every file was asked for them four times), and what a received pack / nets / ad hoc channels
+        file holds is worked out once per file, not on every view (a pack can be 2 MB)."""
+        import os
         d = self.dir() / "inbox"
-        if not d.is_dir():
+        try:
+            with os.scandir(d) as it:
+                rows = []
+                for e in it:
+                    try:
+                        if e.is_file():
+                            st = e.stat()
+                            rows.append((e.name, st.st_size, st.st_mtime, st.st_mtime_ns))
+                    except OSError:
+                        pass
+        except OSError:
             return []
-        out = [{"name": p.name, "bytes": p.stat().st_size, "at": p.stat().st_mtime}
-               for p in sorted(d.iterdir(), key=lambda p: -p.stat().st_mtime) if p.is_file()][:100]
-        for f in out:                                 # another operator's reserved ad hoc channels: offered to Install
-            if f["name"].lower().endswith(ADHOC_SUFFIX) and f["bytes"] < 200_000:
-                f["adhoc"] = _adhoc_summary(d / f["name"])
-            if f["name"].lower().endswith(".hspack") and f["bytes"] < 2_000_000:   # another station's pack: Review
-                from . import stationpack
-                f["pack"] = stationpack.summary(d / f["name"])
-            if f["name"].lower().endswith(".hsnets") and f["bytes"] < 500_000:    # another station's nets: Add
-                from . import netshare
-                f["nets"] = netshare.summary(d / f["name"])
+        rows.sort(key=lambda r: -r[2])
+        kept = self.__dict__.setdefault("_inbox_cache", {})
+        out, live = [], set()
+        for name, size, at, at_ns in rows[:100]:
+            f = {"name": name, "bytes": size, "at": at}
+            low, key = name.lower(), (name, at_ns, size)
+            what = None                               # another operator's reserved ad hoc channels: offered to Install
+            if low.endswith(ADHOC_SUFFIX) and size < 200_000:
+                what = "adhoc"
+            if low.endswith(".hspack") and size < 2_000_000:              # another station's pack: Review
+                what = "pack"
+            if low.endswith(".hsnets") and size < 500_000:                # another station's nets: Add
+                what = "nets"
+            if what:
+                live.add(key)
+                if key not in kept:
+                    if what == "adhoc":
+                        kept[key] = _adhoc_summary(d / name)
+                    elif what == "pack":
+                        from . import stationpack
+                        kept[key] = stationpack.summary(d / name)
+                    else:
+                        from . import netshare
+                        kept[key] = netshare.summary(d / name)
+                f[what] = json.loads(json.dumps(kept[key]))                # a caller's changes are its own
+            out.append(f)
+        for k in set(kept) - live:
+            kept.pop(k, None)
         return out
 
     # ----- the operator's actions -----

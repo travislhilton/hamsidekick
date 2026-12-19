@@ -65,3 +65,33 @@ def test_the_voice_gate_runs_on_one_thread(monkeypatch):
     from capture.gates import SileroGate
     SileroGate({})
     assert asked == [1]
+
+
+def test_a_views_cost_names_where_the_time_went_and_how_much_was_waiting():
+    import time
+
+    def slow_part():
+        time.sleep(0.2)
+
+    def view():
+        slow_part()
+        return {"secret": "never in the answer"}
+    r = busy.view_cost(view)
+    assert 0.2 <= r["seconds"] < 2 and r["waiting_s"] >= 0.15 and r["thread_cpu_s"] < 0.1
+    places = [x["place"] for x in r["by_total"]]
+    assert any(p.startswith("test_busy.py:slow_part:") for p in places)
+    assert "secret" not in json.dumps(r) and "never in the answer" not in json.dumps(r)
+    for row in r["by_total"] + r["by_own"]:
+        assert set(row) == {"place", "calls", "own_s", "with_called_s"}
+
+
+def test_the_dashboard_serves_a_views_cost_read_only(tmp_path):
+    st = _station(tmp_path)
+    srv = serve(st, "127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/api/pc/view-cost", timeout=10) as f:
+            d = json.loads(f.read())
+    finally:
+        srv.shutdown()
+    assert {"seconds", "thread_cpu_s", "waiting_s", "by_total", "by_own"} <= set(d)
