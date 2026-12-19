@@ -587,31 +587,80 @@ def test_a_modem_that_relays_says_so_in_its_handshake(tmp_path):
     assert m.digi_call() is None and not m.cfg()["digi"]
 
 
+def _later(holder):
+    """The settings text was last looked at longer ago than RECHECK_S."""
+    k, text, at = holder._text_cache
+    holder._text_cache = (k, text, at - holder.RECHECK_S - 0.01)
+
+
 def test_a_dashboard_view_opens_the_modem_settings_file_once_not_once_per_question(tmp_path, monkeypatch):
     """2026-12-18: one view read vara.json 87 times, and on a PC where each open is slow the dashboard took 4 to
-    30 s to answer. The file is read again only when it changed."""
+    30 s to answer. The file is read again only when it changed. Later the same day: its time and size are asked for
+    no more than once in RECHECK_S either, because Python lets another thread run during every such call (220 of them
+    in one view took 13 ms alone and 3.7 s beside one busy thread, on a station PC)."""
     import os
     from pathlib import Path
     st, rid = _st(tmp_path)
     st.vara.settings({"enabled": True})
-    path, reads, real = st.vara._path(), [], Path.read_text
+    path, reads, looks, real, real_stat = st.vara._path(), [], [], Path.read_text, Path.stat
 
     def counting(self, *a, **kw):
         if self == path:
             reads.append(1)
         return real(self, *a, **kw)
+
+    def looking(self, *a, **kw):
+        if self == path:
+            looks.append(1)
+        return real_stat(self, *a, **kw)
     monkeypatch.setattr(Path, "read_text", counting)
+    monkeypatch.setattr(Path, "stat", looking)
     st.vara.view(); st.vara.view(); st.vara.check()
-    assert len(reads) <= 1
+    assert len(reads) <= 1 and len(looks) <= 1
     st.vara.settings({"kind": "hf", "bw": 500})                    # a save is seen at once
     assert st.vara.modem_cfg(rid)["bw"] == 500
-    d = json.loads(real(path, encoding="utf-8"))                    # and so is a file changed from outside
+    d = json.loads(real(path, encoding="utf-8"))                    # a file changed from outside: within RECHECK_S
     d["modems"][rid]["bw"] = 2300
     path.write_text(json.dumps(d), encoding="utf-8")
-    os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 1_000_000_000))
+    os.utime(path, ns=(real_stat(path).st_atime_ns, real_stat(path).st_mtime_ns + 1_000_000_000))
+    assert st.vara.modem_cfg(rid)["bw"] == 500
+    _later(st.vara)
     assert st.vara.modem_cfg(rid)["bw"] == 2300
     got = st.vara._load()
     got["modems"].clear()                                           # what a caller changes is its own copy
     assert rid in st.vara._load()["modems"]
     path.unlink()
-    assert st.vara._load() == {"modems": {}}
+    _later(st.vara)
+    n = len(looks)
+    assert st.vara._load() == {"modems": {}} and st.vara._load() == {"modems": {}}
+    assert len(looks) == n + 1                                      # a missing file is not asked for each time either
+    st.vara.settings({"enabled": True, "radio": rid})               # and the station's own save brings it back at once
+    assert rid in st.vara._load()["modems"]
+
+
+def test_the_channel_file_is_looked_at_once_for_many_questions(tmp_path, monkeypatch):
+    """channel.json the same way: a view and the modem's own threads ask for it many times a second."""
+    from pathlib import Path
+    from tests.test_varachan import _chan
+    st, m, v, clk = _chan(tmp_path)
+    m.chan.save(m.chan.load())
+    path, looks, real_stat = m.chan._path(), [], Path.stat
+
+    def looking(self, *a, **kw):
+        if self == path:
+            looks.append(1)
+        return real_stat(self, *a, **kw)
+    monkeypatch.setattr(Path, "stat", looking)
+    for _ in range(20):
+        m.chan.load()
+    m.chan.view(); m.chan.summary()
+    assert len(looks) == 1
+    d = m.chan.load()
+    d["pinned"] = "K7ABC"
+    m.chan.save(d)                                                  # its own save is seen at once
+    assert m.chan.load()["pinned"] == "K7ABC"
+    d["pinned"] = "N0CALL"
+    path.write_text(json.dumps(d), encoding="utf-8")                # a file changed from outside: within RECHECK_S
+    assert m.chan.load()["pinned"] == "K7ABC"
+    _later(m.chan)
+    assert m.chan.load()["pinned"] == "N0CALL"

@@ -832,27 +832,37 @@ class Link:
         self._clashes_at, self._clashes = -1e9, {}
 
     # ----- settings (data/vara.json: {"modems": {radio id: modem}}) -----
+    RECHECK_S = 0.5                       # how often vara.json's time and size are asked for (see _text)
+
     def _path(self) -> Path:
         return Path(self.st.data) / "vara.json"
 
     def _text(self) -> str:
-        """vara.json as text, read again only when the file changed. Measured 2026-12-18: one dashboard view read
-        the file 87 times with one modem and nobody on the list, and on a PC where opening a file is slow (a virus
-        scanner looks at each open) `/api/vara` took 4 to 30 s. Asking the file's time and size opens nothing."""
+        """vara.json as text, read again only when the file changed, and the file looked at no more than once in
+        RECHECK_S. Measured 2026-12-18: one dashboard view read the file 87 times with one modem and nobody on the
+        list, and on a PC where opening a file is slow (a virus scanner looks at each open) `/api/vara` took 4 to
+        30 s. Asking the file's time and size opens nothing, but it is still a call into Windows, and Python lets
+        another thread run during every such call: with the radio's thread working, each of a view's 220 looks cost
+        the view a turn (220 looks: 13 ms alone, 3.7 s beside one busy thread, measured on a station PC), so a view
+        took 1.3 to 2.5 s on a slowed PC and much longer while a transmission was transcribed. The station's own
+        saves are seen at once (_save empties this); a file changed by hand is seen within RECHECK_S."""
+        c = getattr(self, "_text_cache", None)
+        now = time.monotonic()
+        if c is not None and now - c[2] < self.RECHECK_S:
+            return c[1]
         p = self._path()
         try:
             st = p.stat()
             key = (str(p), st.st_mtime_ns, st.st_size)
         except OSError:
-            self._text_cache = None
+            self._text_cache = (None, "", now)           # no file: that too is asked no more often
             return ""
-        c = getattr(self, "_text_cache", None)
         if c is None or c[0] != key:
             try:
-                c = (key, p.read_text(encoding="utf-8"))
+                c = (key, p.read_text(encoding="utf-8"), now)
             except OSError:
                 return ""
-            self._text_cache = c
+        self._text_cache = (c[0], c[1], now)
         return c[1]
 
     def _load(self) -> dict:

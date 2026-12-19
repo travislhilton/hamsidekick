@@ -553,16 +553,44 @@ class Station:
     def _operator_path(self) -> Path:
         return self.data / "operator.json"
 
+    RECHECK_S = 0.5     # how often operator.json's time and size are asked for (see _saved_text)
+
+    def _saved_text(self) -> str:
+        """operator.json as text, read again only when the file changed, and the file looked at no more than once in
+        RECHECK_S (as varalink.Link._text, which says why: every call into Windows lets another thread run, and the
+        dashboard's views and the radios' threads ask for these settings many times a second). The station's own
+        saves are seen at once (_save empties this)."""
+        c = self.__dict__.get("_saved_cache")
+        now = time.monotonic()
+        if c is not None and now - c[2] < self.RECHECK_S:
+            return c[1]
+        p = self._operator_path()
+        try:
+            st = p.stat()
+            key = (str(p), st.st_mtime_ns, st.st_size)
+        except OSError:
+            self._saved_cache = (None, "", now)          # no file: that too is asked no more often
+            return ""
+        if c is None or c[0] != key:
+            try:
+                c = (key, p.read_text(encoding="utf-8"), now)
+            except OSError:
+                return ""
+        self._saved_cache = (c[0], c[1], now)
+        return c[1]
+
     def _saved(self) -> dict:
         try:
-            return json.loads(self._operator_path().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            d = json.loads(self._saved_text() or "{}")   # parsed each time: callers change what they are given
+        except ValueError:
             return {}
+        return d if isinstance(d, dict) else {}
 
     def _save(self, saved: dict):
         self._operator_path().parent.mkdir(parents=True, exist_ok=True)
         tmp = self._operator_path().with_suffix(".tmp")
         tmp.write_text(json.dumps(saved, indent=2), encoding="utf-8"); os.replace(tmp, self._operator_path())
+        self._saved_cache = None
 
     def units(self) -> str:
         """"km" (the default) or "mi": how distances are shown and typed everywhere (station/units.py)."""

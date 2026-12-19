@@ -274,26 +274,32 @@ class Channel:
         return False
 
     # ----- storage -----
+    RECHECK_S = 0.5                       # how often channel.json's time and size are asked for (see _text)
+
     def _path(self) -> Path:
         return self.m.dir() / "channel.json"
 
     def _text(self) -> str:
-        """channel.json as text, read again only when the file changed (as varalink.Link._text: opening a file can
-        be slow, asking its time and size is not)."""
+        """channel.json as text, read again only when the file changed, and the file looked at no more than once in
+        RECHECK_S (as varalink.Link._text, which says why: every look lets another thread run). The channel's own
+        saves are seen at once (save empties this)."""
+        c = getattr(self, "_text_cache", None)
+        now = time.monotonic()
+        if c is not None and now - c[2] < self.RECHECK_S:
+            return c[1]
         p = self._path()
         try:
             st = p.stat()
             key = (str(p), st.st_mtime_ns, st.st_size)
         except OSError:
-            self._text_cache = None
+            self._text_cache = (None, "", now)           # no file: that too is asked no more often
             return ""
-        c = getattr(self, "_text_cache", None)
         if c is None or c[0] != key:
             try:
-                c = (key, p.read_text(encoding="utf-8"))
+                c = (key, p.read_text(encoding="utf-8"), now)
             except OSError:
                 return ""
-            self._text_cache = c
+        self._text_cache = (c[0], c[1], now)
         return c[1]
 
     def load(self) -> dict:
