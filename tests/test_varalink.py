@@ -706,3 +706,38 @@ def test_the_log_and_the_received_files_are_read_once_not_on_every_view(tmp_path
     import shutil
     shutil.rmtree(d / "inbox")
     assert m.inbox() == []
+
+
+def test_a_view_never_waits_for_a_look_outside_the_station(tmp_path, monkeypatch):
+    """Measured 2026-12-18 (/api/pc/view-cost, a slowed station PC): 0.75 s of a 1.05 s view was `tasklist`, started to
+    see whether Winlink Express is open. A view shows what was last found and asks for a fresh look behind it."""
+    import time as _t
+    from station import winlink
+    st, rid = _st(tmp_path)
+    st.vara.settings({"enabled": True})
+    looks, go = [], threading.Event()
+
+    def slow_look():
+        looks.append(1)
+        if len(looks) > 1:
+            go.wait(5)                                              # a later look takes "for ever"
+        return len(looks) > 1
+    monkeypatch.setattr(winlink, "express_running", slow_look)
+    monkeypatch.setattr(st.vara, "scan_copies", lambda: (looks.append("copies"), {})[1])
+    st.vara._express_at, st.vara._copies_at = 0.0, -1e9             # as at the station's start: nothing looked at yet
+    assert st.vara.view()["express_running"] is False and looks[0] == 1    # the first view waits: nothing known yet
+    n_copies = looks.count("copies")
+    st.vara._express_at -= 10                                       # what was found is now old
+    st.vara._copies_at -= 1000
+    t = _t.monotonic()
+    v = st.vara.view()
+    assert _t.monotonic() - t < 2 and v["express_running"] is False  # shown at once: the last answer
+    st.vara.view()                                                  # and only ONE look runs behind, however many views
+    go.set()
+    for _ in range(100):
+        if st.vara._express_val and looks.count("copies") > n_copies:
+            break
+        _t.sleep(0.02)
+    assert st.vara.view()["express_running"] is True                # the fresh answer, once it is in
+    assert looks.count(1) == 2 and looks.count("copies") == n_copies + 1
+    assert st.vara._express() is True                               # what the station DOES still asks for itself

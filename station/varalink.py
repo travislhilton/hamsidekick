@@ -609,7 +609,8 @@ class Modem:
         out = {"radio": self.mid, "radio_id": self.rid, "modem": "ardop" if self.ardop else "vara",
                "name": r.get("name") or self.rid, "freq_mhz": r.get("freq_mhz"), "cfg": c,
                "call": self.call(), "tx_ok": ok, "tx_why": why, "state": s, "last": self.last_event, "status": self._status(c, s),
-               "warn": self.link.ptt_clashes().get(c["cmd_port"])
+               "warn": self.link._for_view("clashes", self.link.ptt_clashes, self.link._clashes_at, VARA_SCAN_S,
+                                            self.link._clashes).get(c["cmd_port"])
                if not self.ardop and c["host"] in ("127.0.0.1", "localhost") else None}
         if self.ardop:
             try:
@@ -624,7 +625,7 @@ class Modem:
         out["gateway"] = self.gateway()
         if self.ardop and c["enabled"] and c["use"] == "chat":   # two copies answering one call would both transmit
             try:
-                wl = self.link.winlink_call()
+                wl = self.link._for_view("wl-call", self.link.winlink_call, self.link._wl_call[0], 60, self.link._wl_call[1])
                 if wl and wl.upper() == self.call().upper():
                     out["warn"] = (f"Same call as Winlink Express ({wl}): when Express has its own ARDOP session open, "
                                    "both copies answer a call to it at once. Give this modem its own call (an SSID, "
@@ -663,7 +664,8 @@ class Modem:
                                                       "carries on here when that window closes)"}
                 why = (self.tnc.error if self.tnc is not None else None) or s.get("error") or "ARDOP is starting…"
                 return {"key": "down", "text": why}
-            if c["use"] == "shared" and self.link._express():
+            if c["use"] == "shared" and self.link._for_view("express", self.link._express, self.link._express_at, 3,
+                                                            self.link._express_val):
                 return {"key": "express", "text": "Winlink Express's turn: it is open (this station takes VARA "
                                                   "back when it closes)"}
             return {"key": "down", "text": self.link.down_text(c)}
@@ -1036,13 +1038,14 @@ class Link:
         return (f"{head}: no copy of VARA on this PC is set to {port} ({have}). In the copy for this radio: "
                 f"VARA Setup → TCP port {port}, then close and reopen VARA")
 
-    def suggest_ports(self, ardop: bool = False) -> tuple[int, int]:
+    def suggest_ports(self, ardop: bool = False, quick: bool = False) -> tuple[int, int]:
         used = {m.get("cmd_port") for m in self._load()["modems"].values()} | \
                {m.get("data_port") for m in self._load()["modems"].values()}
         if ardop:                             # clear of Winlink Express's own ARDOP (8515-8518)
             from .ardop import PORTS as APORTS
             return next(((p, p + 1) for p in APORTS if p not in used and p + 1 not in used), (8595, 8596))
-        for p in self.copies():               # another copy of VARA on this PC (Winlink Express's 8300) is not free
+        cp = self._for_view("copies", self.copies, self._copies_at, VARA_SCAN_S, self._copies) if quick else self.copies()
+        for p in cp:                          # another copy of VARA on this PC (Winlink Express's 8300) is not free
             used |= {p, p + 1}
         for p in PORTS:
             if p not in used and p + 1 not in used:
@@ -1273,6 +1276,36 @@ class Link:
                 pass
         return out
 
+    def _later(self, name: str, look):
+        """Run look() on a thread of its own, one at a time per name."""
+        busy = self.__dict__.setdefault("_later_busy", set())
+        with self.lock:
+            if name in busy:
+                return
+            busy.add(name)
+
+        def run():
+            try:
+                look()
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                with self.lock:
+                    busy.discard(name)
+        threading.Thread(target=run, daemon=True, name=f"vara-look-{name}").start()
+
+    def _for_view(self, name: str, look, looked_at: float, keep_s: float, last):
+        """What a VIEW shows of something that costs a look outside the station (is Winlink Express open, which
+        copies of VARA are on this PC, Express's callsign): each look starts a Windows program or searches the disk,
+        and one of them took 0.75 s of a 1.05 s view on a slowed station PC (measured 2026-12-18 with
+        /api/pc/view-cost). A view shows what was last found and asks for a fresh look behind it; it waits only
+        the first time, when nothing has been found yet. What the station DOES (taking turns with Winlink Express)
+        still looks for itself and waits, as before."""
+        if looked_at <= 0 or time.monotonic() - looked_at <= keep_s:
+            return look()                            # never looked, or still fresh (look() answers from what it kept)
+        self._later(name, look)
+        return last
+
     def _express(self) -> bool:
         now = time.monotonic()                       # asked by every modem every few seconds: once is enough
         if now - self._express_at > 3:
@@ -1300,7 +1333,8 @@ class Link:
         out = [self.modem(rid).view(transcript) for rid in mods if radio_of(rid) in {r["id"] for r in data}]
         return {"modems": out, "radios": [r | {"modem": r["id"] in mods, "ardop": r["id"] + ARDOP_SEP in mods}
                                           for r in data],
-                "express_running": self._express(), "suggest_ports": list(self.suggest_ports()),
+                "express_running": self._for_view("express", self._express, self._express_at, 3, self._express_val),
+                "suggest_ports": list(self.suggest_ports(quick=True)),
                 "suggest_ardop_ports": list(self.suggest_ports(True)), "ardop_sep": ARDOP_SEP,
                 "mycall": str(getattr(self.st, "me", "") or "").upper().split("-")[0]}
 
