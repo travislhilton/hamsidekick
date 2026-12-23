@@ -260,7 +260,7 @@ def make_handler(station):
                 return self._json({"keys": [secrets.status(station.root, k) for k in secrets.KEYS]})
             if u.path == "/api/learned":                         # Learned fixes (station/corrections.py)
                 return self._json(station.learned())
-            if u.path == "/api/local-names":                     # Settings → Local names (station/localnames.py)
+            if u.path == "/api/local-names":                     # Settings → Nets → Local names (station/localnames.py)
                 return self._json(station.local_names())
             if u.path == "/api/netfind":                         # Nets -> Find nets (netfind.py)
                 return self._json(_finder(station).state())

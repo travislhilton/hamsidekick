@@ -42,6 +42,7 @@ MODEM = {"radio": None, "kind": "hf", "host": "127.0.0.1", "cmd_port": 8300, "da
 # under the radio's id + ARDOP_SEP. Everything keyed "by radio" in the modem list (settings, the dashboard's panels,
 # the folders) is keyed by that modem id; Modem.rid stays the radio (its Transmit switch, frequency, Einstein).
 ARDOP_SEP = "__ardop"
+LEFT_GRACE_S = 20      # a link is dropped this long after transmitting stopped being allowed on it
 GATEWAY_CLEAR_S = 15               # a gateway-frequency modem announces only after this long with nothing on the air
 
 
@@ -165,6 +166,7 @@ class Modem:
         self.chan = Channel(self, clock=link.clock)
         self.last_event = None
         self.lock = threading.Lock()
+        self.left_at = None                       # since when the link up now may no longer transmit (_link_check)
         self.cover_peer = None                    # the station linked to the operator's call that Einstein answers (cover)
         self.air_at = link.clock()                # the last time this modem heard or sent anything (clear_ok)
 
@@ -471,6 +473,10 @@ class Modem:
             self.last_event = {"name": "error", "error": str(e)}
             self.link._publish("error", self.mid)
             return
+        try:                                  # told of a link before its handshake is written: whether Einstein
+            v.on_link = self.cover_begin      # covers it is decided by the time the handshake asks to transmit
+        except Exception:  # noqa: BLE001
+            pass
         with self.lock:
             self.vara = v
         v.start()
@@ -557,6 +563,7 @@ class Modem:
             s = v.state()
         except Exception:  # noqa: BLE001
             pass
+        self._link_check(v, s)
         if not s.get("listening"):
             return None
         ok, why = self.tx_allowed("listen")
@@ -569,6 +576,28 @@ class Modem:
         self.last_event = {"name": "listen_off", "why": why}
         self.link._publish("listen_off", self.mid)
         return why
+
+    def _link_check(self, v, s: dict) -> None:
+        """A link that is up when transmitting stops being allowed (the control operator left, the Transmit switch
+        went off, the radio was stopped) is dropped after LEFT_GRACE_S: the modem would otherwise go on sending
+        what it holds, and answering the other station's bursts, for as long as that station kept the link.
+        Einstein's own links and the ones it covers are allowed by their own rule and stay."""
+        try:
+            loc = str(s.get("local") or "").upper()
+            if s.get("session") != "connected" or not loc:
+                self.left_at = None
+                return
+            if self.tx_allowed(f"data:{loc}")[0]:
+                self.left_at = None
+                return
+            now = self.link.clock()
+            if self.left_at is None:
+                self.left_at = now
+            elif now - self.left_at >= LEFT_GRACE_S:
+                self.left_at = None
+                v.abort("transmitting is no longer allowed")
+        except Exception:  # noqa: BLE001 - a check never breaks the modem
+            pass
 
     def _event(self, name: str, data: dict):
         if name == "drive" and self.ardop:                   # the level test set the drive level: keep it (no restart)
@@ -785,6 +814,10 @@ class Modem:
             elif what == "disconnect":
                 self._v().disconnect()
             elif what == "abort":
+                try:
+                    self.chan.stopped()                      # before the link drops: its queue must not call again
+                except Exception:  # noqa: BLE001 - the abort itself always goes ahead
+                    pass
                 self._v().abort("operator")
             elif what == "stoprx":                           # stop a file (or a link test) that is arriving
                 self._v().cancel_receive()

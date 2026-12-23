@@ -82,7 +82,7 @@ class Summarizer:
         from . import agent, secrets
         key = secrets.read(self.st.root, "XAI_API_KEY")
         if not key:
-            raise RuntimeError("no xAI key (Settings → Station agent)")
+            raise RuntimeError("no xAI key (Settings → Einstein & AI)")
         out, _ = agent.call_xai(key, MODEL, system, user, timeout=TIMEOUT_S, schema=SCHEMA, max_tokens=500,
                                 name="net_summary")
         return str(out.get("summary") or "").strip()

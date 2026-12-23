@@ -120,12 +120,22 @@ def once(cfg: dict, post=_post, running=None, where: Path | None = None) -> int:
     for job in r.get("jobs") or []:
         try:
             res = write_job(job, cfg, running)
-            post(base + "/api/winlink/helper/done", {"id": cfg["id"], "job": job["job"], "ok": True, "result": res})
-            log(f"wrote {len(res['written'])} message(s) to {', '.join(job.get('to') or [])} in the "
-                f"{res['account']} Outbox", where)
         except Exception as e:  # noqa: BLE001 - the station shows the reason in its Winlink window
             log(f"NOT written ({len(job.get('drafts') or [])} message(s)): {e}", where)
-            post(base + "/api/winlink/helper/done", {"id": cfg["id"], "job": job["job"], "ok": False, "error": str(e)})
+            report = {"id": cfg["id"], "job": job["job"], "ok": False, "error": str(e)}
+        else:
+            log(f"wrote {len(res['written'])} message(s) to {', '.join(job.get('to') or [])} in the "
+                f"{res['account']} Outbox", where)
+            report = {"id": cfg["id"], "job": job["job"], "ok": True, "result": res}
+        # Telling the station is a separate step: a report that does not get through never turns "written" into
+        # "NOT written" (the messages are in the Outbox), and the station does not offer a taken job twice.
+        for attempt in range(3):
+            try:
+                post(base + "/api/winlink/helper/done", report)
+                break
+            except Exception as e:  # noqa: BLE001
+                log(f"could not tell the station about job {job['job']} (try {attempt + 1}): {e}", where)
+                time.sleep(2 * attempt)
         n += 1
     return n
 

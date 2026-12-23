@@ -179,6 +179,11 @@ def _file_bps(it: dict):
         it["bps"] = round(int(it["size"]) * 8 / max(0.1, float(it["took_s"])))
 
 
+LINK_ONLY = ("sn", "bitrate", "buffer", "report", "handshake", "chat")    # events that mean nothing without a link
+HELD_KEEP_S = 6 * 3600        # an Einstein answer kept for a station's next link is dropped when older than this
+ABORT_SETTLE_S = 15           # a call dropped by us that VARA never reports as ended is ended here after this
+
+
 class Channel:
     def __init__(self, modem, clock=time.time):
         self.m, self.clock = modem, clock
@@ -191,6 +196,7 @@ class Channel:
         self.orphan_at = None          # when a link nobody here saw start was first noticed
         self.seq_map: dict[tuple, str] = {}      # (peer, "chat"|"file", seq) -> message id
         self.backoff: dict[str, float] = {}
+        self.abort_at = None                      # when a call that got no answer was dropped (see ABORT_SETTLE_S)
         self.linked = False
         self.closing_at = None         # when we first asked the modem to close the link that is up
         self.up_at = None              # when the link that is up came up
@@ -910,6 +916,24 @@ class Channel:
         self.tick()
         return self.view()
 
+    def stopped(self) -> None:
+        """The operator pressed Abort (here, or Stop sends from another of their stations). That means stop: what
+        was waiting for the station on this link is not sent by itself a few seconds later. Retry sends it."""
+        with self.lock:
+            d = self.load()
+            v = self.m.vara
+            try:
+                who = (v.state().get("peer") if v else None) or self.opened
+            except Exception:  # noqa: BLE001
+                who = self.opened
+            hit = False
+            for it in d["threads"].get((who or "").upper(), []):
+                if it["dir"] == "out" and it["status"] in ("queued", "sending", "sent") and it["kind"] in ("chat", "note", "file"):
+                    it.update(status="failed", why="stopped by Abort: press Retry to send it")
+                    hit = True
+            if hit:
+                self.save(d)
+
     def retry(self, mid: str) -> dict:
         with self.lock:
             d = self.load()
@@ -995,7 +1019,12 @@ class Channel:
         with self.lock:
             d = self.load()
             v = self.m.vara
-            peer = (data.get("peer") or (v.state().get("peer") if v else None) or self.last_peer or "").upper() or None
+            # What a link says about itself (its S/N, its speed, a line on it) belongs to the station linked NOW:
+            # with no link up, VARA's "SN" before an announcement was credited to the last station linked, which
+            # then showed as here again for as long as anyone announced. Only what follows a link's end falls
+            # back to the last station.
+            last = None if name in LINK_ONLY else self.last_peer
+            peer = (data.get("peer") or (v.state().get("peer") if v else None) or last or "").upper() or None
             changed = True
             if name == "cq_heard":
                 back = [x for x in reversed(data.get("via") or []) if x][:MAX_DIGIS]
@@ -1027,7 +1056,10 @@ class Channel:
                 if self._is_einstein(self.local):
                     for it in d["threads"].get(peer or "", []):  # answers kept since its last link
                         if it.get("by") == "einstein" and it["status"] == "held":
-                            it["status"] = "queued"
+                            if self.clock() - (it.get("at") or 0) < HELD_KEEP_S:
+                                it["status"] = "queued"
+                            else:                                # an old answer is not sent unasked days later
+                                it.update(status="failed", why="kept for 6 hours and not collected")
                 self._heard(d, peer, "link")
                 if self.opened == peer:                          # our call was answered: that path works
                     self.link_via = list(self.opened_via or [])
@@ -1254,7 +1286,10 @@ class Channel:
                     it.update(status="failed", why=f"{call} did not answer ({TRIES} tries)")
         # tried again after a random time (two stations whose calls collided would collide again after a fixed
         # one), and its next turn is drawn from twice as many slots (contend.py)
-        self.backoff[call] = self.clock() + self.cont.failed("call:" + call) * (1 + len(self.backoff))
+        now = self.clock()
+        for c in [c for c, t in self.backoff.items() if t <= now]:      # waits that are over no longer count
+            del self.backoff[c]
+        self.backoff[call] = now + self.cont.failed("call:" + call) * (1 + len([c for c in self.backoff if c != call]))
         return hit
 
     # ----- the clock: keep-alives, the queue, closing quiet links -----
@@ -1388,6 +1423,13 @@ class Channel:
                 return
             self.closing_at = None
             if session == "connecting":
+                if not self.connect_at and self.abort_at and now - self.abort_at > ABORT_SETTLE_S:
+                    self.abort_at = None                 # the modem never said the dropped call ended: it sat
+                    try:                                 # "calling" for good and nothing else was ever sent
+                        v._ended("no answer")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return
                 hops = len(self.opened_via or [])
                 if self.connect_at and now - self.connect_at > CONNECT_TIMEOUT_S * (1 + hops):
                     try:
@@ -1397,6 +1439,7 @@ class Channel:
                     if self.opened:
                         self._connecting_failed(d, self.opened)
                     self.opened, self.connect_at = None, None
+                    self.abort_at = now
                     self.save(d)
                 return
             if self._send_queued(d, v, s, now, ok):             # the announcement's next route
@@ -1449,6 +1492,9 @@ class Channel:
                     self.announce()
                 except Exception:  # noqa: BLE001
                     pass
+                return        # announce() saved its own copy of the channel: Einstein's goes on the next tick with
+                              # a fresh one (saving this tick's stale copy sent the operator's keep-alive twice,
+                              # which every station reads as "Who's here?")
             self._einstein_announce(d, v, s, now)
 
     def _next(self, d: dict, now: float) -> str | None:

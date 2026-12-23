@@ -6,8 +6,12 @@
 <title>Signal reports: reading them and fixing a weak one</title>
 <!-- Served by the station at /help/signal (works offline). The same text for readers of the repository: docs/SIGNAL.md. Keep the two in step. -->
 <style>
-:root{color-scheme:light dark;--ink:#0f172a;--muted:#4b5563;--line:#d4d9e1;--bg:#f2f4f7;--panel:#fff;--accent:#1e40af}
-@media (prefers-color-scheme:dark){:root{--ink:#f1f5f9;--muted:#94a3b8;--line:#334155;--bg:#0f172a;--panel:#1e293b;--accent:#60a5fa}}
+:root{--ink:#0f172a;--muted:#4b5563;--line:#d4d9e1;--bg:#f2f4f7;--panel:#fff;--accent:#1e40af}
+/* the station's colours; Settings → Display on the dashboard applies here too (as on the read-out page) */
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--ink:#f1f5f9;--muted:#a6b3c4;--line:#334155;--bg:#0f172a;--panel:#1e293b;--accent:#60a5fa}}
+:root[data-theme=dark]{color-scheme:dark;--ink:#f1f5f9;--muted:#a6b3c4;--line:#334155;--bg:#0f172a;--panel:#1e293b;--accent:#60a5fa}
+:root[data-theme=night]{color-scheme:dark;--ink:#ffffff;--muted:#b1b1b1;--line:#2b2b2b;--bg:#000;--panel:#0b0b0b;--accent:#b8b8b8;filter:grayscale(1) sepia(1) saturate(12) hue-rotate(-45deg) brightness(.7)}
+:root[data-theme=night] .weak{color:#000!important}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
 main{max-width:860px;margin:0 auto;padding:24px 18px 64px}
@@ -15,11 +19,12 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:21px;margin:34px 0 8px;padding-top
 p,li{max-width:74ch}a{color:var(--accent)}.lead{color:var(--muted);margin-top:0}
 table{border-collapse:collapse;width:100%;margin:10px 0;background:var(--panel)}th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}th{font-size:14px}
 .vsnr{display:inline-flex;border-radius:5px;overflow:hidden;font:700 13px/1.6 ui-monospace,Consolas,monospace;white-space:nowrap;vertical-align:middle}
-.vsnr span{padding:0 5px;color:#0b1220}.good{background:#22c55e}.fair{background:#facc15}.weak{background:#ef4444;color:#fff!important}.na{color:var(--muted)!important;box-shadow:inset 0 0 0 1px var(--line)}
+.vsnr span{padding:0 5px;color:#0b1220}.good{background:#22c55e}.fair{background:#facc15}.weak{background:#ef4444}.na{color:var(--muted)!important;box-shadow:inset 0 0 0 1px var(--line)}
 .box{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:10px 14px;margin:12px 0}
 nav a{margin-right:14px;white-space:nowrap}code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
 @media print{body{background:#fff}nav{display:none}}
 </style>
+<script>try{const d=JSON.parse(localStorage.getItem("hamsidekick.display")||"{}");if(d.theme&&d.theme!=="auto")document.documentElement.dataset.theme=d.theme}catch(e){}</script>
 </head>
 <body>
 <main>

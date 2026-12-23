@@ -150,7 +150,7 @@ def privileges(freq_mhz, kind: str, license_class: str | None) -> tuple[bool | N
     if not freq_mhz:
         return None, "no frequency known"
     if not license_class:
-        return None, "the operator's license class is not set (Settings → Station agent)"
+        return None, "the operator's license class is not set (Settings → Einstein & AI)"
     cls = str(license_class).lower()
     if cls not in ALLOC:
         return None, f"unknown license class {license_class!r}"

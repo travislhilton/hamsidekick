@@ -58,7 +58,7 @@ def load(config_dir: Path = ROOT / "config", data_dir: Path | None = ROOT / "dat
         for r in _rules_from(obj, src):
             merged[r["heard"].lower()] = r
     names = [str(n) for n in (vocab.get("net_names") or []) + (local.get("net_names") or []) if n]
-    from . import localnames                       # Settings → Local names (data/local_names.json), applied first
+    from . import localnames                       # Settings → Nets → Local names (data/local_names.json), applied first
     out = {"rules": list(merged.values()), "net_names": list(dict.fromkeys(names))}
     local_ = localnames.load(data_dir) if data_dir else []
     if local_:

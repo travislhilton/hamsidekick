@@ -514,7 +514,7 @@ class Plans:
             self.settings({"km": body["km"]})
         key = self.key()
         if not key:
-            raise ValueError("set the xAI key first (Settings -> Station agent)")
+            raise ValueError("set the xAI key first (Settings → Einstein & AI)")
         loc = netfind.location(self.st)
         if not loc:
             raise ValueError("say where the station is: a grid square in Settings, this PC's location, or an address "
@@ -679,7 +679,7 @@ class Plans:
         source). One call per document."""
         key = self.key()
         if not key:
-            raise ValueError("set the xAI key first (Settings -> Station agent): it reads the plans")
+            raise ValueError("set the xAI key first (Settings → Einstein & AI): it reads the plans")
         with self.copy_lock:                         # never two reads of one plan at once
             return self._ingest(key, force, keys, include)
 
@@ -740,7 +740,7 @@ class Plans:
         if not doc.get("public"):
             raise ValueError("that plan is members-only: it is never fetched. If you have it, add it below as a file")
         if not self.key():
-            raise ValueError("set the xAI key first (Settings -> Einstein & AI): it reads the plans")
+            raise ValueError("set the xAI key first (Settings → Einstein & AI): it reads the plans")
         shown = next((x for x in self.state()["documents"] if x["url"] == key), None)
         if shown and shown["band"].get("dup"):
             raise ValueError(f"that is the same document as “{shown['band']['dup']}”: tick that one instead")
@@ -1033,7 +1033,7 @@ class Plans:
         text = knowledge.extract(name, data)
         key = self.key()
         if not key:
-            raise ValueError("set the xAI key first (Settings -> Station agent): it reads the frequencies")
+            raise ValueError("set the xAI key first (Settings → Einstein & AI): it reads the frequencies")
         self.docdir().mkdir(parents=True, exist_ok=True)
         stored = f"{sid}{Path(name).suffix.lower()}"
         (self.docdir() / stored).write_bytes(data)

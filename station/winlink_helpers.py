@@ -21,8 +21,11 @@ from collections import OrderedDict
 from datetime import datetime
 
 ONLINE_S = 20          # a helper that asked within this long is online (it asks every 3 s)
-TAKE_S = 30            # a job a helper took but did not answer within this long: it is offered again ...
-JOB_TIMEOUT_S = 120    # ... and given up after this long (the window says so)
+JOB_TIMEOUT_S = 120    # a job nobody answered for is given up after this long (the window says so). A job a helper
+                       # took is never offered again: it may already be written, and a second writing would put
+                       # every message in the Outbox twice.
+TIMEOUT_WHY = ("the helper did not answer in time: nothing is known to be written. "
+               "Check that PC's Winlink Express Outbox before trying again.")
 KEEP_JOBS = 50
 
 
@@ -57,10 +60,10 @@ class Helpers:
                               "version": str(body.get("version") or "")[:20]}
             out = []
             for jid, j in self.jobs.items():
-                if j["helper"] != hid or j["state"] not in ("queued", "taken"):
-                    continue
-                if j["state"] == "taken" and now - j["taken_at"] < TAKE_S:
-                    continue
+                if j["state"] in ("queued", "taken") and now - j["at"] > JOB_TIMEOUT_S:
+                    j.update(state="error", error=TIMEOUT_WHY, done_at=now)     # also when no window is watching:
+                if j["helper"] != hid or j["state"] != "queued":                # a PC that slept does not write
+                    continue                                                    # hours-old messages
                 j["state"], j["taken_at"] = "taken", now
                 out.append({"job": jid, "to": j["to"], "drafts": j["drafts"], "grid": j["grid"],
                             "install": j["install"], "account": j["account"]})
@@ -147,7 +150,6 @@ class Helpers:
             if not j:
                 raise LookupError("no such job")
             if j["state"] in ("queued", "taken") and time.time() - j["at"] > JOB_TIMEOUT_S:
-                j.update(state="error", error="the helper did not answer in time: nothing is known to be written. "
-                         "Check that PC's Winlink Express Outbox before trying again.", done_at=time.time())
+                j.update(state="error", error=TIMEOUT_WHY, done_at=time.time())
             name = (self.seen.get(j["helper"]) or {}).get("name") or "the other PC"
             return {"job": jid, "state": j["state"], "pc": name, "result": j.get("result"), "error": j.get("error")}

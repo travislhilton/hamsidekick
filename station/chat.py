@@ -216,7 +216,7 @@ class Chat:
         keyname, fn = a.providers[prov]
         key = secrets.read(self.st.root, keyname)
         if not key:
-            raise ValueError(f"the chat needs the {keyname} (Settings → Station agent)")
+            raise ValueError(f"the chat needs the {keyname} (Settings → Einstein & AI)")
         q = self._add(rid, {"id": uuid.uuid4().hex[:8], "role": "operator", "text": message,
                             "at": datetime.now().isoformat(timespec="seconds")})
         self.busy[rid] = True

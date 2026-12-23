@@ -95,11 +95,14 @@ class FakeVara:
             if not b:
                 return
             if self.linked and self.partner and self.partner.data_conn:
-                self.push(f"BUFFER {len(b)}")
-                n = self.chunk or len(b)
-                for i in range(0, len(b), n):
-                    self.partner.data_conn.sendall(b[i:i + n])
-                self.push("BUFFER 0")
+                try:
+                    self.push(f"BUFFER {len(b)}")
+                    n = self.chunk or len(b)
+                    for i in range(0, len(b), n):
+                        self.partner.data_conn.sendall(b[i:i + n])
+                    self.push("BUFFER 0")
+                except OSError:                    # the test ended and closed the other side
+                    return
 
     def close(self):
         self.stop.set()
@@ -314,7 +317,7 @@ def test_winlink_express_open_keeps_us_off_vara(tmp_path):
 def test_a_plain_vara_terminal_gets_text_and_no_files(pair):
     A, B = pair
     send = B.v._data                                                         # B plays a plain terminal: it never says
-    B.v._data = lambda d: None if d.startswith(b"HSK1 ") else send(d)        # HSK1 (its own would race the text to A)
+    B.v._data = lambda d, *why: None if d.startswith(b"HSK1 ") else send(d, *why)        # HSK1 (its own would race the text to A)
     B.v.listen(True)
     assert wait(lambda: B.fake.listening)
     A.v.connect("K7ABC")
@@ -407,7 +410,7 @@ def test_the_handshake_is_written_before_the_link_shows_as_connected(tmp_path):
     seen, wrote = [], []
     v = V.Vara(tmp_path, "W9XYZ", winlink_open=lambda: False,
                on_event=lambda name, data: seen.append((name, list(wrote))) if name == "connected" else None)
-    v._data = lambda b: wrote.append((b, v.st["session"]))
+    v._data = lambda b, *why: wrote.append((b, v.st["session"]))
     v._status("CONNECTED W9XYZ K7ABC")
     assert wrote and wrote[0][0].startswith(b"HSK1 W9XYZ ") and wrote[0][1] != "connected"
     assert seen and seen[0][1] and v.state()["session"] == "connected"      # the handshake was out when it was told
@@ -455,7 +458,7 @@ def test_a_link_test_waits_for_varas_buffer_count_before_feeding_more(tmp_path):
     t = [1000.0]
     wrote = []
     v = V.Vara(tmp_path, "W9XYZ", winlink_open=lambda: False, clock=lambda: t[0], tx_allowed=lambda: True)
-    v._data = lambda b: wrote.append(len(b)) if not b.startswith(b"TESTING ") else None
+    v._data = lambda b, *why: wrote.append(len(b)) if not b.startswith(b"TESTING ") else None
     v._cmd = lambda line: None
     with v.lock:
         v.st.update(link="up", session="connected", peer="K7ABC", peer_proto="HSK1", peer_caps=["+TEST"])
@@ -494,7 +497,7 @@ def test_a_file_is_announced_before_it_is_sent_so_the_receiver_sees_it_at_once(t
     assert cmds == ["COMPRESSION FILES"] and wrote[1].startswith(b"FILE 1 list.xlsx 5000 ") and len(wrote) == 2
     # the other end: the notice opens the progress display, the FILE header keeps it
     r = V.Vara(tmp_path / "r", "K7ABC", winlink_open=lambda: False, clock=lambda: t[0], tx_allowed=lambda: True)
-    r._data = lambda b: None
+    r._data = lambda b, *why: None
     r._on_data(b"HSK1 W9XYZ +TEST\n" + wrote[0])
     rx = r.state()["receiving"]
     assert rx["name"] == "list.xlsx" and rx["size"] == 5000 and rx["done"] == 0 and rx["at"] == t[0]
@@ -557,7 +560,7 @@ def test_the_call_follows_whatever_is_sent_and_repeats_on_an_open_link(pair, tmp
 def test_a_plain_terminal_reads_the_call_as_text(pair):
     A, B = pair
     send = B.v._data
-    B.v._data = lambda d: None if d.startswith(b"HSK1 ") else send(d)
+    B.v._data = lambda d, *why: None if d.startswith(b"HSK1 ") else send(d, *why)
     B.v.listen(True)
     assert wait(lambda: B.fake.listening)
     A.v.connect("K7ABC")

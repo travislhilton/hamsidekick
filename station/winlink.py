@@ -98,7 +98,9 @@ def active_callsign(install: str) -> str | None:
         return None
 
 
-def express_running() -> bool:
+def express_running() -> bool | None:
+    """True / False, or None when it could not be told (the look timed out on a slowed PC): whoever would write
+    under a running Express must treat None as "may be open"."""
     if os.name != "nt":
         return False
     try:
@@ -107,7 +109,7 @@ def express_running() -> bool:
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         return "RMS Express.exe" in out
     except (OSError, subprocess.SubprocessError):
-        return False
+        return None
 
 
 def describe(install: str) -> dict:
@@ -182,7 +184,8 @@ def build(form: str, template: dict, values: dict, sender: str, to: list[str], g
     lim = template.get("limits") or {}
     values = {k: fit(v, lim[k.lower()]) if k.lower() in lim and len(str(v)) > lim[k.lower()] else v for k, v in values.items()}
     mid = mid or new_mid()
-    subject = fill(template.get("subject", ""), values, sender)
+    subject = " ".join(fill(template.get("subject", ""), values, sender).replace("\x01", " ").split())   # one line: a
+    # line break from a form field would end the message's header early, and \x01 is Registry.txt's separator
     body = fill(template["msg"], values, sender).replace("\r\n", "\n").replace("\n", "\r\n")
     viewer = template["viewer"]
     xml_vars = {"msgto": "", "msgcc": "", "msgsender": sender, "msgsubject": "", "msgbody": "", "msgp2p": "False",
@@ -244,7 +247,11 @@ def registry_line(msg: dict, sender: str) -> str:
 
 
 def put_in_outbox(install: str, account: str, messages: list[dict], check_running=None) -> dict:
-    if (check_running or express_running)():
+    open_ = (check_running or express_running)()
+    if open_ is None:
+        raise RuntimeError("Could not tell whether Winlink Express is open (this PC was too slow to answer), so "
+                           "nothing was written. Close Winlink Express if it is open, then press the button again.")
+    if open_:
         raise RuntimeError("Winlink Express is open, so nothing was written. Close Winlink Express, then press the "
                            "button again (Express keeps its Outbox list in memory and would overwrite it).")
     acc = Path(install) / account

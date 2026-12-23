@@ -5,23 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAM Sidekick Station</title>
 <style>
-:root{--bg:#f2f4f7;--panel:#fff;--ink:#0f172a;--muted:#4b5563;--line:#d4d9e1;--accent:#1e40af;--ok:#065f46;--okbg:#ecfdf5;
---warn:#92400e;--warnc:#d97706;--warnbg:#fffbeb;--bad:#be123c;--badbg:#fff1f2;--chip:#dbeafe;--partial:#64748b;--term:#1d4ed8;
+:root{--bg:#f2f4f7;--panel:#fff;--ink:#0f172a;--muted:#4b5563;--line:#d4d9e1;--ctl:#7e8da5;--accent:#1e40af;--ok:#065f46;--okbg:#ecfdf5;
+--warn:#92400e;--warnc:#b16105;--warnbg:#fffbeb;--bad:#be123c;--badbg:#fff1f2;--chip:#dbeafe;--partial:#64748b;--term:#1d4ed8;
 --hdr:#1e3a8a;--hdr-fg:#e0e7ff;--on:#fff;--hdr-ok:#86efac;--hdr-warn:#fcd34d;--hdr-bad:#fda4af}
 /* The look is the companion EMCOMM forms' (EOC Message Center): same slate colours, navy header, bold clock, so an
    operator moving between the two feels at home. */
 /* Colours (Settings → Display, per browser): Automatic follows the device; Light; Dark; Night = dark and all red, to keep
    night vision in a dark shack or EOC (the red filter also covers the waterfall, meters and the dialogs). */
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--ink:#f1f5f9;--muted:#94a3b8;--line:#334155;--okbg:#052e16;
---accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--warnc:#fbbf24;--warnbg:#1c1400;--bad:#fb7185;--badbg:#1c0014;--chip:#1e3a8a;--partial:#94a3b8;--term:#93c5fd;
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--ink:#f1f5f9;--muted:#a6b3c4;--line:#334155;--ctl:#5b7497;--okbg:#052e16;
+--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--warnc:#fbbf24;--warnbg:#1c1400;--bad:#fb7185;--badbg:#1c0014;--chip:#19306f;--partial:#a6b3c4;--term:#93c5fd;
 --hdr:#0f2a6e;--hdr-fg:#c7d2fe;--on:#0b1220}}
-:root[data-theme=dark],:root[data-theme=night]{color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--ink:#f1f5f9;--muted:#94a3b8;--line:#334155;--okbg:#052e16;
---accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--warnc:#fbbf24;--warnbg:#1c1400;--bad:#fb7185;--badbg:#1c0014;--chip:#1e3a8a;--partial:#94a3b8;--term:#93c5fd;
+:root[data-theme=dark],:root[data-theme=night]{color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--ink:#f1f5f9;--muted:#a6b3c4;--line:#334155;--ctl:#5b7497;--okbg:#052e16;
+--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--warnc:#fbbf24;--warnbg:#1c1400;--bad:#fb7185;--badbg:#1c0014;--chip:#19306f;--partial:#a6b3c4;--term:#93c5fd;
 --hdr:#0f2a6e;--hdr-fg:#c7d2fe;--on:#0b1220}
 :root[data-theme=light]{color-scheme:light}
-:root[data-theme=night]{--bg:#000;--panel:#0b0b0b;--ink:#c8c8c8;--muted:#8a8a8a;--line:#2b2b2b;--accent:#9a9a9a;--ok:#b0b0b0;--okbg:#141414;
---warn:#d0d0d0;--warnc:#a0a0a0;--warnbg:#1a1a1a;--bad:#ffffff;--badbg:#262626;--chip:#1c1c1c;--partial:#7a7a7a;--term:#b8b8b8;--hdr:#101010;--hdr-fg:#b0b0b0;
+:root[data-theme=night]{--bg:#000;--panel:#0b0b0b;--ink:#ffffff;--muted:#b1b1b1;--line:#2b2b2b;--ctl:#5e5e5e;--accent:#b8b8b8;--ok:#b0b0b0;--okbg:#141414;
+--warn:#d0d0d0;--warnc:#a0a0a0;--warnbg:#1a1a1a;--bad:#ffffff;--badbg:#262626;--chip:#141414;--partial:#b1b1b1;--term:#b8b8b8;--hdr:#101010;--hdr-fg:#b0b0b0;
 --card:#0b0b0b;--cardink:#d0d0d0;--on:#000;--hdr-ok:#bbb;--hdr-warn:#ddd;--hdr-bad:#fff}
+:root[data-theme=night] :is(.adm,.adch.on,#mapBadge,.vtag,.vsnr .weak){color:#000}
 :root[data-theme=night],:root[data-theme=night] dialog{filter:grayscale(1) sepia(1) saturate(12) hue-rotate(-45deg) brightness(.7)}
 *{box-sizing:border-box}html,body{overflow-x:hidden;margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",sans-serif}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:var(--hdr);color:var(--hdr-fg);position:sticky;top:0;z-index:5}
@@ -53,13 +54,13 @@ header #nightBtn[aria-pressed=true]{background:#fff;color:var(--hdr)}
   /* the log keeps at least this much: on a busy evening (urgent box, pre-net alert, nets list) the radio card took the
      whole column and the log got 0 px, on an iPad in landscape and even on a 1080p screen (2026-11-15). Now the
      column grows and the radios scroll down to it instead. */
-  .vai{font-size:11px;background:#eef0ff;color:#334;border:1px solid #ccd;border-radius:8px;padding:0 5px;margin-left:2px;white-space:nowrap}
-  .vai.sm{opacity:.75}.vst.aikid{margin-left:18px;border-left:2px solid #99a}
-  .vbar.vein{flex-wrap:wrap}.vshare{border:1px solid #7a3db8;border-radius:8px;padding:8px 10px;margin:6px 0}.vshare label.chk{display:flex;gap:6px;align-items:flex-start;margin:4px 0}.vshare input{width:auto!important;min-height:0;margin-top:3px;flex:none}#packDlg .pkl{list-style:none;padding-left:0}#packDlg label.chk{display:flex;gap:8px;align-items:flex-start;margin:4px 0}#packDlg input{width:auto!important;min-height:0;margin-top:4px;flex:none}.vact{flex-basis:100%;display:flex;flex-direction:column;gap:3px}.vwork{border-left:3px solid #7a3db8;padding:3px 8px;border-radius:4px;background:color-mix(in srgb,#7a3db8 9%,var(--panel));animation:einpulse 1.6s ease-in-out infinite}@keyframes einpulse{50%{background:color-mix(in srgb,#7a3db8 18%,var(--panel))}}.vrec li{margin:2px 0}.vrec .no{color:var(--bad,#b00020)}.vb.working{opacity:.85;font-style:italic;animation:einpulse 1.6s ease-in-out infinite}.vnotes{border:1px solid #ccd;border-radius:6px;padding:6px;margin:4px 0;max-height:12em;overflow:auto}
   .rcol{min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable}
   .rcol>.logbox{flex:1;min-height:min(560px,70dvh);display:flex;flex-direction:column}
   .feed{flex:1;min-height:0;max-height:none}
 }
+.vai{font-size:12px;background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 5px;margin-left:2px;white-space:nowrap}
+.vai.sm{opacity:.75}.vst.aikid{margin-left:18px;border-left:2px solid var(--muted)}
+.vbar.vein{flex-wrap:wrap}.vshare{border:1px solid #7a3db8;border-radius:8px;padding:8px 10px;margin:6px 0}.vshare label.chk{display:flex;gap:6px;align-items:flex-start;margin:4px 0}.vshare input{width:auto!important;min-height:0;margin-top:3px;flex:none}#packDlg .pkl{list-style:none;padding-left:0}#packDlg label.chk{display:flex;gap:8px;align-items:flex-start;margin:4px 0}#packDlg input{width:auto!important;min-height:0;margin-top:4px;flex:none}.vact{flex-basis:100%;display:flex;flex-direction:column;gap:3px}.vwork{border-left:3px solid #7a3db8;padding:3px 8px;border-radius:4px;background:color-mix(in srgb,#7a3db8 9%,var(--panel));animation:einpulse 1.6s ease-in-out infinite}@keyframes einpulse{50%{background:color-mix(in srgb,#7a3db8 18%,var(--panel))}}.vrec li{margin:2px 0}.vrec .no{color:var(--bad,#b00020)}.vb.working{opacity:.85;font-style:italic;animation:einpulse 1.6s ease-in-out infinite}.vnotes{border:1px solid #ccd;border-radius:6px;padding:6px;margin:4px 0;max-height:12em;overflow:auto}
 #rtabs{display:none}
 /* A window too narrow for every radio side by side (owner 2026-11-27): the columns no longer wrap into rows. The tabs
    appear, as many columns as fit are shown, and a tab brings its radio into view (fitCols). */
@@ -98,11 +99,13 @@ header .xs{display:none}
 /* the header's second row: search, Explain radio terms and every button, on one line on a desktop (owner 11-14) */
 header .hrow1{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;min-width:0}
 @media (min-width:901px){header .hrow1{flex-wrap:nowrap}header .hrow1>*{flex-shrink:0}
-  header .hrow1 #net{display:block;flex-shrink:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+  header .hrow1 #net{display:block;flex-shrink:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}header .hrow1 #net>*{margin-right:8px}}
 header .hrow{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 @media (min-width:901px){header .hrow{flex-wrap:nowrap}header .hrow>*{flex-shrink:0}
   header .hrow .hsearch{flex:0 1 260px;min-width:130px}header .hrow #q{width:auto;flex:1;min-width:0}}
 @media (min-width:901px) and (max-width:1279px){header .xl{display:none}header .xs{display:inline!important}}
+/* a window too narrow for one line wraps it: a button cut off at the edge cannot be pressed */
+@media (min-width:901px) and (max-width:1499px){header .hrow{flex-wrap:wrap}header .hrow>*{flex-shrink:1}}
 .logbox>h2{margin-bottom:6px}.guide .empty{margin:0}
 /* the top of each column: one tab set (Radio | Coach | Stations heard). All three panes share one
    grid cell; the radio card sets its height, the others scroll inside it, so the conversation below never jumps. */
@@ -111,7 +114,7 @@ header .hrow{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-item
 .stack>.guide,.stack>.heard{contain:size;overflow-y:auto;overscroll-behavior:contain}
 .stack>.radio{border:0;padding:0;background:none;border-radius:0}
 .tabs .sm{display:none}
-.radio.paused .mrow,.radio.paused .wf,.radio.paused .axis{opacity:.35}.rx.paused{color:#fff;background:var(--muted);padding:0 8px;border-radius:6px}.rx.paused.stopped{background:var(--bad,#b3261e)}
+.radio.paused .mrow,.radio.paused .wf,.radio.paused .axis{opacity:.35}.rx.paused{color:var(--on);background:var(--muted);padding:0 8px;border-radius:6px}.rx.paused.stopped{background:var(--bad,#b3261e)}
 .text.noise{color:var(--muted);font-style:italic;font-size:14px}
 body.noterms .gloss{display:none}body.noterms .term{border-bottom:0;cursor:inherit}
 .sess{position:sticky;top:0;z-index:1;display:block;
@@ -125,8 +128,8 @@ body.noterms .gloss{display:none}body.noterms .term{border-bottom:0;cursor:inher
 .sess .sbody{justify-content:flex-start;gap:6px 8px}.sess .acc.ok,.sess .nclose:not(.closed):not(.ask){flex-basis:auto}
 /* the log: the net on the air (open, sticky header), or one line for the scheduled net on now / up next; then
    Completed: one collapsed line per earlier net or conversation under a day heading (time · name · status · size) */
-.logbox .tag{flex:none;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:1px 7px;border-radius:9px;background:var(--accent);color:var(--on);vertical-align:1px}
-.logbox .tag.on{background:var(--ok)}.logbox .tag.ps{background:var(--warnc);color:#16181d}
+.logbox .tag{flex:none;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:1px 7px;border-radius:9px;background:var(--accent);color:var(--on);vertical-align:1px}
+.logbox .tag.on{background:var(--ok)}.logbox .tag.ps{background:var(--warnc);color:var(--on)}
 .sess.live{border-color:color-mix(in srgb,var(--ok) 60%,var(--line))}
 /* folding the net on the air folds its transmissions too (owner 2026-11-30: "collapse the active on the air capture and go
    look at a completed net"). They are only hidden: each new one is still added below the header, and all show on opening. */
@@ -154,7 +157,7 @@ details.sess.done[open]>summary{position:sticky;top:0;z-index:1;background:var(-
 .sess.done .tt{flex:none;min-width:6.4em;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
 .sess.done .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sess.done .meta{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.pill{flex:none;font-size:11px;padding:0 6px;border-radius:9px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill{flex:none;font-size:12px;padding:0 6px;border-radius:9px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}.pill.run{color:var(--accent);border-color:var(--accent)}
 .sess.done .txs{padding:0 0 8px 14px}.sess.done .txs>.sbody{margin:6px 0 2px}
 /* a paused radio hears nothing: its meters and waterfall fold away (more room for the log) */
@@ -201,7 +204,7 @@ body.dragging{user-select:none;cursor:row-resize}
 .rx{font-weight:700;color:var(--muted);font-size:13px}.rx.on{color:var(--on);background:var(--ok);padding:0 8px;border-radius:6px}
 .mrow{display:grid;grid-template-columns:48px minmax(0,1fr) 74px;gap:8px;align-items:center;margin-top:7px;font-size:13px}
 .ml{color:var(--muted)}.mv{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
-.bar{position:relative;height:14px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar{position:relative;height:14px;border-radius:4px;background:var(--line);box-shadow:inset 0 0 0 1px var(--ctl);overflow:hidden}
 .bar .z{position:absolute;top:0;bottom:0;opacity:.22}.bar .z.ok{background:var(--ok)}.bar .z.warn{background:var(--warnc)}.bar .z.bad{background:var(--bad)}
 .bar .fill{position:absolute;left:0;top:3px;bottom:3px;border-radius:3px;width:0;transition:width .08s linear;background:var(--muted)}
 .bar .fill.ok{background:var(--ok)}.bar .fill.warn{background:var(--warnc)}.bar .fill.bad{background:var(--bad)}.bar .fill.idle{background:var(--muted)}
@@ -212,15 +215,15 @@ body.dragging{user-select:none;cursor:row-resize}
 #radiosDlg .rad{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}#radiosDlg .rad input,#radiosDlg .rad select{font:inherit}
 #radiosDlg .rad .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px}#radiosDlg label{margin:4px 0 0}
 #radiosDlg details.rad>summary{cursor:pointer;padding:2px 0}#radiosDlg details.rad[open]>summary{margin-bottom:6px;border-bottom:1px solid var(--line);padding-bottom:6px}
-#levelDlg .say.ok{color:var(--ok)}#levelDlg .say.low,#levelDlg .say.high{color:var(--warnc)}#levelDlg .say.clip,#levelDlg .say.dead{color:var(--bad)}#levelDlg ol{padding-left:20px}
+#levelDlg .say.ok{color:var(--ok)}#levelDlg .say.low,#levelDlg .say.high{color:var(--warn)}#levelDlg .say.clip,#levelDlg .say.dead{color:var(--bad)}#levelDlg ol{padding-left:20px}
 #levelDlg .sq{border-radius:8px;padding:8px 12px;margin:8px 0;font-weight:600}#levelDlg .sq.open{background:rgba(220,160,0,.18);border:1px solid var(--warnc)}#levelDlg .sq.closed{background:rgba(40,160,80,.15);border:1px solid var(--ok)}#levelDlg .sq .small{font-weight:400}
 .warnc{color:var(--warn)}.nfrow{align-items:center;gap:8px 14px}.nfrow label{display:inline-flex;align-items:center;gap:6px;margin:0}.nfrow label[hidden]{display:none}.nfrow select{width:auto}.mv.ok{color:var(--ok)}.mv.warn{color:var(--warn)}.mv.bad{color:var(--bad)}.mv.idle{color:var(--muted)}
 .wf{display:block;width:100%;height:120px;margin-top:9px;border-radius:6px;background:#080c28;image-rendering:auto}
 .axis{position:relative;height:16px;font-size:11px;color:var(--muted)}.axis span{position:absolute;transform:translateX(-50%)}.axis span:first-child{transform:none}
 dialog{max-width:min(860px,96vw);width:100%;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:16px}
 dialog::backdrop{background:rgba(0,0,0,.45)}dialog label{display:block;margin:8px 0 2px;font-size:14px}dialog label input,dialog select{display:block;margin-top:3px}
-dialog select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);max-width:100%}
-dialog textarea{width:100%;font:13px/1.4 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:6px}
+dialog select{font:inherit;padding:3px 6px;border:1px solid var(--ctl);border-radius:6px;background:var(--panel);color:var(--ink);max-width:100%}
+dialog textarea{width:100%;font:13px/1.4 ui-monospace,Consolas,monospace;border:1px solid var(--ctl);border-radius:6px;background:var(--bg);color:var(--ink);padding:6px}
 dialog h3{margin:0 0 8px}dialog h4{margin:12px 0 4px;font-size:14px;color:var(--muted);text-transform:uppercase}
 details.setsec>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:6px}details.setsec>summary::-webkit-details-marker{display:none}
 details.setsec>summary h4{display:inline}details.setsec>summary::before{content:"▾";color:var(--muted);font-size:12px;order:0}details.setsec:not([open])>summary::before{content:"▸"}
@@ -231,7 +234,7 @@ details.setsec>summary h4{order:1}
 details{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0}summary{cursor:pointer}
 table.log{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}table.log td,table.log th{border-top:1px solid var(--line);padding:3px 4px;text-align:left;vertical-align:top}
 button.primary{background:var(--accent);color:var(--on);border-color:var(--accent)}input[type=datetime-local]{width:auto;text-transform:none}
-.err{color:var(--bad);font-size:13px}.morse{margin:4px 0;padding:4px 8px;border-left:3px solid var(--accent,#3a7bd5);background:color-mix(in srgb,var(--accent,#3a7bd5) 8%,transparent);border-radius:4px}.morse .mtag{font-weight:600;font-size:12px;letter-spacing:.02em}.morse .msym{font-family:ui-monospace,Consolas,monospace;font-size:15px;letter-spacing:.06em;word-break:break-word;margin:2px 0}.morse .mtext{font-family:ui-monospace,Consolas,monospace}.err .silent{display:block;font-weight:600}.err .silent.quiet{color:var(--warnc);font-weight:400}.tune{font-size:12px;padding:0 6px;margin-left:4px}.fqpicks{display:flex;flex-direction:column;gap:0;width:100%;max-width:260px;max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}.fqpicks[hidden]{display:none}.fqpicks .np{font-size:14px;padding:6px 10px;border:0;border-radius:6px;background:none;text-align:left;color:var(--ink)}.fqpicks .np:hover,.fqpicks .np:focus{background:color-mix(in srgb,var(--accent) 14%,transparent)}.fqpicks>span{padding:6px 8px}
+.err{color:var(--bad);font-size:13px}.morse{margin:4px 0;padding:4px 8px;border-left:3px solid var(--accent,#3a7bd5);background:color-mix(in srgb,var(--accent,#3a7bd5) 8%,transparent);border-radius:4px}.morse .mtag{font-weight:600;font-size:12px;letter-spacing:.02em}.morse .msym{font-family:ui-monospace,Consolas,monospace;font-size:15px;letter-spacing:.06em;word-break:break-word;margin:2px 0}.morse .mtext{font-family:ui-monospace,Consolas,monospace}.err .silent{display:block;font-weight:600}.err .silent.quiet{color:var(--warn);font-weight:400}.tune{font-size:12px;padding:0 6px;margin-left:4px}.fqpicks{display:flex;flex-direction:column;gap:0;width:100%;max-width:260px;max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}.fqpicks[hidden]{display:none}.fqpicks .np{font-size:14px;padding:6px 10px;border:0;border-radius:6px;background:none;text-align:left;color:var(--ink)}.fqpicks .np:hover,.fqpicks .np:focus{background:color-mix(in srgb,var(--accent) 14%,transparent)}.fqpicks>span{padding:6px 8px}
 .fqin{display:inline-flex}.fqin input{border-top-right-radius:0;border-bottom-right-radius:0}.fqin .fqdrop{border:1px solid var(--line);border-left:0;border-radius:0 6px 6px 0;padding:0 9px;background:var(--panel);color:var(--ink);font-size:14px}.tuneform{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tuneform input{width:110px;text-transform:none}.tuneform select{font:inherit;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
 main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:10px 16px 24px}
 @media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}header{padding:8px 12px}main{padding-left:12px;padding-right:12px}}
@@ -255,12 +258,12 @@ section h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:va
 .cast .vchip i{width:9px;height:9px;border-radius:50%;background:var(--vc)}.cast .vchip.on{border-color:var(--vc);box-shadow:inset 0 0 0 1px var(--vc)}.cast .vchip:focus-visible{outline:2px solid var(--accent)}
 .cast .vchip b{font-family:ui-monospace,Consolas,monospace}.cast .vchip.un b{font-family:inherit;font-weight:400;font-style:italic}.whob{font-size:12px;padding:0 6px;color:var(--muted)}
 .maybe{font-size:12px;color:var(--muted);display:inline-flex;gap:3px;align-items:center;margin-left:4px}.maybe .call{font-size:11px;opacity:.75}
-.call.far{opacity:.5;text-decoration:line-through dotted}
+.call.far{opacity:.75;text-decoration:line-through dotted}
 .call.unc{border-style:dashed}.call.unc::after{content:"?";color:var(--muted);font-weight:400;margin-left:1px}
 .call.fixed,.spkr.fixed{text-decoration:underline dotted;text-underline-offset:3px}.text{font-size:16px;overflow-wrap:anywhere}.text.partial{color:var(--partial);font-style:italic}
 .live{color:var(--ok);font-weight:600}.term{border-bottom:2px dotted var(--term);cursor:help}
 .terms{font-size:13px;color:var(--muted)}.terms b{color:var(--term)}
-button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:2px 8px;cursor:pointer}
+button{font:inherit;border:1px solid var(--ctl);background:var(--panel);color:var(--ink);border-radius:6px;padding:2px 8px;cursor:pointer}
 .card{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px}.card.high{border-color:var(--bad);background:var(--badbg)}
 .card h3{font-size:15px;margin:0 0 4px}.card ol{margin:4px 0 6px 18px;padding:0}.say{overflow-wrap:anywhere;font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--bg);border-radius:6px;padding:4px 6px;margin:3px 0;display:flex;justify-content:space-between;gap:6px}
 /* the HF scan (station/scan.py) */
@@ -317,7 +320,7 @@ button{font:inherit;border:1px solid var(--line);background:var(--panel);color:v
 .rn .tt{font-variant-numeric:tabular-nums;color:var(--muted);min-width:6.2em}.rn .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .rn .fq{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}.rn .np{font-size:11px;padding:0 6px}
 .rn.on{background:color-mix(in srgb,var(--ok) 14%,var(--panel));font-weight:600}.rn.next .nm{font-weight:600}
-.rn.off{opacity:.55}.rn.off .nm{text-decoration:line-through}.rn .once{font-size:11px;color:var(--accent)}
+.rn.off{opacity:.8}.rn.off .nm{text-decoration:line-through}.rn .once{font-size:12px;color:var(--warn)}
 .rnets .none{color:var(--muted);padding:2px 6px}
 .dropv{border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rcol.dz{outline:2px dashed var(--line);outline-offset:3px;border-radius:12px}
 .rcol.dz.over{outline-style:solid;outline-color:var(--accent)}.rcol.dz.no{opacity:.6}
@@ -336,7 +339,7 @@ button.np{cursor:pointer;font-size:12.5px;padding:2px 10px}button.np.sel{border-
 .nwhy{font-size:12.5px;margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.nwhy button{font-size:12px;padding:1px 8px}
 #rpick{position:fixed;z-index:60;width:min(380px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:6px}
 #rpick .opt{display:grid;grid-template-columns:20px minmax(0,1fr);gap:1px 8px;padding:6px 8px;border-radius:6px;cursor:pointer;border:0;background:none;width:100%;text-align:left;color:var(--ink);font:inherit}
-#rpick .opt:hover,#rpick .opt:focus-visible{background:var(--chip)}#rpick .opt.no{opacity:.6}#rpick .d{grid-column:2;font-size:12px;color:var(--muted)}#rpick .h{font-size:12px;color:var(--muted);padding:4px 8px}#rpick hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#rpick .opt:hover,#rpick .opt:focus-visible{background:var(--chip)}#rpick .opt.no{opacity:.8}#rpick .d{grid-column:2;font-size:12px;color:var(--muted)}#rpick .h{font-size:12px;color:var(--muted);padding:4px 8px}#rpick hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .rsetup{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12.5px;margin-top:4px}.rseg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .rseg button{border:0;border-radius:0;padding:1px 9px;font-size:12px;background:var(--panel);color:var(--ink)}.rseg button.on{background:var(--accent);color:var(--on)}
 .rem{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-weight:600}
@@ -364,20 +367,20 @@ details.hrow[open]>summary::before,details.sess[open]>summary::before{content:"�
 .hrow .who{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .hrow .n{flex:none;font-size:12px;color:var(--muted)}
 .hrow .station{border-top:0;padding:0 0 8px 18px}
-.muted{color:var(--muted)}.small{font-size:13px}input{font:inherit;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);width:130px}
+.muted{color:var(--muted)}.small{font-size:13px}::placeholder{color:var(--muted);opacity:1}input{font:inherit;padding:3px 8px;border:1px solid var(--ctl);border-radius:6px;background:var(--panel);color:var(--ink);width:130px}
 /* callsigns only are shown in capitals (a radio's name, a key or a search is typed as written) */
 input[name=callsign],input[name=call],input[name=ncs],input[placeholder=callsign],#srCall,#mNcs,#wlAdd{text-transform:uppercase}
 /* schedule: the Nets dialog and the card's listening line */
 .why{margin-top:4px;font-size:13px;color:var(--muted)}.why b{color:var(--ink)}
 table.nets{width:100%;border-collapse:collapse;font-size:13px}table.nets td,table.nets th{border-top:1px solid var(--line);padding:4px;text-align:left;vertical-align:top}
-table.nets td.b{white-space:nowrap}.netform{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 12px}
+table.nets td.b{white-space:nowrap}.netform label[hidden]{display:none}.netform{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 12px}
 .netform input,.netform select{width:100%;text-transform:none}.netform .days{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px}
 .netform .days label{display:flex;gap:4px;align-items:center;margin:0}.netform .days input{width:auto;display:inline}
 @media (max-width:900px){table.nets .wide{display:none}}
 #conn{font-size:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}
 /* ---------- nets: alerts, urgent board, the Nets area, search ---------- */
 @media (max-width:900px){.hsearch{flex:1 1 180px}#q{flex:1;width:auto;min-width:0}}
-button.danger{background:var(--bad);color:#fff;border-color:var(--bad)}button.quiet{border-color:transparent;background:none;color:var(--muted)}button.quiet:hover{color:var(--ink);border-color:var(--line)}
+button.danger{background:var(--bad);color:var(--on);border-color:var(--bad)}button.quiet{border-color:transparent;background:none;color:var(--muted)}button.quiet:hover{color:var(--ink);border-color:var(--line)}
 .linkish{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font:inherit}
 .badge.ok{background:var(--ok);color:var(--on);border-color:var(--ok)}
 .sbtn{display:inline-flex;gap:6px;flex-wrap:wrap}
@@ -401,7 +404,7 @@ input.up,.dbody input.up{text-transform:uppercase}
 .urg ul{list-style:none;margin:4px 0 0;padding:0}.urg li{border-top:1px solid color-mix(in srgb,var(--bad) 30%,transparent);padding:5px 0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
 .urg .ut{font-weight:600;flex:1 1 55%;min-width:0}.urg .ub{margin-left:auto;display:flex;gap:4px}
 .txset{margin:6px 0}.txset summary{cursor:pointer;font-size:13px}.txsw{font-weight:600}
-.cat{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:4px;background:var(--bad);color:var(--on)}
+.cat{display:inline-block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:4px;background:var(--bad);color:var(--on)}
 /* big dialogs: the Nets area and Search */
 dialog.big{max-width:min(980px,96vw);height:min(88dvh,920px);padding:0;flex-direction:column}dialog.big[open]{display:flex}
 .dhead{display:flex;gap:12px;align-items:center;padding:12px 16px 6px;flex:none}.dhead h3{margin:0;flex:none}.dhead .x{margin-left:auto}
@@ -409,7 +412,7 @@ dialog.big{max-width:min(980px,96vw);height:min(88dvh,920px);padding:0;flex-dire
 button.x{font-size:16px;line-height:1;padding:5px 10px}
 /* A close at the top of every pop-up (owner 2026-11-16: "so that the user doesn't have to scroll all the way to the bottom"):
    pinned to the corner while the dialog scrolls; dialogs with a header bar (.dhead) already have theirs. */
-.newbuild{position:sticky;top:0;z-index:50;background:var(--chip,#1e3a8a);color:#fff;padding:8px 16px;display:flex;gap:10px;align-items:center;justify-content:center}.warnbox{border:1px solid var(--warn,#c80);background:var(--warnbg,#fff8e6);border-radius:8px;padding:8px 12px;margin:8px 0}.warnbox .small{margin:4px 0 6px}.dlgxw{position:sticky;top:-16px;height:0;z-index:6;display:flex;justify-content:flex-end;align-items:flex-start;margin:-6px -6px 0 0}
+.newbuild{position:sticky;top:0;z-index:50;background:var(--hdr,#1e3a8a);color:#fff;padding:8px 16px;display:flex;gap:10px;align-items:center;justify-content:center}.newbuild.gone{background:var(--bad);color:var(--on);font-weight:600;display:block;text-align:center}.warnbox{border:1px solid var(--warn,#c80);background:var(--warnbg,#fff8e6);border-radius:8px;padding:8px 12px;margin:8px 0}.warnbox .small{margin:4px 0 6px}.dlgxw{position:sticky;top:-16px;height:0;z-index:6;display:flex;justify-content:flex-end;align-items:flex-start;margin:-6px -6px 0 0}
 .dlgxw .x{flex:none;height:auto;min-height:32px;background:var(--panel);box-shadow:0 1px 4px rgba(0,0,0,.18);border-radius:8px}
 dialog:has(>.dlgxw)>:nth-child(2) h3:first-child,dialog:has(>.dlgxw)>:nth-child(2)>h3{padding-right:44px}
 .ntabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;flex:none}
@@ -424,8 +427,8 @@ dialog:has(>.dlgxw)>:nth-child(2) h3:first-child,dialog:has(>.dlgxw)>:nth-child(
 .ncard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}.ncard.live{border-color:var(--ok);box-shadow:inset 3px 0 0 var(--ok)}
 .nfind{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 6px}.nfind input[type=search]{flex:1 1 16em;min-width:0;text-transform:none}
 .nview{display:inline-flex}.nview button{border-radius:0}.nview button:first-child{border-radius:6px 0 0 6px}.nview button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
-.nview button+button{margin-left:-1px}.nfind .nemg[aria-pressed=true]{background:var(--bad);color:#fff;border-color:var(--bad)}
-.nview button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.nview button+button{margin-left:-1px}.nfind .nemg[aria-pressed=true]{background:var(--bad);color:var(--on);border-color:var(--bad)}
+.nview button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
 .nlistwrap{overflow-x:auto;margin:8px 0}.nlist{width:100%;border-collapse:collapse;font-size:14px}
 .nlist th,.nlist td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .nlist th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
@@ -437,13 +440,13 @@ dialog:has(>.dlgxw)>:nth-child(2) h3:first-child,dialog:has(>.dlgxw)>:nth-child(
 .ncard .sum{margin:3px 0;font-size:14px}.ncard .btns{margin-top:8px;display:flex;flex-wrap:wrap;gap:4px}.lrow{margin:6px 0}
 .netform .chk input{width:auto;margin:0}.netform .wide{grid-column:1/-1}.netform .hint{font-size:12px;color:var(--muted)}
 fieldset.rep{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:8px 0 0;min-width:0}fieldset.rep legend{font-weight:600;padding:0 4px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--ctl);border-radius:8px;overflow:hidden;flex-wrap:wrap}
 .seg label{margin:0}.seg input{position:absolute;opacity:0;width:1px;height:1px}.seg span{display:block;padding:5px 12px;cursor:pointer;border-right:1px solid var(--line)}
 .seg label:last-child span{border-right:0}.seg input:checked+span{background:var(--accent);color:var(--on)}.seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:-2px}
 .rline{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}.rline[hidden],[data-for][hidden]{display:none!important}.rline label{margin:0}
 .netform .rline input,.netform .rline select{width:auto;display:inline-block;margin:0}.netform input.num{width:64px}
 .chips{display:inline-flex;flex-wrap:wrap;gap:4px}.chip{margin:0!important;position:relative}.chip input{position:absolute;opacity:0;width:1px;height:1px}
-.chip span{display:inline-block;min-width:40px;text-align:center;padding:3px 8px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:13px}
+.chip span{display:inline-block;min-width:40px;text-align:center;padding:3px 8px;border:1px solid var(--ctl);border-radius:999px;cursor:pointer;font-size:13px}
 .chip input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--on)}.chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
 .inl{display:inline-flex!important;gap:6px;align-items:center;margin:0!important}.inl input{margin:0!important;display:inline-block!important}
 .pv{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px}.pvsum{font-size:15px;margin-bottom:4px}
@@ -503,8 +506,8 @@ ol.mtx button{font-size:11px;padding:0 5px}
 .today .tn.next{background:color-mix(in srgb,var(--accent,#2b6cb0) 16%,transparent);outline:1px solid color-mix(in srgb,var(--accent,#2b6cb0) 55%,transparent);font-weight:600}
 .today .tn.on{background:color-mix(in srgb,var(--okc,#2f855a) 18%,transparent);font-weight:600}
 .today .tn.skip{opacity:.55;text-decoration:line-through}
-.today .tn .tag{font-size:11px;font-weight:600;padding:0 6px;border-radius:9px;background:var(--accent,#2b6cb0);color:#fff}.today .tn.on .tag{background:var(--okc,#2f855a)}
-.today button.tn{max-width:760px}.today .tn .tag.ps{background:var(--warnc,#b7791f)}
+.today .tn .tag{font-size:12px;font-weight:600;padding:0 6px;border-radius:9px;background:var(--accent,#2b6cb0);color:var(--on)}.today .tn.on .tag{background:var(--ok)}
+.today button.tn{max-width:760px}.today .tn .tag.ps{background:var(--warnc,#b7791f);color:var(--on)}
 .today .tn:focus-visible{outline:2px solid var(--accent,#2b6cb0)}
 @media (max-width:640px){.today{padding:4px 8px 6px}.today .tn{gap:7px;font-size:13px}.today .tn .tt{min-width:0}.today .tn .rd,.today .tn .te{display:none}.today .tn .tt{min-width:4.6em}}
 /* tap-to-correct (✎ Fix): an inline editor in the log and the minutes transcript */
@@ -521,11 +524,11 @@ ol.mtx .fixer button{font-size:13px;padding:4px 12px}
 table.acc{border-collapse:collapse;font-size:13px;margin-top:4px}table.acc td,table.acc th{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left}table.acc td.n{text-align:right;font-variant-numeric:tabular-nums}
 table.acc tr.grp td{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:6px}
 #pcNote .pcn{margin:6px 12px;padding:8px 12px;border:1px solid var(--accent);border-radius:8px;font-size:13px}
-#pcNote .pcn.slow{border-color:#c0392b;background:rgba(192,57,43,.08)}
+#pcNote .pcn.slow{border-color:var(--bad);background:var(--badbg)}
 #pcNote .pcn button,#pcNote .pcn a.btn{margin-left:8px}
 table.costt{border-collapse:collapse;margin:6px 0;font-size:13px}table.costt td,table.costt th{padding:2px 10px 2px 0;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 a.btn,label.btn{display:inline-block;padding:4px 10px;border:1px solid var(--line,#888);border-radius:6px;text-decoration:none;color:inherit;margin-right:6px}
-#pcSet ul{margin:4px 0 6px 18px;padding:0}#pcSet li.bad{color:#c0392b}#pcSet .fix{color:var(--muted)}
+#pcSet ul{margin:4px 0 6px 18px;padding:0}#pcSet li.bad{color:var(--bad)}#pcSet .fix{color:var(--muted)}
 .vlog{max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:8px 0}
 .vmsg{margin:3px 0;overflow-wrap:anywhere}.vmsg.out b{color:var(--accent)}
 .rct td input:not(.rcal){min-width:14em;width:100%}.rcal.own{font-weight:700}.rcal{text-transform:uppercase;width:7.5em!important;max-width:7.5em;font-family:ui-monospace,Consolas,monospace;min-height:0}.rcon{display:inline-flex;gap:4px;align-items:center}.rcon .rcal{width:6.5em;padding:1px 4px;font-size:12.5px}
@@ -536,22 +539,22 @@ a.btn,label.btn{display:inline-block;padding:4px 10px;border:1px solid var(--lin
 .vst{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;cursor:pointer;width:100%;border:1px solid transparent;background:none;color:inherit;font:inherit;text-align:left;min-height:0}
 .vst:hover{border-color:var(--line)}.vst.sel{background:color-mix(in srgb,var(--accent,#1f4fbf) 12%,var(--panel));border-color:var(--accent,#1f4fbf)}
 .vst input[type=checkbox]{width:auto;flex:none;margin:0;min-height:0}.vbar .nw{white-space:nowrap}.vbar select{width:auto;min-height:0;padding:0 4px;display:inline-block;margin:0}.vbar>span.small{flex:1 1 16em}
-[data-callh]{cursor:help}.vst .c{font-weight:700;font-family:ui-monospace,Consolas,monospace}.vst .sub{font-size:11.5px;color:var(--muted);display:block;font-weight:400}.vst .grow{flex:1;min-width:0}
-.vst.quiet,.vst.gone,.vst.unheard{opacity:.55}.vst.quiet .c{text-decoration:none}
-.pd{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid #2e8b57;background:#2e8b57}.pd.quiet{background:transparent;border-color:#8a96a3}.pd.gone,.pd.unheard{background:transparent;border-color:#c0c7cf;border-style:dashed}.pd.linked{background:var(--accent,#1f4fbf);border-color:var(--accent,#1f4fbf)}
-.vsnr{text-decoration:none;display:flex;width:max-content;margin-top:2px;border-radius:5px;overflow:hidden;font:700 11px/1.5 ui-monospace,Consolas,monospace;white-space:nowrap}.vsnr span{padding:0 4px;color:#0b1220}.vsnr .good{background:#22c55e}.vsnr .fair{background:#facc15}.vsnr .weak{background:#ef4444;color:#fff}.vsnr .na{background:none;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
-.vbadge{font-size:11px;font-weight:700;border-radius:999px;padding:0 6px;background:var(--accent,#1f4fbf);color:#fff}.vbadge.w{background:#8a96a3}.vbadge.f{background:var(--bad,#b3261e)}
+[data-callh]{cursor:help}.vst .c{font-weight:700;font-family:ui-monospace,Consolas,monospace}.vst .sub{font-size:12px;color:var(--muted);display:block;font-weight:400}.vst .grow{flex:1;min-width:0}
+.vst.quiet,.vst.gone,.vst.unheard{opacity:.8}.vst.quiet .c{text-decoration:none}
+.pd{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid var(--ok);background:var(--ok)}.pd.quiet{background:transparent;border-color:var(--muted)}.pd.gone,.pd.unheard{background:transparent;border-color:var(--muted);border-style:dashed}.pd.linked{background:var(--accent,#1f4fbf);border-color:var(--accent,#1f4fbf)}
+.vsnr{text-decoration:none;display:flex;width:max-content;margin-top:2px;border-radius:5px;overflow:hidden;font:700 12px/1.5 ui-monospace,Consolas,monospace;white-space:nowrap}.vsnr span{padding:0 4px;color:#0b1220}.vsnr .good{background:#22c55e}.vsnr .fair{background:#facc15}.vsnr .weak{background:#ef4444}.vsnr .na{background:none;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.vbadge{font-size:12px;font-weight:700;border-radius:999px;padding:0 6px;background:var(--accent,#1f4fbf);color:var(--on)}.vbadge.w{background:var(--muted)}.vbadge.f{background:var(--bad,#b3261e)}
 .vconv{border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .vthread{max-height:38vh;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:2px}
 .vb .meta,.vb button,.vb .vxfer{user-select:none;-webkit-user-select:none}.vtx{display:block;user-select:text;-webkit-user-select:text}.vln{display:block}.vli{display:block;padding-left:1em;text-indent:-1em}.vli::before{content:"• ";color:var(--muted)}.vgap{display:block;height:.45em}.valert{font-weight:700;color:var(--bad,#b3261e)}
-.vid{display:block;font-size:11.5px;line-height:1.3;color:var(--muted);border-bottom:1px dashed var(--line);margin-bottom:4px;padding-bottom:3px}.vb.working{border:1px dashed var(--accent,#1f4fbf);animation:vpulse 1.6s ease-in-out infinite}@keyframes vpulse{50%{opacity:.6}}@media (prefers-reduced-motion:reduce){.vb.working{animation:none}}.vnow{align-self:center;padding:2px 0}.vcopy{opacity:.55}.vb:hover .vcopy{opacity:1}.vb .meta button{padding:1px 4px;min-height:0}.vstar{font-size:11.5px}.vstar.on{color:#b8860b;font-weight:600}
+.vid{display:block;font-size:12px;line-height:1.3;color:var(--muted);border-bottom:1px dashed var(--line);margin-bottom:4px;padding-bottom:3px}.vb.working{border:1px dashed var(--accent,#1f4fbf);animation:vpulse 1.6s ease-in-out infinite}@keyframes vpulse{50%{opacity:.6}}@media (prefers-reduced-motion:reduce){.vb.working{animation:none}}.vnow{align-self:center;padding:2px 0}.vcopy{opacity:.55}.vb:hover .vcopy{opacity:1}.vb .meta button{padding:1px 4px;min-height:0}.vstar{font-size:11.5px}.vstar.on{color:var(--warn);font-weight:600}
 .vtoast{flex:none;display:flex;align-items:center;gap:8px;margin:0;padding:5px 9px;border-radius:8px;font-size:13px;border:1px solid currentColor;background:var(--panel)}.vtoast button{margin-left:auto}
 .vb{max-width:85%;padding:5px 9px;border-radius:10px;overflow-wrap:anywhere;font-size:14px;line-height:1.35}.vb.in{align-self:flex-start;background:color-mix(in srgb,var(--ink) 7%,var(--panel))}.vb.out{align-self:flex-end;background:color-mix(in srgb,var(--accent,#1f4fbf) 14%,var(--panel))}
 .vq{display:block;width:100%;text-align:left;font:inherit;font-size:12.5px;line-height:1.3;color:var(--muted);background:color-mix(in srgb,var(--ink) 6%,transparent);border:0;border-left:3px solid var(--accent,#1f4fbf);border-radius:4px;padding:3px 7px;margin:0 0 4px;cursor:pointer;min-height:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.vq b{color:var(--ink);font-weight:600}.vq:hover{background:color-mix(in srgb,var(--ink) 11%,transparent)}.vq.gone{cursor:default;opacity:.7}
 .vb.vhl{outline:2px solid var(--accent,#1f4fbf);outline-offset:1px;transition:outline-color .3s}.vreply{white-space:nowrap}
-.vb.inth{border-left:5px solid var(--tc)}.vb.inth .vq{border-left-color:var(--tc)}.vb.vdim{opacity:.28}.vtag{font:700 11px/1.5 system-ui,sans-serif;color:#fff;background:var(--tc);border:0;border-radius:999px;padding:0 7px;min-height:0;cursor:pointer;white-space:nowrap}.vtag[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--tc)}.vb .vreply{opacity:.55}.vb:hover .vreply,.vb .vreply:focus-visible{opacity:1}
+.vb.inth{border-left:5px solid var(--tc)}.vb.inth .vq{border-left-color:var(--tc)}.vb.vdim{opacity:.28}.vtag{font:700 12px/1.5 system-ui,sans-serif;color:#fff;background:var(--tc);border:0;border-radius:999px;padding:0 7px;min-height:0;cursor:pointer;white-space:nowrap}.vtag[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--tc)}.vb .vreply{opacity:.55}.vb:hover .vreply,.vb .vreply:focus-visible{opacity:1}
 .vrbar{display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.3;border-left:3px solid var(--accent,#1f4fbf);background:color-mix(in srgb,var(--accent,#1f4fbf) 9%,var(--panel));border-radius:4px;padding:4px 8px;margin-bottom:-2px}.vrbar .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vb .meta{display:block;font-size:11px;color:var(--muted);margin-top:2px}.vb.failed{outline:1px solid var(--bad,#b3261e)}.vb.cancelled{opacity:.5;text-decoration:line-through}
+.vb .meta{display:block;font-size:12px;color:var(--muted);margin-top:2px}.vb.failed{outline:1px solid var(--bad,#b3261e)}.vb.cancelled{opacity:.75;text-decoration:line-through}
 .vxfer{margin:4px 0}.vxbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.vxbar i{display:block;height:100%;background:var(--accent,#2a6);transition:width .4s}.vrecv{border:1px solid var(--accent);border-radius:8px;padding:6px 10px;margin:6px 0;background:var(--panel)}
 .vest{border-collapse:collapse;margin:3px 0;font-size:12.5px}.vest th,.vest td{border:1px solid var(--line);padding:1px 7px;text-align:center}.vest th{font-weight:600}.vspeed{line-height:1.7}
 .vpre{display:flex;flex-wrap:wrap;gap:4px}.vpre button{font-size:12.5px;padding:2px 9px;min-height:0;border-radius:12px}
@@ -567,8 +570,8 @@ dialog.mapdlg{max-width:min(1500px,98vw);width:min(1500px,98vw);height:min(94dvh
 .mapside .mprow .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mapside .mprow.off{opacity:.55}
 .mapfind{position:relative;flex:1;max-width:420px}.mapfind input{width:100%;margin:0}
 .maphits{position:absolute;z-index:5;left:0;right:0;top:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px #0003;max-height:50vh;overflow-y:auto}
-.maphits button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:8px 10px}.maphits button:hover,.maphits button:focus{background:color-mix(in srgb,var(--fg) 8%,transparent)}
-.mapwrap{position:relative}.mapdraw{position:absolute;left:10px;top:10px;z-index:6;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #0004;padding:8px 10px;width:min(340px,calc(100% - 70px));box-sizing:border-box}
+.maphits button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:8px 10px}.maphits button:hover,.maphits button:focus{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.mapwrap{position:relative}.mapdraw{position:absolute;left:10px;top:10px;z-index:6;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #0004;padding:8px 10px;width:min(340px,calc(100% - 70px));box-sizing:border-box}
 .mapdraw .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}.mapdraw label{display:block;margin-top:6px}.mapdraw input,.mapdraw select,.mapdraw textarea{width:100%;box-sizing:border-box;margin:2px 0 0}.mapdraw textarea{resize:vertical}
 .mapside .mprow.mk label{display:inline;font-weight:400}.mapside .mprow.mk input{width:auto;min-height:0;display:inline-block;vertical-align:middle;margin:0 6px 0 0}
 .mapnote{position:absolute;left:10px;bottom:28px;z-index:3;background:#fffffff0;color:#222;padding:6px 10px;border-radius:6px;font-size:13px;box-shadow:0 2px 8px #0003;max-width:70%}
@@ -583,7 +586,7 @@ dialog.mapdlg{max-width:min(1500px,98vw);width:min(1500px,98vw);height:min(94dvh
 @media print{body>*:not(#bpDlg){display:none!important}#bpDlg{position:static;width:auto;border:0;box-shadow:none}#bpDlg .noprint{display:none!important}.nlistwrap{overflow:visible!important}}
 .wlwhere{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}.wlw{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .wlw.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}.wlw input{margin-top:3px;width:auto!important;flex:none;min-height:0}
-.bpopen td.f{width:11em}.vsw{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}.vsw button{border:0;border-radius:0;min-height:0;padding:2px 8px;font-size:12.5px;background:transparent;color:inherit}.vsw button.on{background:var(--accent,#1f4fbf);color:#fff;font-weight:600}.vsw button.add{color:var(--muted,#777)}.vsw button+button{border-left:1px solid var(--line)}.vunr{display:inline-block;min-width:1.4em;padding:0 4px;border-radius:9px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;text-align:center}.vuse{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0}.vuse label.chk{display:flex;gap:6px;align-items:flex-start;margin:4px 0}.vuse input{width:auto!important;min-height:0;margin-top:3px;flex:none}.vdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted,#999);vertical-align:middle}.vdot.connected,.vdot.ready,.vdot.listening{background:var(--ok,#2a7)}.vdot.down{background:var(--bad,#c33)}.vdot.express,.vdot.connecting{background:var(--warn,#c80)}.pldocs li{margin:6px 0;line-height:1.6}.pldocs select.bpas{width:auto!important;min-height:0;padding:1px 4px;font-size:inherit;display:inline-block}.pldocs .bpin input{width:auto!important;min-height:0;margin:0 4px 0 0}
+.bpopen td.f{width:11em}.vsw{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}.vsw button{border:0;border-radius:0;min-height:0;padding:2px 8px;font-size:12.5px;background:transparent;color:inherit}.vsw button.on{background:var(--accent,#1f4fbf);color:var(--on);font-weight:600}.vsw button.add{color:var(--muted,#777)}.vsw button+button{border-left:1px solid var(--line)}.vunr{display:inline-block;min-width:1.4em;padding:0 4px;border-radius:9px;background:var(--accent);color:var(--on);font-size:12px;font-weight:700;text-align:center}.vuse{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0}.vuse label.chk{display:flex;gap:6px;align-items:flex-start;margin:4px 0}.vuse input{width:auto!important;min-height:0;margin-top:3px;flex:none}.vdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted,#999);vertical-align:middle}.vdot.connected,.vdot.ready,.vdot.listening{background:var(--ok,#2a7)}.vdot.down{background:var(--bad,#c33)}.vdot.express,.vdot.connecting{background:var(--warn,#c80)}.pldocs li{margin:6px 0;line-height:1.6}.pldocs select.bpas{width:auto!important;min-height:0;padding:1px 4px;font-size:inherit;display:inline-block}.pldocs .bpin input{width:auto!important;min-height:0;margin:0 4px 0 0}
 .st{white-space:nowrap;color:var(--muted)}button.st.perf{background:none;border:0;padding:0;margin:0;font:inherit;cursor:pointer;opacity:.75}button.st.perf.on{opacity:1;font-weight:600}button.st.perf.saver{opacity:1;color:var(--warn);font-weight:600}header button.st.perf.saver{color:var(--hdr-warn)}.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
 /* Settings (owner 2026-11-15: "redesign the settings view to be well designed, understandable for a human and easy to
    use"): tabs, one row per setting (name | control, one plain line under it, the long story behind "Why?"), each
@@ -594,7 +597,7 @@ dialog.mapdlg{max-width:min(1500px,98vw);width:min(1500px,98vw);height:min(94dvh
 #agentSet label>input[type=checkbox]{display:inline-block;vertical-align:-3px;margin:0 6px 0 0}
 #settings h4.sec{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:18px 0 4px;font-size:15px;color:var(--ink);text-transform:none}
 #settings .spanel>h4.sec:first-child,#settings .spanel>div:first-child>h4.sec:first-child{margin-top:6px}
-#settings .stag{font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:9px;padding:1px 8px;white-space:nowrap}
+#settings .stag{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:9px;padding:1px 8px;white-space:nowrap}
 #settings .shint{margin:0 0 6px;color:var(--muted);font-size:13px}
 #settings .srow{display:grid;grid-template-columns:minmax(140px,210px) minmax(0,1fr);gap:4px 18px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
 #settings h4.sec+.srow,#settings .shint+.srow{border-top:0}
@@ -608,7 +611,7 @@ dialog.mapdlg{max-width:min(1500px,98vw);width:min(1500px,98vw);height:min(94dvh
 #settings details.why>div,#settings details.why>p{color:var(--muted);margin:4px 0 2px;line-height:1.45}
 #settings .ntabs .sdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-left:5px;vertical-align:middle}
 #settings .savebar{position:static;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:10px 16px;border-top:1px solid var(--line);background:var(--panel);flex:none}
-#settings .savebar .sp{flex:1}#setSave:disabled{opacity:.45;cursor:default;filter:grayscale(1)}#settings .sdirty.on{color:var(--ink);font-weight:600}
+#settings .savebar .sp{flex:1}#setSave:disabled{opacity:.6;cursor:default;filter:grayscale(1)}#settings .sdirty.on{color:var(--ink);font-weight:600}
 @media (max-width:600px){#settings .srow{grid-template-columns:minmax(0,1fr);gap:4px}#settings .srow>.sl{padding-top:0}
   #settings .savebar{padding:8px 12px}#settings .savebar .sp{display:none}#settings .savebar button{flex:1}}
 button:disabled{cursor:not-allowed}
@@ -667,7 +670,7 @@ header button.hq{background:transparent;border-color:rgba(255,255,255,.18);font-
 @container (max-width:520px){.vpanel .vchan{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:4px}
   .vpanel .vros{display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-height:68px;overflow:auto;padding:3px;border:0}.vpanel .vros h5,.vpanel .vros [data-vall]{display:none}.vpanel .vros .vst{width:auto;padding:1px 8px 1px 4px;border-color:var(--line);border-radius:999px}.vpanel .vros .vst .vsnr{display:inline-flex;margin:0 0 0 4px;vertical-align:middle}.vpanel .vros .vst .sub,.vpanel .vros .vai.sm{display:none}.vpanel .vros .vst.aikid{margin-left:0}.vpanel .vros form{margin:0}.vpanel .vros input:not([type=checkbox]){width:7em}
   .vaddbtn{display:inline-block}.vaddcall:not(.show){display:none}.vb{max-width:94%}.vphead h3{font-size:14px}
-  .vpanel:not(.vfocus) [data-vfocus]{background:var(--accent,#1f4fbf);color:#fff;border-color:transparent}}
+  .vpanel:not(.vfocus) [data-vfocus]{background:var(--accent,#1f4fbf);color:var(--on);border-color:transparent}}
 /* Focus: the chat takes the whole window */
 body.vfocusing{overflow:hidden}.vpanel.vfocus{position:fixed;inset:0;z-index:70;background:var(--bg,var(--panel));padding:10px 16px;overflow:auto;margin:0;border-radius:0}
 .vpanel.vfocus{height:auto!important}.vpanel.vfocus .vchan{min-height:300px;grid-template-columns:minmax(180px,250px) 1fr}.vpanel.vfocus .vb{max-width:min(80%,76ch);font-size:15px}.vpanel.vfocus .vpnote,.vpanel.vfocus .vinbox{flex:none}
@@ -722,7 +725,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
   </div>
 </header>
 <nav id="today" class="today" aria-label="Nets today"></nav>
-<div id="attendBar" hidden style="margin:.4rem 0;padding:.45rem .7rem;border:1px solid #c80;border-radius:6px;background:#fff7e0;color:#422"></div>
+<div id="attendBar" hidden style="margin:.4rem 0;padding:.45rem .7rem;border:1px solid var(--warn);border-radius:6px;background:var(--warnbg);color:var(--ink)"></div>
 <div id="alerts" aria-live="polite"></div>
 <div id="pcNote" aria-live="polite"></div>
 <nav id="rtabs" role="tablist" aria-label="Radios"></nav>
@@ -880,7 +883,7 @@ function setDisplay(k,v){DISP[k]=v;try{localStorage.setItem("hamsidekick.display
 <dialog id="whoDlg"><form id="whoForm">
   <h3>Who was talking?</h3><p class="small muted" id="whoText"></p><div class="row" id="whoPick"></div><div class="row small" id="whoVoice"></div><p class="small muted" id="whoVo" hidden></p>
   <label>Callsign <input name="call" maxlength="12" list="whoList" autocomplete="off"></label><datalist id="whoList"></datalist>
-  <div class="row"><button type="submit">Save</button> <button type="button" id="whoAuto" title="Forget my choice; use what was said or heard">Automatic</button> <button type="button" onclick="$('whoDlg').close()">Cancel</button> <span class="err" id="whoErr"></span></div>
+  <div class="row"><button type="submit" class="primary">Save</button> <button type="button" id="whoAuto" title="Forget my choice; use what was said or heard">Automatic</button> <button type="button" onclick="$('whoDlg').close()">Cancel</button> <span class="err" id="whoErr"></span></div>
 </form></dialog>
 <div id="rpick" hidden role="menu"></div><dialog id="scanDlg"><div id="scanBody"></div></dialog><div id="hamtoast" hidden role="status"></div>
 <script>
@@ -919,7 +922,7 @@ const WHO_HOW={operator:"set by you",stated:"said on the air",ncs:"net control (
 // and again in a "voices" event when a voice gains a call. Shown on the page only; the log file and the forms keep
 // what was stated or set by the operator.
 const VO={},VF={};   // tx id -> {v, n, call, label, from, at, sim, lead} · "radio|session start" -> the one voice shown
-const VOC=["#2563eb","#d97706","#059669","#c026d3","#dc2626","#0891b2","#7c3aed","#65a30d"];
+const VOC=["#2d69ec","#b16105","#05875f","#c026d3","#dc2626","#07819e","#884def","#65a30d"];
 const voColor=v=>VOC[(v-1)%VOC.length];
 function voSet(id,v){if(v)VO[id]=v;else delete VO[id]}
 function voWhy(vo){return vo.call?`the same voice said ${vo.call}${vo.at?" at "+hhmm(vo.at):""}`:`${vo.label}: the same voice on ${vo.n} transmissions here; it has not said a callsign the station caught`}
@@ -1023,7 +1026,7 @@ function morseHtml(runs){
    <div class="mtext">→ <b>${esc(m.text)}</b></div></div>`).join("")}
 // ---------- tap-to-correct: ✎ Fix opens an inline editor (log and minutes transcript) ----------
 // Saved as an update line in the day's log (POST /api/tx/<id>/correct); used first everywhere (corrected > accurate >
-// live); the station learns fix-ups from repeated corrections (Settings → Learned fixes) and measures its accuracy
+// live); the station learns fix-ups from repeated corrections (Settings → Nets → Learned fixes) and measures its accuracy
 // against them (Test transcription…). One editor at a time; its draft survives every re-render.
 let FIX=null;   // {id, where: "log" | "min", draft, err, focus}
 const noiseUndo=id=>`<button class="linkish small" data-noise="${esc(id)}" data-v="0" title="It was speech after all: use the station's text again">Undo</button>`;
@@ -1262,7 +1265,7 @@ async function runAcc(radio,start,end){
 let RD=null,RDM={};
 // Radios… (header) lists every radio folded to one line; ⚙ Settings… on a radio's card opens that radio's settings
 async function openRadios(rid){
-  try{RD=await api("/api/radio-list")}catch(e){alert(e.message);return}
+  try{RD=await api("/api/radio-list")}catch(err){toast("Radios did not open: "+esc((err.message==="Failed to fetch"?"the station is not answering":err.message)));return}
   RD.list=RD.radios.map(r=>({...r}));RD.msg="";RDM=Object.fromEntries((RD.models||[]).map(m=>[m.id,m]));
   const fi=typeof rid==="string"?RD.list.findIndex(r=>r.id===rid):-1;
   RD.open=new Set(fi>=0?[fi]:RD.list.length===1?[0]:[]);renderRadiosDlg();
@@ -1288,7 +1291,7 @@ function txBlock(r){const t=r.tx||{ptt:"none"},p=t.ptt||"none";
    ${p==="rts"||p==="dtr"?`<label title="Its own COM port, never the CAT port.">PTT port ${sel("port",t.port,catOpt(t.port))}</label>`:""}
    ${p!=="none"?`<label title="Where the transmitted audio goes: the interface's output (speaker) side.">Audio out ${sel("out",t.out,`<option value="">— choose —</option>${t.out&&!os.includes(t.out)?`<option selected>${esc(t.out)}</option>`:""}${os.map(o=>`<option${o===t.out?" selected":""}>${esc(o)}</option>`).join("")}`)}</label>
      <label title="The transmitter is let go after this long, whatever happens.">Time limit, s <input data-tx="max_s" value="${esc(t.max_s||60)}" inputmode="numeric" style="width:4em"></label>
-     <label class="txsw" title="Off by default. While off, nothing can key this radio. Einstein still only drafts; this switch is what a future 'send' will need."><input type="checkbox" data-tx="enabled"${t.enabled?" checked":""}> Allow transmitting on this radio</label>
+     <label class="txsw" title="Off by default. While off, nothing can key this radio. With it on, the station still sends only what you approve, with you at the station."><input type="checkbox" data-tx="enabled"${t.enabled?" checked":""}> Allow transmitting on this radio</label>
      <label title="How loud the radio is driven (0.02-1.0). Set it with the test tone into a dummy load, watching deviation / ALC on the radio or a service monitor.">Drive level <input data-tx="level" value="${esc(t.level??0.5)}" inputmode="decimal" style="width:4em"></label>
      <label title="PTT on, then the voice: the transmitter's ramp and a repeater's receiver.">Lead, s <input data-tx="lead_s" value="${esc(t.lead_s??0.35)}" inputmode="decimal" style="width:4em"></label>
      <label title="After the voice, before PTT lets go.">Tail, s <input data-tx="tail_s" value="${esc(t.tail_s??0.25)}" inputmode="decimal" style="width:4em"></label>`:""}
@@ -1296,7 +1299,7 @@ function txBlock(r){const t=r.tx||{ptt:"none"},p=t.ptt||"none";
      <button data-txtest="tone" data-rid="${esc(r.id)}" title="5 s 1 kHz tone, then your call sign by voice. Saved settings are used (Save first after changing them), except Drive level, which is taken from the box above.">Tone + ID</button>
      <button data-txtest="phrase" data-rid="${esc(r.id)}" title="Your call sign and a test phrase by voice.">Phrase + ID</button>
      <button data-txstop="1" data-rid="${esc(r.id)}">Stop</button> <span class="muted" id="txr-${esc(r.id)}"></span></div>
-     <p class="small muted">After a test: raise or lower Drive level until deviation is right (about 3 kHz on FM, ALC just touching on SSB), Save, test again. Saving restarts the station. The test needs this page open and in use (you at the PC); Esc stops it.</p>`:""}${p!=="none"?`<p class="small muted">Off by default: with the switch off nothing can key this radio. Einstein still only drafts. A voice transmission needs a control operator at the station (FCC 97.109) and your call sign (97.119).</p>`:""}</details>`}
+     <p class="small muted">After a test: raise or lower Drive level until deviation is right (about 3 kHz on FM, ALC just touching on SSB), Save, test again. Saving restarts the station. The test needs this page open and in use (you at the PC); Esc stops it.</p>`:""}${p!=="none"?`<p class="small muted">Off by default: with the switch off nothing can key this radio. With it on, a draft goes out only when you press Send. A voice transmission needs a control operator at the station (FCC 97.109) and your call sign (97.119).</p>`:""}</details>`}
 function renderRadiosDlg(){
   const ins=RD.inputs||[],used=new Set(RD.list.map(r=>r.device));
   const opt=(cur)=>{const have=ins.includes(cur);
@@ -1320,7 +1323,7 @@ function renderRadiosDlg(){
   $("radiosBody").innerHTML=`<h3>Radios</h3>
    <p class="small">Click a radio to change its settings (or <b>⚙ Settings…</b> on its card). Each radio needs its <b>own sound input</b> (never the one Winlink / VARA uses). <b>Replace</b> a radio or its cable: change its sound input below. Two identical adapters: rename one in Windows (Settings → System → Sound → the input → Rename) so they can be told apart. After saving, use <b>Set level…</b> on the radio's card.</p>
    ${rows}<div class="row"><button id="rdAdd">+ Add a radio</button> <button class="linkish small" id="rdRescan" title="Plugged something in? Look again">Look for sound inputs again</button></div>
-   <div class="row"><button class="primary" id="rdSave">Save and restart the station</button> <button onclick="$('radiosDlg').close()">Cancel</button> <span class="bad small">${esc(RD.msg)}</span></div>
+   <div class="row"><button class="primary" id="rdSave">Save and restart the station</button> <button onclick="closeDlg($('radiosDlg'))">Cancel</button> <span class="bad small">${esc(RD.msg)}</span></div>
    <p class="small muted">Saving restarts the station (about 15 s; the page reconnects by itself). The list is then kept in data\\radios.json (station.yaml's radios are no longer read).${RD.from==="station.yaml"?"":" Delete that file to go back to station.yaml's list."}</p>`;
   for(const el of $("radiosBody").querySelectorAll("details.rad"))el.ontoggle=()=>{RD.open=RD.open||new Set();RD.open[el.open?"add":"delete"](+el.dataset.i)};
   for(const el of $("radiosBody").querySelectorAll("[data-k]"))el.onchange=el.oninput=e=>{RD.list[+el.closest(".rad").dataset.i][el.dataset.k]=el.value;if(e.type==="change"&&(el.dataset.k==="model"||el.dataset.k==="gate"))renderRadiosDlg()};
@@ -1328,7 +1331,7 @@ function renderRadiosDlg(){
     if(el.dataset.cat==="port"){r.cat=el.value?{...(r.cat||{civ:"A4"}),port:el.value}:null;renderRadiosDlg()}else if(r.cat)r.cat.civ=el.value.trim().toUpperCase()};
   for(const el of $("radiosBody").querySelectorAll("[data-tx]"))el.onchange=()=>{const r=RD.list[+el.closest(".rad").dataset.i],k=el.dataset.tx;
     r.tx=r.tx||{ptt:"none",pin:3,max_s:60,enabled:false};
-    if(k==="enabled"){if(el.checked&&!confirm("Allow the station to key this radio's transmitter? Nothing sends yet (Einstein only drafts), but once something does, it can transmit on this radio. A control operator must be at the station."))el.checked=false;r.tx.enabled=el.checked;renderRadiosDlg();return}
+    if(k==="enabled"){if(el.checked&&!confirm("Allow the station to key this radio's transmitter? It then sends what you approve (a draft you press Send on, a transmit test, your radio chat). A control operator must be at the station, and it identifies with your call sign."))el.checked=false;r.tx.enabled=el.checked;renderRadiosDlg();return}
     r.tx[k]=k==="pin"||k==="max_s"?+el.value:el.value;
     if(k==="ptt"){if(el.value==="none")r.tx.enabled=false;                 // same box as the radio's sound input: pick it
       const h=(RD.hids||[]).find(x=>x.sound&&x.sound===r.device);if(el.value==="cm108"&&!r.tx.hid&&h)r.tx.hid=h.path;
@@ -1472,7 +1475,7 @@ function levelMeter(m){ // the live bar, ten times a second
 // ---------- the over-the-air transcription test ----------
 let TEST=null;
 async function openTest(rid){
-  const d=await (await fetch("/api/test")).json();TEST={rid,text:d.text,history:d.history,result:null,msg:"",acc:null};
+  let d;try{d=await api("/api/test")}catch(err){toast("The transmit test did not open: "+esc((err.message==="Failed to fetch"?"the station is not answering":err.message)));return}TEST={rid,text:d.text,history:d.history,result:null,msg:"",acc:null};
   renderTest();if(!$("testDlg").open)$("testDlg").showModal();
 }
 const pctw=x=>x?`${Math.round(x.wer*100)}%`:"";
@@ -1671,7 +1674,7 @@ function renderRadios(){
   const box=$("radios");
   if(!S.radios.length){const n=(S.schedule||[]).length;
     box.innerHTML=`<div class="radio firstradio"><h2 style="margin:0 0 6px;font-size:18px;color:var(--ink)">No radio yet</h2><p>Connect the radio's audio to this PC (a USB sound card or interface such as a Digirig), then add it here. Each radio needs its own sound input, never the one VARA or Winlink uses.</p>${n?`<p class="muted">${n} net${n>1?"s are":" is"} scheduled and will be recorded once a radio that can hear ${n>1?"them":"it"} is added.</p>`:""}<p><button class="primary" id="addFirstRadio">+ Add a radio</button></p></div>`;
-    $("addFirstRadio").onclick=()=>$("openRadios").click();return}
+    $("addFirstRadio").onclick=async()=>{await openRadios();if($("rdAdd")&&RD&&RD.list&&!RD.list.length)$("rdAdd").click()};return}
   box.querySelectorAll(":scope>.radio").forEach(x=>x.remove());
   const ids=new Set(S.radios.map(r=>r.id));box.querySelectorAll(".rcol").forEach(x=>{if(!ids.has(x.id.slice(4)))x.remove()});
   renderRtabs();
@@ -1947,6 +1950,11 @@ function closeDlg(d){const ev=new Event("cancel",{cancelable:true});if(d.dispatc
 document.querySelectorAll("dialog").forEach(d=>{if(d.querySelector(":scope>.dhead .x, :scope>form>.dhead .x"))return;
   const w=document.createElement("div");w.className="dlgxw";w.innerHTML='<button type="button" class="x" aria-label="Close" title="Close">✕</button>';
   w.firstChild.onclick=()=>closeDlg(d);d.prepend(w)});
+document.querySelectorAll("dialog").forEach(d=>{new MutationObserver(()=>{if(!d.open)return;
+  if(!d.hasAttribute("aria-labelledby")&&!d.hasAttribute("aria-label")){const h=d.querySelector("h2,h3,h4");if(h)d.setAttribute("aria-label",h.textContent.trim().slice(0,80))}
+  const a=document.activeElement;if(a&&a.classList&&a.classList.contains("x")&&d.contains(a)){const f=[...d.querySelectorAll("input:not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled]),button.primary:not([disabled])")].find(el=>el.offsetParent);if(f)f.focus({preventScroll:true})}
+}).observe(d,{attributes:true,attributeFilter:["open"]})});
+$("radiosDlg").addEventListener("cancel",e=>{try{if(RD&&RD.list&&JSON.stringify(RD.list)!==JSON.stringify(RD.radios)&&!confirm("Close without saving your changes to the radios?"))e.preventDefault()}catch(_){}});
 $("settings").addEventListener("cancel",e=>{if(setDirty().length&&!confirm("Close without saving your changes?"))e.preventDefault()});
 $("setSave").onclick=async e=>{
   e.preventDefault();const f=$("setForm");setClearErrs();
@@ -2038,8 +2046,8 @@ function renderPC(d){
 let WL=null;
 async function wlPreview(body){
   $("wlBody").innerHTML='<p>Preparing…</p>';if(!$("wl").open)$("wl").showModal();
-  const r=await fetch("/api/winlink/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  const d=await r.json();
+  let r,d;try{r=await fetch("/api/winlink/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});d=await r.json()}
+  catch(e){r={ok:false};d={error:"The station is not answering, so nothing was prepared. Close this and try again."}}
   if(!r.ok){$("wlBody").innerHTML=`<p class="bad">${esc(d.error||"could not prepare")}</p><button onclick="$('wl').close()">Close</button>`;return}
   // where the messages go: this station's PC, or a Winlink helper on another PC (station/winlink_helpers.py); the
   // helper on the computer this browser runs on comes first, then the last choice
@@ -2095,7 +2103,7 @@ function wlExpress(running){         // Winlink Express open: the button is off 
 }
 function renderWl(){
   const d=WL,op=d.operator;
-  const warn=!op.winlink_dir&&!(d.helpers||[]).length?'<p class="bad">Set your Winlink Express folder in Settings first.</p>':"";
+  const warn=!op.winlink_dir&&!(d.helpers||[]).length?'<p class="bad">Set your Winlink Express folder first: <button type="button" onclick="$(\'wl\').close();openSettings(\'winlink\')">Open Settings → Winlink</button></p>':"";
   const to=d.to.map(p=>`<label class="chk"><input type="checkbox" name="to" value="${esc(p.call)}"${p.confirmed?" checked":""}> <b>${esc(p.call)}</b> ${esc(p.name||"")} <span class="muted">${p.confirmed?"":p.lapsed?`(licence ${esc(String(p.lapsed).toLowerCase())}: check it)`:"(not in any callbook: check it)"}</span></label>`).join("")||'<p class="muted">No callsigns were identified.</p>';
   const forms=d.drafts.map((f,i)=>{
     const body=f.form==="ics213"?`<label>Subject <input data-i="${i}" data-k="Subjectline" value="${esc(f.values.Subjectline)}" style="text-transform:none;width:100%"></label><label>Message<textarea data-i="${i}" data-k="Message" rows="9">${esc(f.values.Message)}</textarea></label>`
@@ -2281,8 +2289,8 @@ document.addEventListener("click",e=>{
   const c=e.target.closest("[data-call]");if(c){hcHide();lookup(c.dataset.call)}
   const rt=e.target.closest("#rtabs [data-r]");if(rt)selectRadio(rt.dataset.r);
   const pz=e.target.closest("[data-pause]");if(pz){const r=S.radios.find(x=>x.id===pz.dataset.pause)||{};
-    fetch(`/api/radios/${encodeURIComponent(pz.dataset.pause)}/${r.stopped?"stop":"pause"}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(r.stopped?{stopped:false}:{paused:!r.paused})})}
-  const sp=e.target.closest("[data-stop]");if(sp){fetch(`/api/radios/${encodeURIComponent(sp.dataset.stop)}/stop`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stopped:true})}).then(()=>{if(typeof varaLoad==="function")varaLoad().then(()=>{try{renderVara()}catch(_){}})})}
+    post(`/api/radios/${encodeURIComponent(pz.dataset.pause)}/${r.stopped?"stop":"pause"}`,r.stopped?{stopped:false}:{paused:!r.paused}).catch(err=>toast(`${esc(r.name||"The radio")} was not changed: ${esc((err.message==="Failed to fetch"?"the station is not answering":err.message))}`))}
+  const sp=e.target.closest("[data-stop]");if(sp){post(`/api/radios/${encodeURIComponent(sp.dataset.stop)}/stop`,{stopped:true}).catch(err=>toast(`NOT stopped: ${esc((err.message==="Failed to fetch"?"the station is not answering":err.message))}`)).then(()=>{if(typeof varaLoad==="function")varaLoad().then(()=>{try{renderVara()}catch(_){}})})}
   const cl=e.target.closest("[data-clear]");if(cl){const r=S.radios.find(x=>x.id===cl.dataset.clear)||{};
     if(confirm(`Clear the ${r.name||"radio"} log and stations heard from the screen?\n\nThe recordings and log files stay on the station PC.`))
       fetch(`/api/radios/${encodeURIComponent(cl.dataset.clear)}/clear`,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})}
@@ -2299,7 +2307,7 @@ document.addEventListener("click",e=>{
   const tb=e.target.closest("[data-tab]");if(tb){const col=$("col-"+tb.dataset.rid);
     if(tb.classList.contains("on")||col.classList.contains("folded")){              // the open tab again: fold / unfold
       const f=tb.classList.contains("on")&&!col.classList.contains("folded");setFold(tb.dataset.rid,f);if(f)return}
-    col.querySelectorAll(".toptabs [data-tab]").forEach(b=>b.classList.toggle("on",b===tb));
+    col.querySelectorAll(".toptabs [data-tab]").forEach(b=>{b.classList.toggle("on",b===tb);b.setAttribute("aria-selected",b===tb)});
     const want={radio:"r-",guide:"guide-",heard:"heard-",board:"board-"}[tb.dataset.tab]+tb.dataset.rid;
     if(tb.dataset.tab==="board")loadBoard(tb.dataset.rid);
     col.querySelectorAll(".stack>.pane").forEach(x=>x.classList.toggle("show",x.id===want));applySplit(tb.dataset.rid,tb.dataset.tab)}
@@ -2319,7 +2327,8 @@ document.addEventListener("submit",async e=>{
     const i=S.radios.findIndex(x=>x.id===d.id);if(i>=0)S.radios[i]=d;editing=null;document.activeElement.blur();renderRadios();renderNet()}
   catch(err){errEl().textContent="not saved: station unreachable"}
 });
-$("netsDlg").addEventListener("cancel",e=>{if(FIX&&FIX.where==="min"){e.preventDefault();fixClose()}});
+$("netsDlg").addEventListener("cancel",e=>{if(FIX&&FIX.where==="min"){e.preventDefault();fixClose()}
+  else if((NV.edit||NV.adding)&&$("netCancel")){e.preventDefault();const f=$("netForm");if(!f||!f.dataset.touched||confirm("Leave this net without saving it?"))$("netCancel").click()}});
 // A dashboard left open across an install would keep the old page: on every (re)connect compare the build, and
 // reload, or offer Reload while a pop-up is open or something is being typed (owner 2026-11-16: no close at the top)
 // the build of this page, put in by the station as it serves it (station/server.py); reported with /events so the
@@ -2334,11 +2343,14 @@ async function pageCheck(){try{const p=(await api("/api/page")).page;if(!PAGE0){
   if(!busy){location.reload();return}
   if(!window._pageRetry)window._pageRetry=setInterval(pageCheck,5000);          // reload by itself once you are done
   if(!$("newBuild")){const b=document.createElement("div");b.id="newBuild";b.className="newbuild";b.innerHTML='A new version of the station is installed. <button class="primary small" onclick="location.reload()">Reload</button>';document.body.prepend(b)}}catch(e){}}
+// Ten seconds without the station: everything on the page is old, and nothing pressed will reach it. Say so.
+function stationGone(){if(!connect.lost||$("stationGone"))return;const b=document.createElement("div");b.id="stationGone";b.className="newbuild gone";b.setAttribute("role","alert");
+  b.textContent=`The station is not answering. This page shows what it knew at ${new Date(connect.lost).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}; nothing new will appear until it is back. The page reconnects by itself. If it stays like this, start HAM Sidekick Station again on the station PC.`;document.body.prepend(b)}
 function connect(){
   const es=new EventSource("/events"+(PAGE0?"?page="+PAGE0:""));
   es.addEventListener("reload",()=>pageCheck());          // the station asked its dashboards to take the new build
-  es.onopen=()=>{$("conn").textContent="● live";$("conn").className="ok";pageCheck()};
-  es.onerror=()=>{$("conn").textContent="● reconnecting…";$("conn").className="bad"};
+  es.onopen=()=>{$("conn").textContent="● live";$("conn").className="ok";clearTimeout(connect.h);connect.lost=0;const b=$("stationGone");if(b)b.remove();pageCheck()};
+  es.onerror=()=>{$("conn").textContent="● reconnecting…";$("conn").className="bad";if(!connect.lost){connect.lost=Date.now();clearTimeout(connect.h);connect.h=setTimeout(stationGone,10000)}};
   es.addEventListener("snapshot",e=>{const d=JSON.parse(e.data);Object.assign(S,d);for(const k in VO)delete VO[k];for(const t of d.tx||[])voSet(t.id,t.voice);if(!PL.d)plansLoad().then(renderRadios);$("me").textContent=d.callsign?d.callsign+" station":"HAM Sidekick Station";renderEngine(d.engines);all();renderPCNote();if($("netsDlg").open&&NV.tab==="schedule")renderSchedule(false)});   // Nets opened before the first data arrived fills in
   es.addEventListener("tx",e=>{const t=JSON.parse(e.data);upsertTx(t);if(t.status==="final")boardSoon(t.radio)});
   es.addEventListener("agent",e=>{const m=JSON.parse(e.data);if(!AG)return;
@@ -2615,7 +2627,7 @@ function vBubble(it,call,isAI){const t=new Date(it.at*1000).toTimeString().slice
 // Threads in one station's conversation: a reply belongs to the thread of the message it answers, back to the first one.
 // A thread is numbered and coloured once somebody has replied on purpose; an assistant's answers alone (each is a reply
 // to its question) do not make one. Colours repeat after six; the number never does.
-const VTC=["#2563eb","#d97706","#059669","#c026d3","#dc2626","#0891b2"];
+const VTC=["#2d69ec","#b16105","#05875f","#c026d3","#dc2626","#07819e"];
 function vThreads(th){const by={},prev={};th.forEach((it,i)=>{by[it.id]=it;if(i)prev[it.id]=th[i-1].id});
   const root=it=>{let x=it,n=0;while(x.re&&by[x.re.id]&&n++<400)x=by[x.re.id];return x.re?x.re.id:x.id};
   const g=new Map();for(const it of th){if(it.kind!=="chat")continue;const r=it.re?root(it):it.id;if(!g.has(r))g.set(r,[]);g.get(r).push(it)}
@@ -3503,7 +3515,7 @@ function renderSchedule(full){
   const rname=rName;
   const head=NV.radio?`<p class="small">Nets on <b>${esc(rname(NV.radio))}</b> · <button id="netAll" class="linkish">show every radio</button></p>`:"";
   const count=k=>all.filter(n=>kindOf(n)===k).length;
-  const pills=all.length?`<div class="npills">${["ready","tune","clash","cant","none"].filter(count).map(k=>`<button class="np k-${k}${NV.kind===k?" sel":""}" data-nkind="${k}">${count(k)} ${KLABEL[k].toLowerCase()}</button>`).join("")}${NV.kind?'<button class="linkish small" data-nkind="">show all</button>':""}</div>`:"";
+  const pills=all.length?`<div class="npills">${["ready","tune","clash","cant","none"].filter(count).map(k=>`<button class="np k-${k}${NV.kind===k?" sel":""}" data-nkind="${k}">${count(k)} ${k==="ready"?(count(k)===1?"is recorded":"are recorded"):KLABEL[k].toLowerCase()}</button>`).join("")}${NV.kind?'<button class="linkish small" data-nkind="">show all</button>':""}</div>`:"";
   const list=all.filter(n=>!NV.kind||kindOf(n)===NV.kind);
   {const shown=new Set(NV.view==="list"?list.map(n=>n.id):[]);for(const id of [...NV.pick])if(!shown.has(id))NV.pick.delete(id);if(!NV.pick.size)NV.delAsk=false}   // only nets on screen can be deleted
   const nxt=n=>n.next?n.next.start:"9999";
@@ -3763,12 +3775,12 @@ let PVT=null;
 function wireNetForm(saved){
   const f=$("netForm");showFor(f);
   const pv=()=>{clearTimeout(PVT);PVT=setTimeout(async()=>{const box=$("netPv");if(!box)return;
-    try{const d=await post("/api/schedule/preview",collectNet(f,saved));box.innerHTML=d.error?`<p class="err">${esc(d.error)}</p>`:pvHtml(d,saved)}
-    catch(err){box.innerHTML=`<p class="err">${esc(err.message)}</p>`}},200)};
+    try{const d=await post("/api/schedule/preview",collectNet(f,saved));box.innerHTML=d.error?`<p class="${f.dataset.touched?"err":"muted small"}">${esc(d.error)}</p>`:pvHtml(d,saved)}
+    catch(err){box.innerHTML=`<p class="${f.dataset.touched?"err":"muted small"}">${esc(err.message)}</p>`}},200)};
   f.addEventListener("change",e=>{const n=e.target.name,fr=f.rfreq.value;
     if(n==="nth"||(n==="wd"&&(fr==="monthly"||fr==="yearly")))f.querySelector("input[name=mby][value=nth]").checked=true;
     if(n==="monthday")f.querySelector("input[name=mby][value=day]").checked=true},true);
-  f.addEventListener("input",()=>{showFor(f);pv()});f.addEventListener("change",()=>{showFor(f);pv()});pv();
+  f.addEventListener("input",()=>{f.dataset.touched=1;showFor(f);pv()});f.addEventListener("change",()=>{f.dataset.touched=1;showFor(f);pv()});pv();
   f.onsubmit=async e=>{e.preventDefault();
     try{const d=await post(NV.edit?`/api/schedule/${enc(NV.edit)}`:"/api/schedule",collectNet(f,saved));S.schedule=d.schedule;NV.edit=null;NV.adding=false;renderNetPick();renderSchedule(true);renderRadios()}
     catch(err){$("netErr").textContent=err.message}};
@@ -4026,7 +4038,7 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-rntog]");i
   try{const k="hamsidekick.rnets."+rid;localStorage.setItem(k,localStorage.getItem(k)==="1"?"0":"1")}catch(err){}
   const r=S.radios.find(x=>x.id===rid);if(r)renderRadioNets(r)});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-rn]");if(!b||document.body.classList.contains("dragging"))return;e.preventDefault();openPick(b,b.dataset.rn,{date:b.dataset.date,from:b.dataset.from})});
-function toast(html,acts=[]){const t=$("hamtoast");t.innerHTML=`<span>${html}</span>`;for(const[l,f]of acts){const b=document.createElement("button");b.textContent=l;b.onclick=()=>{t.hidden=true;f()};t.append(b)}
+function toast(html,acts=[]){const t=$("hamtoast"),top=[...document.querySelectorAll("dialog[open]")].filter(d=>d.matches(":modal")).pop()||document.body;if(t.parentNode!==top)top.append(t);t.innerHTML=`<span>${html}</span>`;for(const[l,f]of acts){const b=document.createElement("button");b.textContent=l;b.onclick=()=>{t.hidden=true;f()};t.append(b)}
   t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,9000)}
 const fmtOcc=d=>dt(d).toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});
 // The verdict a column shows while a net is dragged over the page (the station's own check: station/fit.py)
@@ -4152,7 +4164,7 @@ document.addEventListener("click",async e=>{
     else jumpTo(id,src.dataset.sinst,src.dataset.radio);return}
   const done=e.target.closest("[data-idone]");if(done){await setItem(done.dataset.idone,{status:done.checked?"done":"open"});return}
   const stt=e.target.closest("[data-istatus]");if(stt){await setItem(stt.dataset.istatus,{status:stt.dataset.v});return}
-  const dl=e.target.closest("[data-idel]");if(dl){try{await post(`/api/items/${dl.dataset.idel}/delete`,{});refreshNetsView()}catch(err){alert(err.message)}return}
+  const dl=e.target.closest("[data-idel]");if(dl){if(/^Delete/.test(dl.title||"")&&!confirm("Delete this item from the minutes? It cannot be brought back."))return;try{await post(`/api/items/${dl.dataset.idel}/delete`,{});refreshNetsView()}catch(err){alert(err.message)}return}
   const ie=e.target.closest("[data-iedit]");if(ie){const li=ie.closest("li.item"),i=findItem(+ie.dataset.iedit);if(li&&i)li.innerHTML=itemForm(i);return}
   if(e.target.closest("[data-icancel]")){const f=e.target.closest("form");if(f.dataset.ifid)refreshNetsView();else f.reset();return}
   const rm=e.target.closest("[data-attrm]");if(rm){saveMin({remove:rm.dataset.attrm});return}
@@ -4347,7 +4359,7 @@ function skArmedLine(rid){const a=skTop().armed[rid];if(!a)return"";const t=skTo
   return `<div class="meta">🎤 Ready to present “${esc(t.title)}”: part ${Math.min(a.next+1,t.segments.length)} of ${t.segments.length}${a.next>=t.segments.length?" (finished)":""}. Net control or you: “${esc(agName())}, present the topic”, then “continue”. <button class="linkish" data-skopen="${esc(rid)}" data-tab="prep">Prepared…</button></div>`}
 async function skOpen(rid,tab){
   SK={rid,tab:tab||(SK&&SK.tab)||"chat",chat:[],busy:false,lib:null,msg:"",open:{}};
-  $("skRadio").innerHTML=Object.keys(S.radios||{}).map(r=>`<option value="${esc(r)}"${r===rid?" selected":""}>${esc((S.radios[r]||{}).name||r)}</option>`).join("");
+  $("skRadio").innerHTML=(S.radios||[]).map(r=>`<option value="${esc(r.id)}"${r.id===rid?" selected":""}>${esc(r.name||r.id)}</option>`).join("");
   $("skTitle").textContent=agName();skRender();if(!$("skDlg").open)$("skDlg").showModal();
   try{const d=await post("/api/agent/chat",{radio:rid});SK.chat=d.chat;SK.busy=d.busy}catch(e){SK.msg=e.message}
   if(!VA.d)await varaLoad();
@@ -4357,11 +4369,11 @@ $("skClose").onclick=()=>$("skDlg").close();
 $("skRadio").onchange=e=>skOpen(e.target.value,SK&&SK.tab);
 $("skTabs").onclick=e=>{const b=e.target.closest("[data-sktab]");if(!b)return;SK.tab=b.dataset.sktab;if(SK.tab==="lib"&&!SK.lib)skLib({action:"list"});skRender()};
 async function skLib(body){try{const d=await post("/api/agent/library",body);if(d.library)SK.lib=d.library;if(d.hits)SK.hits=d.hits;SK.msg=""}catch(e){SK.msg=e.message}skRender()}
-async function skTopics(body){try{const d=await post("/api/agent/topics",body);AG.topics=d.topics;SK.msg=d.send?`Sending: ${d.send.state}${d.send.why?" ("+d.send.why+")":""}`:""}catch(e){SK.msg=e.message}skRender();for(const r of Object.keys(S.radios||{}))renderEcho(r)}
+async function skTopics(body){try{const d=await post("/api/agent/topics",body);AG.topics=d.topics;SK.msg=d.send?`Sending: ${d.send.state}${d.send.why?" ("+d.send.why+")":""}`:""}catch(e){SK.msg=e.message}skRender();for(const r of S.radios||[])renderEcho(r.id)}
 const skHear=(text,btn)=>playClip("/api/tts/say.mp3?text="+enc(text),btn);
 function skRender(){
   if(!SK)return;const T=skTop(),rid=SK.rid,box=$("skBody"),mode=agMode(rid);
-  for(const b of document.querySelectorAll("#skTabs [data-sktab]"))b.classList.toggle("on",b.dataset.sktab===SK.tab);
+  for(const b of document.querySelectorAll("#skTabs [data-sktab]")){b.classList.toggle("on",b.dataset.sktab===SK.tab);b.setAttribute("aria-selected",b.dataset.sktab===SK.tab)}
   const msg=SK.msg?`<p class="err small">${esc(SK.msg)}</p>`:"";
   // No answer here (no internet, no key): the same question can go by radio to an AI station that has the internet,
   // such as the one at an EOC (owner 2026-11-28). Nothing goes on the air until the operator presses the button.
@@ -4972,9 +4984,9 @@ function renderShare(){
     $("shFile").value="";renderShare()}catch(e){SH.msg={text:e.message,bad:true};renderShare()}};
   const cn=$("shCancel");if(cn)cn.onclick=()=>{SH.prev=null;SH.doc=null;SH.msg=null;$("shFile").value="";renderShare()};
 }
-// ----- Settings → Local names (station/localnames.py): the area's clubs, repeaters and web sites -----
+// ----- Settings → Nets → Local names (station/localnames.py): the area's clubs, repeaters and web sites -----
 let LN=null;
-// Settings → Local names folds (owner 11-14); the choice is remembered in this browser
+// Settings → Nets → Local names folds (owner 11-14); the choice is remembered in this browser
 (()=>{const d=$("lnDet");if(!d)return;try{if(localStorage.getItem("hamsidekick.lnOpen")==="0")d.open=false}catch(e){}
   d.addEventListener("toggle",()=>{try{localStorage.setItem("hamsidekick.lnOpen",d.open?"1":"0")}catch(e){}})})();
 async function loadLocalNames(){try{LN=await api("/api/local-names")}catch(e){LN={names:[],nets:[],area:"",err:e.message}}renderLocalNames()}
@@ -5044,7 +5056,7 @@ async function renderKeys(msg){
   const row=k=>`<div class="keyrow" data-key="${esc(k.name)}">
     ${KEYINTRO[k.name]?`<p style="margin:0 0 4px">${KEYINTRO[k.name]}</p>`:""}
     <div>${esc(k.label)}: ${k.set?`<b class="ok">set</b> <span class="mono">${esc(k.hint||"")}</span>${k.from==="environment"?" (from an environment variable)":""}`:'<span class="muted">not set</span>'}</div>
-    <div class="row" style="margin-top:4px"><input type="password" id="key-${esc(k.name)}" autocomplete="off" spellcheck="false" placeholder="${k.set?"paste a new key to replace it":k.name===MGMT?"management key":"xai-…"}" style="text-transform:none;min-width:16em" aria-label="${esc(k.label)}">
+    <div class="row" style="margin-top:4px"><input type="password" id="key-${esc(k.name)}" autocomplete="off" spellcheck="false" placeholder="${k.set?"paste a new key to replace it":k.name===MGMT?"management key":/anthropic/i.test(k.name)?"sk-ant-…":"xai-…"}" style="text-transform:none;min-width:16em" aria-label="${esc(k.label)}">
       <button type="button" data-keysave>Save key</button>${k.set?' <button type="button" data-keytest>Test</button> <button type="button" data-keydel class="quiet">Remove</button>':""}</div>
     <div class="small" data-keymsg>${msg&&msg.name===k.name?`<span class="${msg.ok?"ok":"bad"}">${esc(msg.say)}</span>`:""}</div></div>`;
   box.innerHTML=d.keys.filter(k=>k.name!==MGMT).map(row).join("");

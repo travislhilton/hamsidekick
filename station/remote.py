@@ -48,6 +48,19 @@ def brief(st) -> dict:
                              "listening": vs.get("listening"), "calls": vs.get("calls") or []}
     except Exception:  # noqa: BLE001
         pass
+    modems: dict[str, dict] = {}              # every modem of each radio (VARA and ARDOP), by the modem's id
+    try:
+        from .varalink import radio_of
+        for mid in st.vara._load()["modems"]:
+            try:
+                v = st.vara.modem(mid).vara
+                vs = v.state() if v else {}
+            except Exception:  # noqa: BLE001
+                continue
+            modems.setdefault(radio_of(mid), {})[mid] = {"session": vs.get("session"), "peer": vs.get("peer"),
+                                                         "local": vs.get("local")}
+    except Exception:  # noqa: BLE001
+        pass
     ein = {}
     try:
         ein = st.einstein.view().get("radios") or {}
@@ -57,7 +70,7 @@ def brief(st) -> dict:
         p = ptt.get(rid) or {}
         e = ein.get(rid) or {}
         radios.append({"id": rid, "name": r.get("name") or rid, "role": r.get("role"), "freq_mhz": r.get("freq_mhz"),
-                       "tx_on": p.get("enabled"), "on_air": p.get("on_air"), "vara": vara.get(rid),
+                       "tx_on": p.get("enabled"), "on_air": p.get("on_air"), "vara": vara.get(rid), "modems": modems.get(rid) or {},
                        "einstein": {"state": e.get("state"), "call": e.get("call"), "why": e.get("why")} if e else None})
     sender = getattr(getattr(st, "agent", None), "sender", None)
     rc = getattr(sender, "remote_from", None)
@@ -133,11 +146,18 @@ class Remote:
             out = self.fetch("POST", u + "/api/agent/stop/all", {"from": self._me()})
             try:
                 b = self.fetch("GET", u + "/api/station/brief", None)
-                for r in b.get("radios") or []:
-                    if (r.get("vara") or {}).get("session") not in (None, "idle"):
-                        self.fetch("POST", u + "/api/vara/abort", {"radio": r["id"]})
             except Exception:  # noqa: BLE001
-                pass
+                return out
+            for r in b.get("radios") or []:              # each radio's VARA and ARDOP link; one that fails to
+                ms = r.get("modems")                     # stop does not leave the others running
+                if ms is None:                           # a station from before 2026-12-23 names only VARA
+                    ms = {r["id"]: r.get("vara") or {}}
+                for mid, m in ms.items():
+                    if (m or {}).get("session") not in (None, "idle"):
+                        try:
+                            self.fetch("POST", u + "/api/vara/abort", {"radio": mid})
+                        except Exception:  # noqa: BLE001
+                            pass
             return out
         raise ValueError("unknown action")
 

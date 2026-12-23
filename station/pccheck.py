@@ -60,7 +60,7 @@ def explain(mode: str = "traffic") -> list[str]:
             "  - switches Windows to its 'HAM Sidekick Station' power plan (no sleep, lid does nothing, USB / Wi-Fi / PCIe "
             "power saving off, graphics at maximum) and the power mode to Best performance,",
             "  - and then puts your own power plan and power mode back. Your plan can favour the battery.",
-            "Change it any time: Settings -> Full speed and screen on."]
+            "Change it any time: Settings -> This PC -> Full speed and screen on."]
 
 
 # ---------- facts about this PC (Windows) ----------

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from .core import ROOT, Station, load_config
+from .core import ROOT, ConfigError, Station, load_config
 from .server import serve
 
 
@@ -36,7 +36,17 @@ def main(argv=None):
         sys.stdout = sys.stderr = open(log, "a", buffering=1, encoding="utf-8")
         import datetime as _dt; print(f"--- start {_dt.datetime.now().isoformat(timespec='seconds')}")
 
-    cfg = load_config(Path(a.config))
+    try:
+        cfg = load_config(Path(a.config))
+    except ConfigError as e:               # started at logon there is no console: a box says why nothing opened
+        print(f"NOT STARTED: {e}")
+        if os.name == "nt":
+            try:
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(0, f"HAM Sidekick Station did not start.\n\n{e}", "HAM Sidekick Station", 0x10)
+            except Exception:  # noqa: BLE001
+                pass
+        sys.exit(2)
     from . import radios as radmod                       # Radios… on the dashboard: data/radios.json wins once saved
     cfg["radios"] = radmod.load(ROOT / "data" / "radios.json", cfg["radios"])
     for r in cfg["radios"]:

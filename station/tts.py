@@ -3,7 +3,7 @@
 audio or PTT (station/cat.py refuses PTT).
 
 Owner 2026-11-10: "build up an audition with each of the Grok voices so I can choose one", the choice kept in
-Settings (Settings → Station agent → Voice; data/agent.json "voice" and "speed").
+Settings (Settings → Einstein & AI → Einstein's voice; data/agent.json "voice" and "speed").
 
 Each clip is kept by its words, voice and speed (data/tts/<hash>.mp3) so an audition or a draft is paid for once
 (xAI bills by characters sent). The voice list comes from GET /v1/tts/voices (kept a day in data/tts/voices.json);
@@ -132,7 +132,7 @@ class Voice:
             return p.read_bytes()
         key = secrets.read(self.st.root, KEY)
         if not key:
-            raise LookupError("set the xAI key first (Settings → Station agent)")
+            raise LookupError("set the xAI key first (Settings → Einstein & AI)")
         if not self.online.should_try():
             raise LookupError(f"xAI is offline ({self.online.last_error}); only clips already made can play")
         call = self.st.me or ""

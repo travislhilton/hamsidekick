@@ -69,11 +69,29 @@ def own_call_shown(text: str, me: str) -> bool:
 FRAME = 512                       # 32 ms @ 16 kHz
 
 
+class ConfigError(ValueError):
+    """station.yaml cannot be used; the message is for the operator."""
+
+
 def load_config(path: Path = ROOT / "config" / "station.yaml") -> dict:
     # utf-8-sig: Windows PowerShell 5 (`Set-Content -Encoding utf8`, Notepad of old) writes a byte-order mark, and
     # with it the first line is not a comment and the file fails to parse (a laptop station install, 2026-11-04).
-    c = yaml.safe_load(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
+    try:
+        c = yaml.safe_load(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
+    except yaml.YAMLError as e:            # a hand edit that no longer parses: say which line, in plain words
+        mark = getattr(e, "problem_mark", None)
+        raise ConfigError(f"{path} cannot be read" + (f": look at line {mark.line + 1}" if mark else "") +
+                          f" ({getattr(e, 'problem', None) or 'not valid YAML'}). Fix that line, or rename the file "
+                          "and run the installer again to get a fresh one.") from e
     c = c or {}
+    if not isinstance(c, dict):
+        raise ConfigError(f"{path} is not a list of settings (it should start with a line like 'callsign: W9XYZ').")
+    for key in ("radios", "schedule"):
+        if c.get(key) is None:
+            c[key] = []                    # "radios:" with nothing under it
+        if not isinstance(c[key], list) or not all(isinstance(x, dict) for x in c[key]):
+            raise ConfigError(f"{path}: '{key}:' must be a list of entries, each starting with '- '.")
+    c["callsign"] = str(c.get("callsign") or "").strip().upper()
     c.setdefault("callsign", "")
     c.setdefault("radios", [])
     c.setdefault("schedule", [])
@@ -1770,7 +1788,7 @@ class Station:
                         and s["start"] <= t["start"] <= s["end"]))
         return out
 
-    # ---------- local names (Settings → Local names; station/localnames.py) ----------
+    # ---------- local names (Settings → Nets → Local names; station/localnames.py) ----------
     def local_names(self, action: str | None = None, body: dict | None = None) -> dict:
         """GET: the list, the area, the schedule's net names. POST {"names": [...], "area"}: save. POST import
         {"pack": {...}} or {"url": "https://..."}: merge an area pack. Saving re-runs the agreement (and with it the

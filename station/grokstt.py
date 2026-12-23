@@ -353,7 +353,7 @@ class GrokSTT:
         """POST /api/grokstt/run {"ids": [...]}: Grok on chosen transmissions now (the comparison on a past net).
         Runs while the request waits; offline = refused, not queued."""
         if not secrets.read(self.st.root, KEY):
-            raise ValueError("set the xAI key first (Settings → Station agent)")
+            raise ValueError("set the xAI key first (Settings → Einstein & AI)")
         if not self.online.should_try():
             raise ValueError(f"xAI is offline ({self.online.last_error}); nothing was sent")
         done, failed = 0, 0

@@ -1,4 +1,4 @@
-"""Local names (Settings → Local names): the clubs, repeaters, nets and web sites of the station's own area, which
+"""Local names (Settings → Nets → Local names): the clubs, repeaters, nets and web sites of the station's own area, which
 Whisper writes as ordinary words ("the Sark Link repeater", "SarkNet", "go to SarkOnline" for a club whose name is
 said as a word). Each entry becomes repair rules applied AFTER transcription, in the net-wide agreement pass
 (station/consensus.py → station/fixups.py), so the heard text is kept beside the repaired one and a later change of
@@ -237,7 +237,7 @@ PACK_SCHEMA = "hamnet-area/1"   # a file-format identifier of area packs already
 
 
 def pack(entries, area: str = "") -> dict:
-    """The area pack: what another station in the area imports (Settings → Local names → Import, or the installer's
+    """The area pack: what another station in the area imports (Settings → Nets → Local names → Import, or the installer's
     -AreaPack). No callsigns, no operator details: only the area's public names."""
     return {"schema": PACK_SCHEMA, "area": " ".join(str(area or "").split())[:80],
             "local_names": [validate(e) for e in entries]}

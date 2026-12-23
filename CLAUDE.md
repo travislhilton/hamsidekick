@@ -16,7 +16,7 @@
 - **README + installer evolve with every change**: add the feature to `docs/STATUS.md` (the feature list; the
   README keeps a short Status and a "What it does" table) and update the README's install steps in the same
   commit as the feature; `install/windows/install.ps1` must stay idempotent.
-- Tests: `.venv/bin/python -m pytest -q` from the repo root (1052 green 2026-11-30; the README card link is jsDelivr (application/pdf) — after pushing a new card PDF, purge it: see tools/build_ref_card.py; `EMCOMM_FORMS_REPO=<forms checkout>` also runs the read-out end to end against its real EOC server).
+- Tests: `.venv/bin/python -m pytest -q` from the repo root (1202 green 2026-12-23; `tests/test_comms_audit.py` and `tests/test_setup_audit.py` hold the 12-23 audit's findings; the README card link is jsDelivr (application/pdf) — after pushing a new card PDF, purge it: see tools/build_ref_card.py; `EMCOMM_FORMS_REPO=<forms checkout>` also runs the read-out end to end against its real EOC server).
 - **The repo is PUBLIC** (MIT, https://github.com/travislhilton/hamsidekick, since 2026-11-05): every push
   is published. The reference card's download link defaults to it (`station/phone.py` REPO_URL). Real callsigns
   heard on nets never go in tests: use calls checked unassigned in the FCC database.

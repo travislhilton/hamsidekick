@@ -2,7 +2,7 @@
 
 Each station owner supplies their own keys:
   EMCOMM_STT_KEY  the home server's upload key (station/accurate.py)
-  XAI_API_KEY     the station agent's xAI key (console.x.ai), set in Settings -> Station agent
+  XAI_API_KEY     the station agent's xAI key (console.x.ai), set in Settings → Einstein & AI
   XAI_MANAGEMENT_KEY optional: reads the xAI account's credit and spend (station/aicost.py), Settings -> AI costs
   ANTHROPIC_API_KEY  optional: Claude as a comparison model for the station agent (console.anthropic.com)
 

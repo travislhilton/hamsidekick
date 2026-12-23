@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import selectors
 import socket
@@ -86,6 +87,7 @@ TEST_MAX_BYTES = 400_000
 TEST_STALE_S = 6.0
 OFFER_WAIT_S = 8.0                  # a file follows its notice when the modem has sent the notice, or after this long
 TEST_CHUNK = (1024, 16384)          # a test keeps this much ahead of the modem: about 15 s of data at the current speed
+MAX_SIZE_SAID = 2 ** 32           # a size another station names above this is a bad header, not a file
 CALL_RE = re.compile(r"^[A-Z0-9]{3,7}(-([1-9]|1[0-5]|T|R))?$")
 
 
@@ -183,6 +185,9 @@ class Vara:
         self.calls = [call] + [str(c).upper() for c in aux_calls or () if CALL_RE.match(str(c).upper())]
         self._want_calls = None
         self.caps = caps or (lambda local: CAPS)        # the handshake's words after the call, per local call
+        self._setup = threading.RLock()
+        self.on_link = None      # on_link(local, peer, inbound): told of a new link BEFORE its handshake is written,
+                                 # so whoever decides tx_allowed knows whose link it is when the handshake asks
         self.here = here or (lambda local, peer: [])  # stations we heard ourselves, for a +HERE peer (HERE line)
         self.tx_allowed = tx_allowed or (lambda: (False, "transmitting is not allowed"))
         self.ptt, self.ptt_mode = ptt, ptt_mode
@@ -243,16 +248,17 @@ class Vara:
     def listen(self, on: bool):
         """Answer calls (VARA answers by itself while listening, so this needs transmit permission) or stop."""
         self._need_link()
-        if on:
-            self._need_tx("listen")
-            self._cmd("CHAT ON")                         # CHAT ON includes LISTEN ON (VARA's own spec)
-            self._cmd("LISTEN CQ")                       # ... and report the CQ frames heard (CQFRAME <call>): with plain
-            # LISTEN ON VARA answers calls but says nothing of announcements (2026-11-18: two stations announced on
-            # one frequency, VARA's own ping worked both ways, neither roster showed the other)
-        else:
-            self._cmd("LISTEN OFF")
-        with self.lock:
-            self.listening = self.st["listening"] = bool(on)
+        with self._setup:
+            if on:
+                self._need_tx("listen")
+                self._cmd("CHAT ON")                     # CHAT ON includes LISTEN ON (VARA's own spec)
+                self._cmd("LISTEN CQ")                   # ... and report the CQ frames heard (CQFRAME <call>): with plain
+                # LISTEN ON VARA answers calls but says nothing of announcements (2026-11-18: two stations announced
+                # on one frequency, VARA's own ping worked both ways, neither roster showed the other)
+            else:
+                self._cmd("LISTEN OFF")
+            with self.lock:
+                self.listening = self.st["listening"] = bool(on)
         self._emit("status", self.state())
 
     def connect(self, dest: str, via=()):
@@ -362,6 +368,10 @@ class Vara:
             raise VaraRefused(f"a file is at most {self.max_file // 1024} KB over {self.NAME}")
         name = clean_name(name or "file")
         self._need_session()
+        with self.lock:
+            busy = bool(self.offer or self.st["sending"] or self.test)
+        if busy:
+            raise VaraRefused("one file at a time: wait for the one on its way (or the link test) to finish")
         if self.st["peer_proto"] != "HSK1":
             raise VaraRefused("the other station has not answered with this program's handshake: files need it")
         sha = hashlib.sha256(data).hexdigest()
@@ -415,8 +425,11 @@ class Vara:
             h.pop(0)
         span = now - h[0][0]
         rate = (done - h[0][1]) / span if span >= 2 and done > h[0][1] else None      # bytes a second
-        x.update(done=done, bps=round(rate * 8) if rate else None,
-                 eta_s=round((x["size"] - done) / rate) if rate else None, elapsed_s=round(now - x.get("at", now)))
+        try:
+            eta = round((x["size"] - done) / rate) if rate else None
+        except (OverflowError, ValueError):                    # a size no file has
+            eta = None
+        x.update(done=done, bps=round(rate * 8) if rate else None, eta_s=eta, elapsed_s=round(now - x.get("at", now)))
 
     def link_test(self, seconds: float = TEST_S) -> int:
         """Feed random bytes to the linked station for `seconds`, and time them (see the module's notes)."""
@@ -577,9 +590,10 @@ class Vara:
         with self.lock:
             self.st["last_cmd"] = line
 
-    def _data(self, b: bytes):
-        """Every byte to the other station: transmit permission first; refused mid-session = the link is aborted."""
-        r = self._allowed()
+    def _data(self, b: bytes, purpose: str | None = None):
+        """Every byte to the other station: transmit permission first; refused mid-session = the link is aborted.
+        purpose: named by the handshake, which is written before the session shows as connected."""
+        r = self._allowed(purpose)
         ok = r if isinstance(r, bool) else bool(r[0])
         if not ok:
             self.abort("transmitting is no longer allowed")
@@ -655,20 +669,50 @@ class Vara:
             return False
         c.settimeout(None)
         d.settimeout(None)
+        with self._setup:                  # a listen() from another thread waits until the modem is set up: it
+            return self._open_setup(c, d)  # would otherwise be undone by the LISTEN OFF below
+
+    def _open_setup(self, c, d) -> bool:
         self.cmd_sock, self.data_sock = c, d
         self._cmd_buf = b""
         with self.lock:
             self.st.update(link="up", error=None)
         self._cmd("MYCALL " + " ".join(self.calls))
-        self._cmd("LISTEN ON" if self.listening else "LISTEN OFF")
+        want = False
+        if self.listening:                 # VARA was closed and opened again, or Winlink Express had its turn:
+            r = self._allowed("listen")    # listening is switched on again as listen() does it, and only while
+            want = r if isinstance(r, bool) else bool(r[0])        # transmitting is still allowed
+        if not want:
+            self._cmd("LISTEN OFF")
+            with self.lock:
+                self.listening = self.st["listening"] = False
         self._cmd("COMPRESSION TEXT")
         if self.kind == "hf":
             self._cmd("P2P SESSION")
             self._cmd("CWID ON")                                   # newer VARA; an older one answers WRONG
             if self.bw:
                 self._cmd(f"BW{self.bw}")
+        if want:
+            self._cmd("CHAT ON")           # plain LISTEN ON answers calls but reports no announcements (see listen)
+            self._cmd("LISTEN CQ")
         self._emit("status", self.state())
         return True
+
+    def _bad_input(self, e: Exception):
+        """Something that arrived could not be handled: say so, drop what was half read and the link it came on."""
+        why = f"could not read what arrived ({type(e).__name__}): the link was dropped"
+        try:
+            self._log({"kind": "protocol", "why": why})
+            self._emit("protocol", {"why": why})
+        except Exception:  # noqa: BLE001
+            pass
+        self.pending = None
+        try:
+            del self.buf[:]
+        except Exception:  # noqa: BLE001
+            pass
+        if self.st["session"] != "idle":
+            self.abort("unreadable data")
 
     def _close(self):
         for s in (self.cmd_sock, self.data_sock):
@@ -709,7 +753,12 @@ class Vara:
                             chunk = b""
                         if not chunk:
                             raise ConnectionError(f"{self.NAME} closed the connection")
-                        (self._on_cmd_bytes if key.data == "cmd" else self._on_data)(chunk)
+                        try:
+                            (self._on_cmd_bytes if key.data == "cmd" else self._on_data)(chunk)
+                        except (ConnectionError, OSError):
+                            raise
+                        except Exception as e:  # noqa: BLE001 - one bad line from the air never ends this thread
+                            self._bad_input(e)
                     if time.monotonic() - last_wl > self.reconnect_s:      # Express opened while we were idle: let go
                         last_wl = time.monotonic()
                         if self.st["session"] == "idle" and self._winlink():
@@ -778,8 +827,14 @@ class Vara:
                 caps = self.caps(local) or CAPS
             except Exception:  # noqa: BLE001
                 caps = CAPS
-            try:
-                self._data(f"HSK1 {local} {caps} {HERE_CAP}\n".encode())
+            if self.on_link:
+                try:
+                    self.on_link(local, peer, not out)
+                except Exception:  # noqa: BLE001 - a listener never stops a link coming up
+                    pass
+            try:        # asked as this link's own data ("data:<our call on it>"), not as the operator: with the
+                # operator away a link to Einstein's call is allowed, and asking "operator" aborted every one of them
+                self._data(f"HSK1 {local} {caps} {HERE_CAP}\n".encode(), f"data:{local}")
                 self.id_at, self.unid = self.clock(), False
             except VaraRefused:
                 pass
@@ -1035,9 +1090,10 @@ class Vara:
             elif k == "RPT" and len(w) == 4:                       # how the other station receives us: S/N dB, its rx and
                 def num(x):                                        # tx speed in bit/s ("-" = not known); shown on its row
                     try:
-                        return None if x == "-" else round(float(x), 1)
+                        v = None if x == "-" else round(float(x), 1)
                     except ValueError:
                         return None
+                    return v if v is not None and math.isfinite(v) and -1000 <= v <= 1_000_000 else None
                 rep = {"sn": num(w[1]), "rx": num(w[2]), "tx": num(w[3])}
                 if rep["sn"] is not None and not -60 <= rep["sn"] <= 99:
                     rep["sn"] = None
@@ -1055,6 +1111,8 @@ class Vara:
                 self._emit("peer_working", {"s": int(w[1]) if w[1].isdigit() else 30, "peer": self.st["peer"]})
             elif k == "OFFER" and len(w) == 4:                     # a file is coming: say so now, with its size
                 name, size = clean_name(urllib.parse.unquote(w[2])), int(w[3])
+                if not 0 <= size <= MAX_SIZE_SAID:
+                    raise ValueError("bad OFFER size")
                 with self.lock:
                     self.st["receiving"] = {"seq": int(w[1]), "name": name, "size": max(0, size), "at": self.clock(),
                                             "done": 0, "bps": None, "eta_s": None, "elapsed_s": 0,
@@ -1065,7 +1123,7 @@ class Vara:
                                             "size": int(w[3]), "peer": self.st["peer"]})
             elif k == "TESTING" and len(w) == 3:                   # a link test is coming, for this many seconds
                 with self.lock:
-                    self.st["test_rx"] = {"bytes": 0, "s": 0, "max_s": int(float(w[2]))}
+                    self.st["test_rx"] = {"bytes": 0, "s": 0, "max_s": max(0, min(3600, int(float(w[2]))))}
                 self._emit("test_receiving", {"seq": int(w[1])})
             elif k == "TEST" and len(w) == 3:
                 n = int(w[2])
@@ -1117,7 +1175,7 @@ class Vara:
             elif k == "FILE" and len(w) == 5:
                 seq, size, sha = int(w[1]), int(w[3]), w[4].lower()
                 name = clean_name(urllib.parse.unquote(w[2]))
-                if size < 0 or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                if not 0 <= size <= MAX_SIZE_SAID or not re.fullmatch(r"[0-9a-f]{64}", sha):
                     raise ValueError("bad FILE header")
                 p = {"kind": "file", "seq": seq, "name": name, "size": size, "sha256": sha, "need": size,
                      "body": bytearray()}
@@ -1140,7 +1198,7 @@ class Vara:
             else:
                 self._log({"kind": "protocol", "why": f"unknown line: {line[:60]}"})    # kept: to find out afterwards
                 self._emit("protocol", {"why": f"unknown line: {line[:60]}"})
-        except ValueError as e:
+        except (ValueError, ArithmeticError) as e:          # OverflowError too: "inf", a 400-digit size
             self._log({"kind": "protocol", "why": f"{e}: {line[:60]}"})
             self._emit("protocol", {"why": f"{e}: {line[:60]}"})
 
@@ -1161,7 +1219,10 @@ class Vara:
         if hashlib.sha256(body).hexdigest() != p["sha256"]:
             return self._reject(p, "checksum mismatch")
         inbox = self.dir / "inbox"
-        inbox.mkdir(parents=True, exist_ok=True)
+        try:
+            inbox.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return self._reject(p, "could not be saved at the receiving station")
         stamp = datetime.fromtimestamp(self.clock()).strftime("%Y%m%d-%H%M%S")
         peer = re.sub(r"[^A-Z0-9-]", "", str(self.st["peer"] or "unknown"))
         dest = inbox / f"{stamp}-{peer}-{p['name']}"
@@ -1169,7 +1230,10 @@ class Vara:
         while dest.exists():
             dest = inbox / f"{stamp}-{peer}-{i}-{p['name']}"
             i += 1
-        dest.write_bytes(body)
+        try:                                   # disk full, no permission, a scanner holding the folder: the sender is
+            dest.write_bytes(body)             # told, and the modem's connection is not mistaken for closed
+        except OSError:
+            return self._reject(p, "could not be saved at the receiving station")
         try:
             self._data(f"ACK {p['seq']}\n".encode())
         except VaraRefused:

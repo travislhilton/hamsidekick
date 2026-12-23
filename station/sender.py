@@ -116,6 +116,16 @@ class Sender:
                           f"{int(PRESENCE_S // 60)} min): Draft only"
         if not ctx.get("freq_mhz"):
             return False, "the radio's frequency is not known: privileges cannot be checked"
+        if not ctx.get("dummy_load"):          # the transmit test into a dummy load radiates nothing: no band check
+            # 97.105(b), 97.301-97.307: voice goes out only where the licence class is known to allow phone. Checked
+            # here, the one door every voice sending passes (a draft, a prepared part), with the radio's own
+            # frequency and mode: "cannot tell" (no class set, an unknown frequency) refuses.
+            r = (getattr(self.st, "radios", None) or {}).get(rid) or {}
+            cls = ctx.get("license_class") or (getattr(getattr(self.st, "agent", None), "cfg", None) or {}).get("license_class")
+            from .agent import privileges
+            ok, why = privileges(r.get("freq_mhz") or ctx.get("freq_mhz"), ctx.get("mode") or r.get("mode"), cls)
+            if ok is not True:
+                return False, why or "your license class is not set (Settings → Einstein & AI): privileges cannot be checked"
         if ctx.get("emergency"):
             return False, "emergency or priority traffic"
         with self.lock:
@@ -216,7 +226,7 @@ class Sender:
             raise ValueError("test kind must be tone or phrase")
         if body.get("dummy_load") is not True:
             raise ValueError("confirm a dummy load is connected (or a free test frequency) first")
-        ok, why = self.can_send(rid, {"freq_mhz": True})
+        ok, why = self.can_send(rid, {"freq_mhz": True, "dummy_load": True})
         if not ok:
             raise ValueError(why)
         call = self.st.me

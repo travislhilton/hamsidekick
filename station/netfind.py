@@ -1,6 +1,6 @@
 """Find nets (Nets -> Find nets): nets near the station found by an xAI web search, ticked and added to the schedule.
 
-Needs the xAI key (Settings -> Station agent). Which bands are searched follows the radios on this PC (station/fit.py):
+Needs the xAI key (Settings → Einstein & AI). Which bands are searched follows the radios on this PC (station/fit.py):
 a 2 m / 70 cm radio -> VHF/UHF only, an HF radio -> HF only, both (or an IC-705, which does both with the right
 antenna) -> both. A Winlink-only radio counts for nothing.
 
@@ -753,7 +753,7 @@ class Finder:
             self.settings(body)
         key = self.key()
         if not key:
-            raise ValueError("set the xAI key first (Settings -> Station agent)")
+            raise ValueError("set the xAI key first (Settings → Einstein & AI)")
         loc = location(self.st)
         if not loc:
             raise ValueError("say where the station is: a grid square in Settings, this PC's location, or an address")

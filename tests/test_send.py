@@ -215,3 +215,24 @@ def test_clean_tx_keeps_level_lead_tail():
     assert (t["level"], t["lead_s"], t["tail_s"]) == (0.3, 0.5, 0.25)
     with pytest.raises(ValueError):
         clean_tx({"ptt": "rts", "port": "COM7", "level": 3}, "r")
+
+
+def test_voice_is_refused_where_the_licence_class_is_not_known_to_allow_it(tmp_path):
+    """97.105(b), 97.301-97.307: checked in can_send itself, so a part prepared ahead cannot go round it (audit
+    2026-12-23). "Cannot tell" refuses."""
+    st, _, _ = _tx_station(tmp_path)
+    _on(st)
+    st.radios["ic"]["freq_mhz"] = 146.52
+    st.agent.sender.presence()
+    ctx = {"freq_mhz": 146.52, "emergency": False}
+    assert st.agent.sender.can_send("ic", ctx)[0]
+    had = st.agent.cfg.get("license_class")
+    st.agent.cfg["license_class"] = ""
+    ok, why = st.agent.sender.can_send("ic", ctx)
+    assert not ok and "class" in why
+    st.agent.cfg["license_class"] = "technician"
+    st.radios["ic"]["freq_mhz"] = 14.250                      # 20 m phone: not a Technician's
+    ok, why = st.agent.sender.can_send("ic", {"freq_mhz": 14.250, "emergency": False})
+    assert not ok and why
+    assert st.agent.sender.can_send("ic", {"freq_mhz": True, "dummy_load": True})[0]     # the transmit test
+    st.agent.cfg["license_class"] = had

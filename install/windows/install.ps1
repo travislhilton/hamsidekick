@@ -172,6 +172,11 @@ Remove-Item "$env:PUBLIC\Desktop\HamNet Station.url" -ErrorAction SilentlyContin
 $station = "$InstallDir\config\station.yaml"
 if (-not (Test-Path $station)) {
   if (-not $Callsign) { $Callsign = Read-Host 'Your callsign (for hints and IDs)' }
+  # A callsign is what the station identifies with: ask again (three times at most) when what was typed is not one.
+  for ($i = 0; $i -lt 3 -and $Callsign -notmatch '^\s*[A-Za-z0-9]{1,3}[0-9][A-Za-z0-9]{0,3}[A-Za-z](-[0-9]{1,2})?\s*$' -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected; $i++) {
+    $Callsign = Read-Host "  '$Callsign' does not look like a callsign (like W9XYZ). Your callsign"
+  }
+  $Callsign = "$Callsign".Trim()
   # No byte-order mark: PowerShell 5's `-Encoding utf8` writes one (the station reads utf-8-sig anyway)
   [IO.File]::WriteAllText($station, @"
 # This station's settings (kept across updates). Radios are added here as they are connected.
@@ -242,24 +247,28 @@ if (-not $pack) {
     if (Test-Path $c) { $pack = (Resolve-Path $c).Path; break }
   }
 }
-if (-not $pack) { Write-Host '  none (Settings > Local names can import one later)' }
-elseif ($pack -match '^https?://' -and -not $online) { Write-Host "  no internet: $pack not imported (Settings > Local names later)" }
+if (-not $pack) { Write-Host '  none (Settings > Nets > Local names can import one later)' }
+elseif ($pack -match '^https?://' -and -not $online) { Write-Host "  no internet: $pack not imported (Settings > Nets > Local names later)" }
 else {
   Push-Location $InstallDir
   try { Run { & $vpy -m station.localnames import $pack --data "$InstallDir\data" } }
-  catch { Write-Host "  could not import $pack ($($_.Exception.Message)); Settings > Local names can import it" }
+  catch { Write-Host "  could not import $pack ($($_.Exception.Message)); Settings > Nets > Local names can import it" }
   finally { Pop-Location }
 }
 
 if (-not $SkipCallbook) {
   Step "Callbook: FCC license database + country file + ZIP centres (first run ~200 MB)"
   Push-Location $InstallDir
-  Run { & $vpy -m hamkit.fcc update }
+  # A failed download does not end the install: the station runs without names for callsigns until the weekly
+  # update (or `python -m hamkit.fcc update`) gets it.
+  try { Run { & $vpy -m hamkit.fcc update } }
+  catch { Write-Host "  The FCC license database did not download this time ($($_.Exception.Message)). The install goes on; callsign names come with the weekly update, or run this installer again when the internet is back." -ForegroundColor Yellow }
   # The country file (country names for DX calls) is a nicety: when its site refuses (a bot check served to cloud
   # PCs, 2026-11-16) the install goes on, the station runs without country names, and the weekly task tries again.
   & $vpy -m hamkit.dxcc update
   if ($LASTEXITCODE -ne 0) { Write-Host "  The country file did not download this time: country names for DX calls come with the weekly update." -ForegroundColor Yellow }
-  Run { & $vpy -m hamkit.zipgeo update }    # ZIP centres (1 MB, once): VHF/UHF callsign distances
+  try { Run { & $vpy -m hamkit.zipgeo update } }    # ZIP centres (1 MB, once): VHF/UHF callsign distances
+  catch { Write-Host "  The ZIP centres did not download this time: callsign distances come with the weekly update." -ForegroundColor Yellow }
   Run { & $vpy -m hamkit.places update }    # US state names (2 KB): Einstein hears a roll call by place
   Pop-Location
 }

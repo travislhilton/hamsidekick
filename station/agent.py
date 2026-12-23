@@ -46,7 +46,7 @@ The checks (47 CFR Part 97, as read 2026-11-10):
   97.105 / 97.109(d)  a voice QSO station may not be under automatic control: a control operator must be at the
              control point. Draft mode transmits nothing; a later mode that transmits needs the operator present.
   97.301-305  the operator's license privileges: the frequency must be inside the band segment the operator's class
-             may use for phone (license class: Settings -> Station agent).
+             may use for phone (license class: Settings → Einstein & AI).
 """
 from __future__ import annotations
 
@@ -404,7 +404,7 @@ def _restriction(scope: str, sent: str, region: str, net_name: str = "") -> str:
             return ""
         where = ", ".join(sorted(x.title() for x in named))
         return (f"check-ins called for stations in {where}" +
-                ("" if region else " (set this station's region in Settings → Station agent to answer a call for it)"))
+                ("" if region else " (set this station's region in Settings → Einstein & AI to answer a call for it)"))
     if RESTRICTED.search(scope):
         return "check-ins called for a kind of station this one is not"
     if BARE_CALL.match(sent.strip()) and not CHECKIN_WORD.search(scope.replace(sent, "")):
@@ -834,7 +834,7 @@ class Agent:
         if mode not in ("off", "draft", "send"):
             raise ValueError("mode: off, draft or send")
         if mode != "off" and not self.cfg.get("enabled"):
-            raise ValueError("turn the station agent on first (Settings → Station agent)")
+            raise ValueError("turn Einstein on first (Settings → Einstein & AI)")
         if mode == "send":                                      # only a radio whose Transmit switch is on (station/ptt.py)
             ok, why = self.st.ptt.allowed(rid)
             if not ok:
@@ -1514,7 +1514,7 @@ class Agent:
         keyname, fn = self.providers[prov]
         key = secrets.read(self.st.root, keyname)
         if not key:
-            return {"model": model, "error": f"no {keyname} set (Settings → Station agent)"}
+            return {"model": model, "error": f"no {keyname} set (Settings → Einstein & AI)"}
         on = self.online.setdefault(prov, Online(prov))
         if not on.should_try():
             return {"model": model, "error": f"{prov} offline ({on.last_error}); retrying in "
@@ -1630,7 +1630,7 @@ class Agent:
         keyname, fn = self.providers[prov]
         key = secrets.read(self.st.root, keyname)
         if not key:
-            raise ValueError(f"preparing a topic needs the thinking model: set the {keyname} (Settings → Station agent)")
+            raise ValueError(f"preparing a topic needs the thinking model: set the {keyname} (Settings → Einstein & AI)")
         t["preparing"] = True
         self.st.bus.publish("agent", {"topics": self.topics.view()})
         from .topics import TOPIC_SCHEMA
@@ -1717,7 +1717,7 @@ class Agent:
             return self.mark(arg, str(body.get("what") or ""))
         if what == "ask":
             if not self.cfg.get("enabled"):
-                raise ValueError("the station agent is off (Settings → Station agent)")
+                raise ValueError("Einstein is off (Settings → Einstein & AI)")
             if arg not in self.st.radios:
                 raise ValueError(f"no radio called {arg!r}")
             self.draft(arg, asked=True)
